@@ -17,21 +17,9 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from dbmsbenchmarker import *  # noqa: F403
-from dbmsbenchmarker.scripts import inspect
-import pandas as pd
-import argparse
+# The same as the command dbmsinspect that the package installs; Bexhoma runs this file.
+from dbmsbenchmarker.scripts.inspect import result
 
-#import logging
-#logging.basicConfig(level=logging.DEBUG)
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='A benchmark tool for RDBMS. It connects to a given list of RDBMS via JDBC and runs a given list benchmark queries. Optionally some reports are generated.')
-    parser.add_argument('-r', '--result-folder', help='folder for storing benchmark result files, default is given by timestamp', default="./")
-    parser.add_argument('-c', '--code', help='code of experiment', default="")
-    parser.add_argument('-q', '--query', help='number of query to inspect', default=None)
-    parser.add_argument('-n', '--num-run', help='number of run to inspect', default=None)
-
-    args = parser.parse_args()
-
-    inspect.result()
+    result()
