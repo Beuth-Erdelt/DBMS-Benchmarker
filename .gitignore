@@ -20,3 +20,5 @@ jars/*
 .coverage
 .coverage.*
 coverage.txt
+# recorded result folders of the tests
+!tests/validations/*.zip
