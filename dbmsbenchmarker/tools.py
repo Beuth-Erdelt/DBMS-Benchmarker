@@ -1233,8 +1233,7 @@ class dataframehelper():
                     for j, c in enumerate(connections):
                         if c not in factors:
                             factors[c] = []
-                        else:
-                            factors[c].append(None)
+                        factors[c].append(None)
         #l={c:len(k) for c,k in factors.items()}
         #print(l)
         df = pd.DataFrame(factors)
