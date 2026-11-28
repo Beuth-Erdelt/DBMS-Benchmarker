@@ -21,7 +21,6 @@ from dbmsbenchmarker import *  # noqa: F403
 #import experiments
 import logging
 import urllib3
-import logging  # noqa: F811
 import argparse
 import time
 from concurrent.futures import ThreadPoolExecutor

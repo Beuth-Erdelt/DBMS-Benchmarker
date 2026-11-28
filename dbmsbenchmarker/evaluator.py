@@ -122,7 +122,7 @@ class evaluator():
             #print(l)
             for i,element in enumerate(l):
                 #print(element)
-                if not element[0] in times:  # noqa: E713
+                if element[0] not in times:
                     times[element[0]] = element[1]
                 else:
                     times[element[0]] += element[1]
@@ -370,17 +370,17 @@ class evaluator():
         tps = {}
         num = {}
         for i, q in evaluation['query'].items():
-            if not i-1 in qs:  # noqa: E713
+            if i-1 not in qs:
                 continue
             if 'dbms' in q:
                 for c, d in q['dbms'].items():
-                    if not c in tps:  # noqa: E713
+                    if c not in tps:
                         tps[c] = {}
                         num[c] = {}
                     if 'metrics' in d:
                         for m, metric in d['metrics'].items():
                             #print(m, metric)
-                            if not m in tps[c]:  # noqa: E713
+                            if m not in tps[c]:
                                 tps[c][m] = 1.0
                                 num[c][m] = 0
                             if '_ms' in m:
@@ -398,7 +398,7 @@ class evaluator():
         #print(tps)
         #print(num)
         for c, t in tps.items():
-            if not c in evaluation['dbms']:  # noqa: E713
+            if c not in evaluation['dbms']:
                 continue
             evaluation['dbms'][c]['metrics'] = {}
             for m, v in t.items():
@@ -519,7 +519,7 @@ def pretty(d, indent=0):
 
 def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
     #print("{}:{}".format(query, timer))
-    if not 'hardwaremetrics' in evaluator.evaluation['query'][str(query)]:  # noqa: E713
+    if 'hardwaremetrics' not in evaluator.evaluation['query'][str(query)]:
         print('No hardware metrics for query {}'.format(str(query)))
         return pd.DataFrame()
     l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741

@@ -85,7 +85,7 @@ class reporter():
         :param timer: Timer object
         :return: returns nothing
         """
-        if not self.benchmarker.fixedQuery is None:  # noqa: E714
+        if self.benchmarker.fixedQuery is not None:
             self.generate(self.benchmarker.fixedQuery, timer)
         else:
             if self.benchmarker.bBatch:

@@ -578,7 +578,7 @@ class benchmarker():
             self.connectionmanagement['numProcesses'] = 1#math.ceil(mp.cpu_count()/2) #If None, half of all available processes is taken
         #else:
         #    self.connectionmanagement['numProcesses'] = int(self.numProcesses)
-        if not tools.query.template is None and 'numRun' in tools.query.template:  # noqa: E714
+        if tools.query.template is not None and 'numRun' in tools.query.template:
             self.connectionmanagement['numRun'] = tools.query.template['numRun'] # store global setting about number of runs per query for archive purposes
         # connection should be renamed (because of copy to subfolder and parallel processing)
         # also rename alias
@@ -677,7 +677,7 @@ class benchmarker():
         # batch mode, different output
         self.bBatch = batch
         # benchmark only fixed query or connection
-        if not fixedQuery is None:  # noqa: E714
+        if fixedQuery is not None:
             fixedQuery = int(fixedQuery)
         self.fixedQuery = fixedQuery
         self.fixedConnection = fixedConnection
@@ -776,13 +776,13 @@ class benchmarker():
         self.queries = self.queryconfig["queries"].copy()
         # default for all queries is being 'active'
         for numQuery in range(len(self.queries)):
-            if not 'active' in self.queries[numQuery]:  # noqa: E713
+            if 'active' not in self.queries[numQuery]:
                 self.queries[numQuery]['active'] = True
-        if not "name" in self.queryconfig:  # noqa: E713
+        if "name" not in self.queryconfig:
             self.queryconfig["name"] = "No name"
-        if not "intro" in self.queryconfig:  # noqa: E713
+        if "intro" not in self.queryconfig:
             self.queryconfig["intro"] = ""
-        if not "factor" in self.queryconfig:  # noqa: E713
+        if "factor" not in self.queryconfig:
             self.queryconfig["factor"] = "mean"
         if "connectionmanagement" in self.queryconfig:
             #self.connectionmanagement = self.queryconfig["connectionmanagement"].copy()
@@ -793,7 +793,7 @@ class benchmarker():
         #       self.numProcesses = self.queryconfig["connectionmanagement"]["numProcesses"]
         #   if "runsPerConnection" in self.queryconfig["connectionmanagement"]:
         #       self.runsPerConnection = self.queryconfig["connectionmanagement"]["runsPerConnection"]
-        if not "reporting" in self.queryconfig:  # noqa: E713
+        if "reporting" not in self.queryconfig:
             self.queryconfig["reporting"] = {'resultsetPerQuery': False, 'resultsetPerQueryConnection': False, 'queryparameter': False, 'rowsPerResultset': False}
         if len(parameter.defaultParameters) > 0:
             if 'defaultParameters' in self.queryconfig:
@@ -872,7 +872,7 @@ class benchmarker():
         self.connections = tools.parse_config(read_file(filename))
         # add all dbms
         for c in self.connections:
-            if self.anonymize and not c['name'] in self.unanonymize:  # noqa: E713
+            if self.anonymize and c['name'] not in self.unanonymize:
                 # this dbms shoud be anonymized
                 anonymous = True
             else:
@@ -1485,7 +1485,7 @@ class benchmarker():
                 if numProcesses_data == 1:
                     # single result set
                     if BENCHMARKER_VERBOSE_PROCESS:
-                        self.logger.info("Process {} runs in {} batches of size {} within this processes".format(query.numRun, numBatches_data, batchsize_data, numProcesses_data))  # noqa: F523
+                        self.logger.info("Process {} runs in {} batches of size {} within this processes".format(query.numRun, numBatches_data, batchsize_data))
                     i = 0
                     lists = singleResult(self.dbms[c].connectiondata, inputConfig, runs[i*batchsize_data:(i+1)*batchsize_data], connectionname, numQuery, self.path)
                 else:
@@ -1574,7 +1574,7 @@ class benchmarker():
                             break
                             #raise ValueError('Received differing result set')
             # TODO: why always store complete resultset for subfolders, even if there is none?
-            if not self.resultfolder_subfolder is None and len(self.resultfolder_subfolder) > 0:  # noqa: E714
+            if self.resultfolder_subfolder is not None and len(self.resultfolder_subfolder) > 0:
                 filename = self.path+"/query_"+str(numQuery)+"_resultset_complete_"+connectionname+".pickle"
                 if BENCHMARKER_VERBOSE_PROCESS:
                     self.logger.info("Store pickle of complete result set to "+filename)
@@ -1712,7 +1712,7 @@ class benchmarker():
                     if('singleConnection' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
                         singleConnection = connectionmanagement['singleConnection']
                 if singleConnection:
-                    if not connectionname in connectionpool:  # noqa: E713
+                    if connectionname not in connectionpool:
                         connectionpool[connectionname] = []
                     # we assume all queries should share a connection
                     numProcesses = 1
@@ -1841,10 +1841,10 @@ class benchmarker():
         time_now_int = int(datetime.datetime.timestamp(datetime.datetime.strptime(time_now,'%Y-%m-%d %H:%M:%S.%f')))
         self.time_start = time_now_int
         self.logger.debug("### Time start: "+str(self.time_start))
-        if not 'total' in self.protocol:  # noqa: E713
+        if 'total' not in self.protocol:
             self.protocol['total'] = {}
         for connectionname in sorted(self.dbms.keys()):
-            if not connectionname in self.protocol['total']:  # noqa: E713
+            if connectionname not in self.protocol['total']:
                 self.protocol['total'][connectionname] = {}
             self.protocol['total'][connectionname]['time_start'] = self.time_start
             # version that measured this connection; kept per connection when partial results are merged
@@ -2330,7 +2330,7 @@ def run_cli(parameter):
         makedirs(result_folder+"/"+code)
         copy_config_atomic(args.config_folder+'/connections.config', result_folder+"/"+code+'/connections.config')#args.connection_file)
         copy_config_atomic(args.config_folder+'/queries.config', result_folder+"/"+code+'/queries.config')#args.query_file)
-        if not args.connection is None:  # noqa: E714
+        if args.connection is not None:
             connections = [args.connection]
         else:
             #connection = args.connection
@@ -2443,7 +2443,7 @@ def run_cli(parameter):
                 logger.debug("Sleeping {} seconds before going to work".format(int(args.sleep)))
                 time.sleep(int(args.sleep))
             # make a copy of result folder
-            if not args.result_folder is None and not path.isdir(args.result_folder):  # noqa: E714
+            if args.result_folder is not None and not path.isdir(args.result_folder):
                 makedirs(args.result_folder)
                 copyfile(args.config_folder+'/connections.config', args.result_folder+'/connections.config')#args.connection_file)
                 copyfile(args.config_folder+'/queries.config', args.result_folder+'/queries.config')#args.query_file)
@@ -2787,11 +2787,11 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
             #print(benchmarker_times)
             if len(orig_name) > 0: #'orig_name' in c:
                 #print(c['name'], orig_name)
-                if not orig_name in tpx_sum:  # noqa: E713
+                if orig_name not in tpx_sum:
                     tpx_sum[orig_name] = 0
                 #print(tpx_sum)
                 #print(orig_name)
-                if not orig_name in times_start:  # noqa: E713
+                if orig_name not in times_start:
                     times_start[orig_name] = []
                     times_end[orig_name] = []
                     times_numbers[orig_name] = 0

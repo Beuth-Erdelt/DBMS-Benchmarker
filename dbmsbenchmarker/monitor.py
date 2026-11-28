@@ -447,11 +447,11 @@ class metrics():
                         self.url = self.benchmarker.dbms[c].connectiondata['monitoring']['prometheus_url']
                         if self.benchmarker.dbms[c].connectiondata['active'] and self.url: # and self.token
                             numContribute = numContribute + 1
-                            if not c in m_n:  # noqa: E713
+                            if c not in m_n:
                                 m_n[c] = {}
                                 m_sum[c] = {}
                             for m, metric in metrics.metrics.items():
-                                if not m in m_n[c]:  # noqa: E713
+                                if m not in m_n[c]:
                                     m_n[c][m] = 0
                                     m_sum[c][m] = 0
                                 #logging.debug("Connection "+c)

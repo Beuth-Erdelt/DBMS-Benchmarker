@@ -177,7 +177,7 @@ class inspector():
                 dbms_name = d['docker_alias']
             else:
                 dbms_name = d['docker']
-            if not dbms_name in dbms_list:  # noqa: E713
+            if dbms_name not in dbms_list:
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
         return dbms_list
@@ -186,7 +186,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             dbms_name = d['script'] if 'script' in d else ''
-            if not dbms_name in dbms_list:  # noqa: E713
+            if dbms_name not in dbms_list:
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
         return dbms_list
@@ -200,7 +200,7 @@ class inspector():
         # dict of lists of node
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
-            if not d['connectionmanagement'][property] in dbms_list:  # noqa: E713
+            if d['connectionmanagement'][property] not in dbms_list:
                 dbms_list[d['connectionmanagement'][property]] = []
             dbms_list[d['connectionmanagement'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -211,7 +211,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'parameter' in d and property in d['parameter']:
-                if not d['parameter'][property] in dbms_list:  # noqa: E713
+                if d['parameter'][property] not in dbms_list:
                     dbms_list[d['parameter'][property]] = []
                 dbms_list[d['parameter'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -222,7 +222,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and property in d['hostsystem']:
-                if not d['hostsystem'][property] in dbms_list:  # noqa: E713
+                if d['hostsystem'][property] not in dbms_list:
                     dbms_list[d['hostsystem'][property]] = []
                 dbms_list[d['hostsystem'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -233,7 +233,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and 'resources' in d['hostsystem'] and 'requests' in d['hostsystem']['resources'] and property in d['hostsystem']['resources']['requests']:
-                if not d['hostsystem']['resources']['requests'][property] in dbms_list:  # noqa: E713
+                if d['hostsystem']['resources']['requests'][property] not in dbms_list:
                     dbms_list[d['hostsystem']['resources']['requests'][property]] = []
                 dbms_list[d['hostsystem']['resources']['requests'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -244,7 +244,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and 'resources' in d['hostsystem'] and 'limits' in d['hostsystem']['resources'] and property in d['hostsystem']['resources']['limits']:
-                if not d['hostsystem']['resources']['limits'][property] in dbms_list:  # noqa: E713
+                if d['hostsystem']['resources']['limits'][property] not in dbms_list:
                     dbms_list[d['hostsystem']['resources']['limits'][property]] = []
                 dbms_list[d['hostsystem']['resources']['limits'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -331,7 +331,7 @@ class inspector():
                 orig_name = c['orig_name']
             else:
                 orig_name = c['name']
-            if not orig_name in dbms_list:  # noqa: E713
+            if orig_name not in dbms_list:
                 dbms_list[orig_name] = [c['name']]
             else:
                 dbms_list[orig_name].append(c['name'])
@@ -592,7 +592,7 @@ class inspector():
         return self.queries_successful
     def get_survey_successful(self, timername=None, dbms_filter=[]):  # noqa: B006
         # list of active queries for timer e[0] = execution
-        if not timername is None:  # noqa: E714
+        if timername is not None:
             #print(self.benchmarks.timers)
             #timers = [(i, t.name) for i,t in enumerate(self.benchmarks.timers)]
             #print(timers)

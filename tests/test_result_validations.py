@@ -38,8 +38,8 @@ from unittest import mock
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_benchmark_sqlite import NUM_RUN, REPO  # noqa: E402
-from test_pipeline_sqlite import CODE, PODS, evaluate_result_folder, run  # noqa: E402
+from test_benchmark_sqlite import NUM_RUN, REPO
+from test_pipeline_sqlite import CODE, PODS, evaluate_result_folder, run
 
 ZIP = os.path.join(REPO, 'tests', 'validations', 'sqlite_pipeline.zip')
 SNAPSHOT = os.path.join(REPO, 'tests', 'snapshots', 'sqlite_pipeline.json')

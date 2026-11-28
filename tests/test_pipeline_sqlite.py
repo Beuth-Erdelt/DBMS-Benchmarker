@@ -36,7 +36,7 @@ import urllib.request
 from pprint import pformat
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_benchmark_sqlite import (CONNECTIONS, NUM_RUN, NUM_ORDERS, QUERIES, SEGMENTS, REPO,  # noqa: E402
+from test_benchmark_sqlite import (CONNECTIONS, NUM_RUN, NUM_ORDERS, QUERIES, SEGMENTS, REPO,
                                    create_database, find_jar, find_java, query_database)
 
 CODE = '1700000000'
