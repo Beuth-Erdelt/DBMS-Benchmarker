@@ -1,0 +1,67 @@
+"""
+Statistics and factors of measures, as the docstrings of evaluator.addStatistics() and
+evaluator.addFactor() describe them.
+
+Run from the repository root: python -m unittest tests.test_evaluator_statistics
+"""
+import math
+import unittest
+
+import pandas as pd
+
+from dbmsbenchmarker import evaluator
+
+
+class AddStatisticsTest(unittest.TestCase):
+
+    def test_statistics_per_connection(self):
+        measures = pd.DataFrame([[1.0, 2.0, 3.0], [2.0, 4.0, 6.0]], index=['A', 'B'])
+        df = evaluator.addStatistics(measures, drop_measures=True)
+        self.assertEqual(list(df.index), ['A', 'B'])
+        self.assertEqual(list(df.columns), ['n', 'Mean', 'Std Dev', 'cv [%]', 'Median', 'iqr', 'qcod [%]', 'Min', 'Max',
+                                            'Range', 'Geo', '1st', 'Last', 'Sum', 'P25', 'P75', 'P90', 'P95'])
+        self.assertEqual(df.loc['A', 'n'], 3)
+        self.assertEqual(df.loc['B', 'Mean'], 4.0)
+        # population standard deviation
+        self.assertAlmostEqual(df.loc['A', 'Std Dev'], math.sqrt(2 / 3))
+        self.assertAlmostEqual(df.loc['A', 'Geo'], 6 ** (1 / 3))
+        self.assertEqual(df.loc['B', 'Range'], 4.0)
+
+    def test_measures_are_kept_unless_dropped(self):
+        measures = pd.DataFrame([[1.0, 2.0]], index=['A'])
+        self.assertEqual(list(evaluator.addStatistics(measures).columns[:2]), [0, 1])
+
+    def test_a_missing_value_drops_the_run_for_all_connections(self):
+        # 0 counts as missing: run 1 of B has no value, so run 1 is left out for A as well
+        measures = pd.DataFrame([[1.0, 100.0, 3.0], [2.0, 0.0, 6.0]], index=['A', 'B'])
+        df = evaluator.addStatistics(measures, drop_measures=True)
+        self.assertEqual(df.loc['A', 'n'], 2)
+        self.assertEqual(df.loc['A', 'Max'], 3.0)
+        # without drop_nan the run stays, the 0 is not counted
+        df = evaluator.addStatistics(measures, drop_nan=False, drop_measures=True)
+        self.assertEqual((df.loc['A', 'n'], df.loc['B', 'n']), (3, 2))
+
+    def test_nothing_left(self):
+        self.assertTrue(evaluator.addStatistics(pd.DataFrame([[0.0]], index=['A'])).empty)
+
+
+class AddFactorTest(unittest.TestCase):
+
+    def test_factor_relative_to_the_smallest_and_sorted(self):
+        df = pd.DataFrame({'Mean': [30.0, 10.0, 20.0]}, index=['A', 'B', 'C'])
+        df = evaluator.addFactor(df, 'Mean')
+        self.assertEqual(list(df.columns), ['factor', 'Mean'])
+        self.assertEqual(list(df.index), ['B', 'C', 'A'])
+        self.assertEqual(df['factor'].tolist(), [1.0, 2.0, 3.0])
+
+    def test_factor_is_rounded(self):
+        df = evaluator.addFactor(pd.DataFrame({'Mean': [3.0, 10.0]}, index=['A', 'B']), 'Mean')
+        self.assertEqual(df.loc['B', 'factor'], 3.3333)
+
+    def test_only_zeros(self):
+        df = evaluator.addFactor(pd.DataFrame({'Mean': [0.0, 0.0]}, index=['A', 'B']), 'Mean')
+        self.assertEqual(df['factor'].tolist(), [1, 1])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -12,6 +12,13 @@ Inspector
    :members:
    :member-order: bysource
 
+Evaluation
+----------
+
+.. automodule:: dbmsbenchmarker.evaluator
+   :members:
+   :member-order: bysource
+
 Parameters of queries
 ---------------------
 
