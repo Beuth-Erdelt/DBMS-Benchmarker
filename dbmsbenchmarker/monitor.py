@@ -546,7 +546,8 @@ class metrics():
                                     #df = pd.read_csv(csvfile)
                                     #print(df)
                                     m_n[c][m] += len(df.index)-add_interval
-                                    m_sum[c][m] += float(df.iloc[add_interval:m_n[c][m]+add_interval].sum())
+                                    # one column, the connection; float() of a Series fails with pandas 3
+                                    m_sum[c][m] += float(df.iloc[add_interval:m_n[c][m]+add_interval].sum().iloc[0])
                                     #print(m_n)
         metrics.m_avg = {c:{m:float(m_sum[c][m]/v) if v > 0 else 0 for m,v in a.items()} for c,a in m_n.items()}
         metrics.m_avg_of = self.benchmarker
