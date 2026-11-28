@@ -107,16 +107,12 @@ class evaluator():
             # list of active queries for timer e[0] = execution
             qs = tools.findSuccessfulQueriesAllDBMS(self.benchmarker, None, self.benchmarker.timers)[e[0]]
             #print(qs)
-            # compute total times
+            # compute total times: sum of the durations per connection
             times = {}
-            l = list({c for c in {c for q,d in self.benchmarker.protocol['query'].items() if int(q)-1 in qs for c in d['durations'].items()}})  # noqa: E741
-            #print(l)
-            for i,element in enumerate(l):
-                #print(element)
-                if element[0] not in times:
-                    times[element[0]] = element[1]
-                else:
-                    times[element[0]] += element[1]
+            for q, d in self.benchmarker.protocol['query'].items():
+                if int(q)-1 in qs:
+                    for connection, duration in d['durations'].items():
+                        times[connection] = times.get(connection, 0) + duration
             return times
         times = findTimesOfSuccessfulQueries()
         # format dbms infos
