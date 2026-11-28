@@ -117,7 +117,7 @@ class storer(reporter):
         # remove first row
         df_transposed = dft[1:]
         # convert to csv
-        csv = df_transposed.to_csv(index_label=False,index=False)  # noqa: F811
+        csv = df_transposed.to_csv(index_label=False,index=False)
         # save
         csv_file = open(filename, "w")
         csv_file.write(csv)
@@ -136,7 +136,7 @@ class storer(reporter):
             if not t.checkForSuccessfulBenchmarks(numQuery):
                 continue
             logging.debug(f"saveBenchmarkOfQuery {numQuery}, timer={t.name} ")
-            query = tools.query(self.benchmarker.queries[numQuery-1])  # noqa: F841
+            tools.query(self.benchmarker.queries[numQuery-1])
             df = t.toDataFrame(numQuery)
             # save as csv
             self.save(
@@ -156,7 +156,6 @@ class storer(reporter):
             filename = self.benchmarker.path+'/query_'+str(numQuery)+'_'+t.name+'.csv'
             if os.path.isfile(filename):
                 df = pd.read_csv(filename)
-                df_t = df.transpose()  # noqa: F841
                 d = df.to_dict(orient="list")
                 t.appendTimes(d, query)#.warmup)
                 logging.debug("Read "+filename)
@@ -186,7 +185,7 @@ class storer(reporter):
             filename = self.benchmarker.path+'/protocol.json'
             with open(filename, 'r') as f:
                 self.benchmarker.protocol = json.load(f)
-        except Exception as e:  # noqa: F841
+        except Exception:
             logging.debug("No protocol found")
         finally:
             pass

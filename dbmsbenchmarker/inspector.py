@@ -255,7 +255,7 @@ class inspector():
         for i,j in list_connections.items():
             list_colors.append(list(Color(color_ranges[num_colorset][0]).range_to(Color(color_ranges[num_colorset][1]), len(j))))
             for k,c in enumerate(j):
-                dbms_colors[c] = '#%02x%02x%02x' % (int(255*list_colors[num_colorset][k].red), int(255*list_colors[num_colorset][k].green), int(255*list_colors[num_colorset][k].blue))  # noqa: UP031
+                dbms_colors[c] = f'#{int(255*list_colors[num_colorset][k].red):02x}{int(255*list_colors[num_colorset][k].green):02x}{int(255*list_colors[num_colorset][k].blue):02x}'
             num_colorset = num_colorset + 1
         return dbms_colors
     def get_experiment_connection_properties(self, connection=None):
@@ -347,7 +347,6 @@ class inspector():
         df_results = pd.DataFrame()
         df_results_stats = pd.DataFrame()
         df_groups = df_melted.groupby('DBMS')
-        group_list = list(df_groups.groups.keys())  # noqa: F841
         for group in df_groups:
             df_dbms = pd.DataFrame(group[1]['value']).T
             df_dbms.index = [group[0]]
@@ -655,7 +654,7 @@ class inspector():
         print(dataframe.mean(axis=1)*df_nums)
         fig = go.Figure()
         for i in range(len(dataframe.index)):
-            t = fig.add_trace(go.Scatter(x=dataframe.T.index, y=dataframe.iloc[i], name=dataframe.index[i], line=dict(color=connection_colors[dataframe.index[i]], width=1)))  # noqa: F841
-        n = fig.update_layout(yaxis=dict(range=[0,dataframe.max().max()]))  # noqa: F841
+            fig.add_trace(go.Scatter(x=dataframe.T.index, y=dataframe.iloc[i], name=dataframe.index[i], line=dict(color=connection_colors[dataframe.index[i]], width=1)))
+        fig.update_layout(yaxis=dict(range=[0,dataframe.max().max()]))
         fig.show()
 

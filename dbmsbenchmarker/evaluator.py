@@ -549,7 +549,6 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     df = df.replace(0., np.nan)
     if drop_nan and df.isnull().any().any():
         #print("Missing!")
-        with_nan = True  # noqa: F841
         df = df.dropna()
     if df.empty:
         return pd.DataFrame()

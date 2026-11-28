@@ -797,7 +797,6 @@ class Graph:
                                      hoverinfo='x+y+text',
                                      hovertext=index))
 
-            legend_title_text = self.colorby  # noqa: F841
 
         else:
             color, df = self.color_switch('Connection', df, e)
@@ -1342,7 +1341,7 @@ def load_selected_experiment(selected_rows, table_data, session_id):
 
     code = table_data[selected_rows[0]]['id']
 
-    e = load_experiment(code)  # noqa: F841
+    load_experiment(code)
     return code
 
 
@@ -3165,7 +3164,6 @@ def render_favorites_table(code, favorites):
         return no_update, {'display': 'none'}
 
     data = []
-    tooltip_data = []  # noqa: F841
     for key, value in favorites[code].items():
 
         try:
@@ -3366,7 +3364,7 @@ def startup():
         VALID_USERNAME_PASSWORD_PAIRS = { # Keep this out of source code repository - save in a file or a database
             args.user: args.password
         }
-        auth = dash_auth.BasicAuth(  # noqa: F841
+        dash_auth.BasicAuth(
             app,
             VALID_USERNAME_PASSWORD_PAIRS
         )

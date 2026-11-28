@@ -32,7 +32,7 @@ def convertToInt(var):
     #print(type(var))
     try:
         return int(var)
-    except Exception as e:  # noqa: F841
+    except Exception:
         #print(str(e))
         #print("Not convertible")
         #print(var)

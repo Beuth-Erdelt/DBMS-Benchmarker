@@ -265,7 +265,6 @@ class metrics():
         # metrics_query_path = where to find the promql paths in connectiondata (metrics for components managed by bexhoma, metrics_special otherwise)
         #for m, metric in metrics.metrics.items():
         logging.debug("Metric "+metric_code)
-        df_all = None  # noqa: F841
         #for c,t in times["starts"].items():
         if 'monitoring' in connectiondata:
             #self.token = self.benchmarker.dbms[c].connectiondata['monitoring']['grafanatoken']
@@ -344,7 +343,6 @@ class metrics():
     def fetchMetricPerQuery(self, query):
         times = self.benchmarker.protocol['query'][str(query)]
         for m, metric in metrics.metrics.items():
-            intervals = {}  # noqa: F841
             logging.debug("Metric "+m)
             for c,t in times["starts"].items():
                 time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
@@ -415,7 +413,6 @@ class metrics():
             #if add_interval > 0:
             # show end line
             if show_end_line:
-                list_of_colors = plt.rcParams['axes.prop_cycle'].by_key()['color']  # noqa: F841
                 i = 0
                 for c, end in intervals.items():
                     if self.benchmarker.dbms[c].getName() in df_all.columns:

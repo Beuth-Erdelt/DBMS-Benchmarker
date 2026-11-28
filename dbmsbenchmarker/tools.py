@@ -663,7 +663,7 @@ class dbms():
                 self.connectiondata['driverversion'] = self.driverversion
                 if not benchmarker.BENCHMARKER_VERBOSE_NONE:
                     print(f"Connected to {self.product} version {self.version} using {self.driver} version {self.driverversion}")
-            except Exception as e:  # noqa: F841
+            except Exception:
                 print("Product and version not implemented in JDBC driver {}".format(self.connectiondata['JDBC']['jar']))
             else:
                 pass
@@ -1126,7 +1126,6 @@ class dataframehelper():
         #print(df)
         if df.isnull().any().any():
             #print("Missing!")
-            with_nan = True  # noqa: F841
             df = df.dropna()
         stat_mean = df.mean()
         #print(stat_mean)
@@ -1335,7 +1334,6 @@ class dataframehelper():
         # heatmap of resultsize
         l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
-        d = df.replace(0, np.nan).min()  # noqa: F841
         df = df.T
         df.index = ['Q'+j for i,j in enumerate(df.index)]
         # find first active query
@@ -1518,7 +1516,7 @@ def convertToFloat(var):
             #print("is float")
             return float
         return type(ast.literal_eval(var))
-    except Exception as e:  # noqa: F841
+    except Exception:
         #print(str(e))
         #print("Not convertible")
         #print(var)
@@ -1548,7 +1546,7 @@ def convertToInt(var):
     #print(type(var))
     try:
         return int(var)
-    except Exception as e:  # noqa: F841
+    except Exception:
         #print(str(e))
         #print("Not convertible")
         #print(var)
@@ -1611,9 +1609,9 @@ def sizeof_fmt(num, suffix='B'):
     """
     for unit in ['','Ki','Mi','Gi','Ti','Pi','Ei','Zi']:
         if abs(num) < 1024.0:
-            return "%3.1f %s%s" % (num, unit, suffix)  # noqa: UP031
+            return f"{num:3.1f} {unit}{suffix}"
         num /= 1024.0
-    return "%.1f %s%s" % (num, 'Yi', suffix)  # noqa: UP031
+    return f"{num:.1f} Yi{suffix}"
 
 
 
@@ -1983,7 +1981,6 @@ def merge_partial_results(result_path, code):
                 filename = f'{folder}/{connection}/query_{numQuery}_{t}.csv'
                 if isfile(filename):
                     df1 = pd.read_csv(filename)
-                    df1_t = df1.transpose()  # noqa: F841
                     d1 = df1.to_dict(orient="list")
                 else:
                     continue

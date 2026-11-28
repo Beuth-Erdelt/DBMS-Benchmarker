@@ -867,7 +867,7 @@ if __name__ == '__main__':
             exit(1)
 
 
-    except Exception as e:  # noqa: F841
+    except Exception:
         print("SOMETHING WENT WRONG")
         print(traceback.format_exc())
         print(oks)
