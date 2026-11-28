@@ -1,7 +1,7 @@
 {
  "dbmsbenchmarker/__init__.py": 0,
  "dbmsbenchmarker/__version__.py": 0,
- "dbmsbenchmarker/benchmarker.py": 3,
+ "dbmsbenchmarker/benchmarker.py": 0,
  "dbmsbenchmarker/evaluator.py": 0,
  "dbmsbenchmarker/inspector.py": 0,
  "dbmsbenchmarker/layout.py": 0,
@@ -10,7 +10,7 @@
  "dbmsbenchmarker/reporter.py": 0,
  "dbmsbenchmarker/scripts/__init__.py": 0,
  "dbmsbenchmarker/scripts/cli.py": 0,
- "dbmsbenchmarker/scripts/dashboardcli.py": 1,
- "dbmsbenchmarker/scripts/inspect.py": 1,
+ "dbmsbenchmarker/scripts/dashboardcli.py": 0,
+ "dbmsbenchmarker/scripts/inspect.py": 0,
  "dbmsbenchmarker/tools.py": 0
 }

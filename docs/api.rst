@@ -12,6 +12,13 @@ Inspector
    :members:
    :member-order: bysource
 
+Benchmarker
+-----------
+
+.. automodule:: dbmsbenchmarker.benchmarker
+   :members:
+   :member-order: bysource
+
 Evaluation
 ----------
 
@@ -39,3 +46,15 @@ Tools
 .. automodule:: dbmsbenchmarker.tools
    :members:
    :member-order: bysource
+
+Commands
+--------
+
+The commands the package installs; ``benchmark.py``, ``dashboard.py`` and ``inspect.resultsets.py``
+in the repository call them.
+
+.. autofunction:: dbmsbenchmarker.scripts.cli.run_benchmarker
+
+.. autofunction:: dbmsbenchmarker.scripts.dashboardcli.startup
+
+.. autofunction:: dbmsbenchmarker.scripts.inspect.result

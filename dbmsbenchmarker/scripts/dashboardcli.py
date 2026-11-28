@@ -3319,6 +3319,12 @@ def change_favorites(add_n_clicks, remove_n_clicks, upload_contents, code, selec
 ########################################################################################
 
 def startup():
+    """
+    Command line interface of the dashboard: reads the result folder and serves the dashboard.
+
+    Installed as the command ``dbmsdashboard``; ``dashboard.py`` in the repository calls it, as Bexhoma does in its
+    dashboard pod. The port is taken from the environment variable ``PORT`` (default 8050).
+    """
     global app, preview, evaluate
     #logging.basicConfig(level=logging.DEBUG)
     logging.basicConfig(level=logging.ERROR)

@@ -2106,11 +2106,13 @@ class benchmarker():
         else:
             print("No result found")
     def getBenchmarks(self, query):
-        filename=self.path+"/query_"+str(query)+"_execution_dataframe.pickle"
-        f = open(filename, "rb")
-        result = pickle.load(f)
-        f.close()
-        return result
+        """
+        Execution times of a query, see getBenchmarksCSV().
+
+        :param query: Number of the query, starting at 1
+        :return: DataFrame in ms, one row per connection, one column per run
+        """
+        return self.getBenchmarksCSV(query, timer="execution")
     def getBenchmarksCSV(self, query, timer="execution"):
         """
         Times of a timer of a query from its CSV file in the result folder.
@@ -2124,11 +2126,14 @@ class benchmarker():
         df_t = df.transpose()
         return df_t
     def getStatistics(self, query):
-        filename=self.path+"/query_"+str(query)+"_execution_statistics.pickle"
-        f = open(filename, "rb")
-        result = pickle.load(f)
-        f.close()
-        return result
+        """
+        Statistics of the execution times of a query, see getBenchmarks() and evaluator.addStatistics()
+        (a run in which a connection has no time is left out).
+
+        :param query: Number of the query, starting at 1
+        :return: DataFrame, one row per connection, one column per statistic
+        """
+        return evaluator.addStatistics(self.getBenchmarks(query), drop_measures=True)
     def listQueriesSuccess(self):
         """Numbers of the queries that all connections ran successfully (timer execution), starting at 1."""
         # find position of execution timer
@@ -2284,15 +2289,26 @@ class benchmarker():
         """
         return tools.query(self.queries[query-1])
     def runIsolatedQueryMultiple(self, connectionname, queryString, times=1):
+        """
+        Runs a query text several times at a connection, outside the workload (see runIsolatedQuery()).
+
+        :param connectionname: Name of the connection
+        :param queryString: Query text
+        :param times: Number of runs
+        :return: singleRunOutput whose attributes are lists with one entry per run: durationConnect,
+            durationExecute, durationTransfer, error, data (rows of values as text), columnnames, size, explain
+        """
         output = [self.runIsolatedQuery(connectionname, queryString) for i in range(times)]
-        l_connect, l_execute, l_transfer, l_error, l_data, l_size = self.flattenResult(output)
+        l_connect, l_execute, l_transfer, l_error, l_data, l_columnnames, l_size, l_explain = self.flattenResult(output)
         result = singleRunOutput()
         result.durationConnect = l_connect
         result.durationExecute = l_execute
         result.durationTransfer = l_transfer
         result.error = l_error
         result.data = l_data
+        result.columnnames = l_columnnames
         result.size = l_size
+        result.explain = l_explain
         return result
     def runIsolatedQuery(self, connectionname, queryString):
         """

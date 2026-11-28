@@ -241,6 +241,17 @@ class BenchmarkSQLiteTest(unittest.TestCase):
         self.assertEqual(sorted((segment, float(revenue)) for segment, revenue in result.values.tolist()),
                          [(segment, float(revenue)) for segment, revenue in expected])
 
+    def test_isolated_query_runs_several_times(self):
+        # a query text outside the workload, run three times at one connection
+        result = self.evaluate.benchmarks.runIsolatedQueryMultiple(CONNECTIONS[0], 'SELECT COUNT(*) AS c FROM orders', times=3)
+        self.assertEqual(len(result.durationExecute), 3)
+        self.assertTrue(all(t > 0 for t in result.durationExecute), msg=result.durationExecute)
+        self.assertEqual(result.error, ['', '', ''])
+        self.assertEqual(len(result.columnnames), 3)
+        # values of result sets as text, as the benchmarker stores them
+        for data in result.data:
+            self.assertEqual([list(row) for row in data], [[str(NUM_ORDERS)]])
+
     def test_parameters_are_applied_per_run(self):
         expected = dict(query_database(
             self.database,
