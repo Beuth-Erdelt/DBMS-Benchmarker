@@ -36,7 +36,7 @@ import urllib.request
 from pprint import pformat
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_benchmark_sqlite import (CONNECTIONS, NUM_RUN, NUM_ORDERS, QUERIES, SEGMENTS, REPO,  # noqa: E402
+from test_benchmark_sqlite import (CONNECTIONS, NUM_RUN, NUM_ORDERS, QUERIES, SEGMENTS, REPO,
                                    create_database, find_jar, find_java, query_database)
 
 CODE = '1700000000'
@@ -67,6 +67,69 @@ def free_port():
         return s.getsockname()[1]
 
 
+def write(filename, text):
+    with open(filename, 'w') as file:
+        file.write(text)
+
+
+def run_benchmarker_pods(results, database, jar):
+    """
+    Steps 1 and 2, and the monitoring files of the pods: the result folder as the
+    benchmarker pods leave it. Needs Java.
+
+    :param results: folder of the result folders; the experiment is ``results/CODE``
+    :param database: path of the SQLite database, created here
+    :param jar: path of the SQLite JDBC driver
+    :return: the processes of the steps by name
+    """
+    folder = results + '/' + CODE
+    os.makedirs(folder)
+    create_database(database)
+    connections = [{
+        'name': name,
+        'active': True,
+        'JDBC': {
+            'driver': 'org.sqlite.JDBC',
+            'url': 'jdbc:sqlite:' + database,
+            'auth': ['', ''],
+            'jar': [jar.replace('\\', '/')],
+        },
+        'monitoring': {'metrics': {METRIC: {'query': 'not fetched in this test', 'title': 'CPU'}}},
+    } for name in CONNECTIONS]
+    write(folder + '/connections.config', pformat(connections))
+    write(folder + '/queries.config', pformat(QUERIES))
+    # the per-connection files as JSON: the pods rename their connection in the copy
+    for connection in connections:
+        write(folder + '/' + connection['name'] + '.config', json.dumps([connection], indent=2))
+    steps = {}
+    steps['parameters'] = run('-c', PREPARE_PARAMETERS, results, CODE, folder)
+    for name in CONNECTIONS:
+        steps['benchmark ' + name] = run(
+            'benchmark.py', 'run', '-b', '-w', 'connection', '-f', folder, '-r', folder,
+            '-cs', '-sf', name, '-ms', '1', '-c', name, '-ca', name, '-cf', name + '.config',
+            '-rcp', '0', '-sid', '1')
+    # monitoring files as metrics.py writes them: one column per connection
+    for name, values in METRIC_VALUES.items():
+        write(f'{folder}/query_stream_metric_{METRIC}_{name}.csv',
+              name + '\n' + ''.join(f'{v}\n' for v in values))
+    return steps
+
+
+def evaluate_result_folder(results):
+    """
+    Steps 3 and 4, the part of the chain after the benchmarker pods. Needs no Java.
+
+    :param results: folder of the result folders; the experiment is ``results/CODE``
+    :return: the processes of the steps by name
+    """
+    folder = results + '/' + CODE
+    steps = {}
+    steps['metrics.evaluation'] = run('metrics.evaluation.py', '-r', results, '-ct', 'stream', '-e', CODE)
+    steps['merge'] = run('merge.py', '-r', results + '/', '-c', CODE)
+    steps['read'] = run('benchmark.py', 'read', '-e', 'yes', '-scm', '-r', folder)
+    return steps
+
+
 class PipelineSQLiteTest(unittest.TestCase):
     """Runs the chain once, then checks each step's outcome."""
 
@@ -83,38 +146,8 @@ class PipelineSQLiteTest(unittest.TestCase):
         cls.database = cls.base + '/shop.db'
         cls.results = cls.base + '/results'
         cls.folder = cls.results + '/' + CODE
-        os.makedirs(cls.folder)
-        create_database(cls.database)
-        connections = [{
-            'name': name,
-            'active': True,
-            'JDBC': {
-                'driver': 'org.sqlite.JDBC',
-                'url': 'jdbc:sqlite:' + cls.database,
-                'auth': ['', ''],
-                'jar': [jar.replace('\\', '/')],
-            },
-            'monitoring': {'metrics': {METRIC: {'query': 'not fetched in this test', 'title': 'CPU'}}},
-        } for name in CONNECTIONS]
-        cls.write(cls.folder + '/connections.config', pformat(connections))
-        cls.write(cls.folder + '/queries.config', pformat(QUERIES))
-        # the per-connection files as JSON: the pods rename their connection in the copy
-        for connection in connections:
-            cls.write(cls.folder + '/' + connection['name'] + '.config', json.dumps([connection], indent=2))
-        cls.steps = {}
-        cls.steps['parameters'] = run('-c', PREPARE_PARAMETERS, cls.results, CODE, cls.folder)
-        for name in CONNECTIONS:
-            cls.steps['benchmark ' + name] = run(
-                'benchmark.py', 'run', '-b', '-w', 'connection', '-f', cls.folder, '-r', cls.folder,
-                '-cs', '-sf', name, '-ms', '1', '-c', name, '-ca', name, '-cf', name + '.config',
-                '-rcp', '0', '-sid', '1')
-        # monitoring files as metrics.py writes them: one column per connection
-        for name, values in METRIC_VALUES.items():
-            cls.write('{}/query_stream_metric_{}_{}.csv'.format(cls.folder, METRIC, name),
-                      name + '\n' + ''.join('{}\n'.format(v) for v in values))
-        cls.steps['metrics.evaluation'] = run('metrics.evaluation.py', '-r', cls.results, '-ct', 'stream', '-e', CODE)
-        cls.steps['merge'] = run('merge.py', '-r', cls.results + '/', '-c', CODE)
-        cls.steps['read'] = run('benchmark.py', 'read', '-e', 'yes', '-scm', '-r', cls.folder)
+        cls.steps = run_benchmarker_pods(cls.results, cls.database, jar)
+        cls.steps.update(evaluate_result_folder(cls.results))
         cls.evaluate = None
         if all(p.returncode == 0 for p in cls.steps.values()):
             from dbmsbenchmarker import inspector
@@ -125,16 +158,10 @@ class PipelineSQLiteTest(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.base, ignore_errors=True)
 
-    @staticmethod
-    def write(filename, text):
-        with open(filename, 'w') as file:
-            file.write(text)
-
     def setUp(self):
         for step, process in self.steps.items():
             if process.returncode != 0:
-                self.fail('step "{}" failed (exit code {}):\n{}\n{}'.format(
-                    step, process.returncode, process.stdout[-3000:], process.stderr[-3000:]))
+                self.fail(f'step "{step}" failed (exit code {process.returncode}):\n{process.stdout[-3000:]}\n{process.stderr[-3000:]}')
 
     def protocol(self, subfolder=''):
         with open(os.path.join(self.folder, subfolder, 'protocol.json')) as file:
@@ -143,11 +170,11 @@ class PipelineSQLiteTest(unittest.TestCase):
     def test_each_pod_wrote_its_subfolder(self):
         for name, pod in zip(CONNECTIONS, PODS):
             with self.subTest(pod=pod):
-                self.assertIn('Experiment {} stream 1 for {} has been finished'.format(CODE, name),
+                self.assertIn(f'Experiment {CODE} stream 1 for {name} has been finished',
                               self.steps['benchmark ' + name].stdout)
                 files = os.listdir(os.path.join(self.folder, pod))
                 for query in NUM_RUN:
-                    self.assertIn('query_{}_resultset_complete_{}.pickle'.format(query, pod), files)
+                    self.assertIn(f'query_{query}_resultset_complete_{pod}.pickle', files)
 
     def test_pods_used_the_same_parameters(self):
         expected = self.protocol()['query']['3']['parameter']
@@ -170,10 +197,10 @@ class PipelineSQLiteTest(unittest.TestCase):
 
     def test_no_errors_and_result_sets_agree(self):
         errors = self.evaluate.get_total_errors()
-        self.assertFalse(errors.values.any(), msg='\n{}'.format(errors))
+        self.assertFalse(errors.values.any(), msg=f'\n{errors}')
         # merge.py compares the result sets of the pods
         warnings = self.evaluate.get_total_warnings()
-        self.assertFalse(warnings.values.any(), msg='\n{}'.format(warnings))
+        self.assertFalse(warnings.values.any(), msg=f'\n{warnings}')
 
     def test_one_measurement_per_run(self):
         for query, num_run in NUM_RUN.items():
@@ -181,7 +208,7 @@ class PipelineSQLiteTest(unittest.TestCase):
                 df = self.evaluate.get_timer(query, 'execution')
                 self.assertEqual(sorted(df.index), PODS)
                 self.assertEqual(df.shape[1], num_run)
-                self.assertTrue((df.values > 0).all(), msg='\n{}'.format(df))
+                self.assertTrue((df.values > 0).all(), msg=f'\n{df}')
 
     def test_results_match_database(self):
         self.assertEqual(self.evaluate.get_datastorage_df(1).values.tolist(), [[NUM_ORDERS]])
@@ -194,7 +221,7 @@ class PipelineSQLiteTest(unittest.TestCase):
                 self.assertEqual(self.evaluate.get_datastorage_df(3, run_number).values.tolist(), [[expected[segment]]])
 
     def test_monitoring_metrics_combined(self):
-        with open('{}/query_stream_metric_{}.csv'.format(self.folder, METRIC)) as file:
+        with open(f'{self.folder}/query_stream_metric_{METRIC}.csv') as file:
             lines = file.read().split()
         self.assertEqual(lines[0], ','.join(CONNECTIONS))
         self.assertEqual([[int(v) for v in line.split(',')] for line in lines[1:]],
@@ -216,19 +243,25 @@ class PipelineSQLiteTest(unittest.TestCase):
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             layout = None
+            stylesheet = None
             deadline = time.time() + 120
             while layout is None and time.time() < deadline and dashboard.poll() is None:
                 try:
-                    with urllib.request.urlopen('http://127.0.0.1:{}/_dash-layout'.format(port), timeout=5) as response:
+                    with urllib.request.urlopen(f'http://127.0.0.1:{port}/_dash-layout', timeout=5) as response:
                         layout = response.read().decode()
                 except OSError:
                     time.sleep(1)
+            if layout is not None:
+                # the assets of the package: styles and icons
+                with urllib.request.urlopen(f'http://127.0.0.1:{port}/assets/styles.css', timeout=5) as response:
+                    stylesheet = response.read().decode()
         finally:
             dashboard.terminate()
             output = dashboard.communicate(timeout=30)[0]
         self.assertIsNotNone(layout, msg=output[-3000:])
         # the experiment is offered for selection
         self.assertIn(CODE, layout)
+        self.assertTrue(stylesheet, msg=output[-3000:])
 
     def test_merge_without_stream_id(self):
         # a run without -sid stores its query ordering as a list instead of a dict

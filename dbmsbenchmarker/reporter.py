@@ -20,17 +20,13 @@ import logging
 import pandas as pd
 import matplotlib
 matplotlib.use('Agg')
-import matplotlib.pyplot as plt
 import os
-import csv
 import json
-from dbmsbenchmarker import tools, monitor, evaluator, benchmarker
+from dbmsbenchmarker import tools, monitor, evaluator, benchmarker  # noqa: F401
 #import datetime
 from datetime import datetime
 from tqdm import tqdm
 import pickle
-import sys
-import numpy as np
 #import math
 
 
@@ -85,7 +81,7 @@ class reporter():
         :param timer: Timer object
         :return: returns nothing
         """
-        if not self.benchmarker.fixedQuery is None:
+        if self.benchmarker.fixedQuery is not None:
             self.generate(self.benchmarker.fixedQuery, timer)
         else:
             if self.benchmarker.bBatch:
@@ -139,8 +135,8 @@ class storer(reporter):
             # are there benchmarks for this query?
             if not t.checkForSuccessfulBenchmarks(numQuery):
                 continue
-            logging.debug("saveBenchmarkOfQuery {}, timer={} ".format(numQuery, t.name))
-            query = tools.query(self.benchmarker.queries[numQuery-1])
+            logging.debug(f"saveBenchmarkOfQuery {numQuery}, timer={t.name} ")
+            tools.query(self.benchmarker.queries[numQuery-1])
             df = t.toDataFrame(numQuery)
             # save as csv
             self.save(
@@ -160,7 +156,6 @@ class storer(reporter):
             filename = self.benchmarker.path+'/query_'+str(numQuery)+'_'+t.name+'.csv'
             if os.path.isfile(filename):
                 df = pd.read_csv(filename)
-                df_t = df.transpose()
                 d = df.to_dict(orient="list")
                 t.appendTimes(d, query)#.warmup)
                 logging.debug("Read "+filename)
@@ -190,7 +185,7 @@ class storer(reporter):
             filename = self.benchmarker.path+'/protocol.json'
             with open(filename, 'r') as f:
                 self.benchmarker.protocol = json.load(f)
-        except Exception as e:
+        except Exception:
             logging.debug("No protocol found")
         finally:
             pass
@@ -243,7 +238,7 @@ class printer(reporter):
             # is dbms active and we have data
             if self.benchmarker.dbms[c].connectiondata['active']:
                 if c in stats_output and c in times_output:
-                    l = list([self.benchmarker.dbms[c].getName()])
+                    l = list([self.benchmarker.dbms[c].getName()])  # noqa: E741
                     l.extend(*stats_output[c])
                     if include_benchmarks:
                         l.extend(*times_output[c])
@@ -395,7 +390,7 @@ class metricer(reporter):
             number_of_queries = len(self.benchmarker.protocol['query'].items())
             for c, connection in self.benchmarker.dbms.items():
                 if connection.hasHardwareMetrics():
-                    logging.info("Hardware metrics for stream of connection {}".format(c))
+                    logging.info(f"Hardware metrics for stream of connection {c}")
                     # find lowest start time
                     times_start = dict()
                     times_end = dict()
@@ -408,15 +403,15 @@ class metricer(reporter):
                             times_end[time_end] = i
                             #logging.debug("Last active query is {}".format(i))
                             #break
-                    logging.debug("Start times: {}".format(times_start))
+                    logging.debug(f"Start times: {times_start}")
                     if len(times_start) == 0:
                         logging.info("No successful query")
                         return
                     time_start = min(times_start.keys())
-                    print("First query Q{} at {}".format(times_start[time_start], time_start))
-                    logging.debug("End times: {}".format(times_end))
+                    print(f"First query Q{times_start[time_start]} at {time_start}")
+                    logging.debug(f"End times: {times_end}")
                     time_end = max(times_end.keys())
-                    print("Last query Q{} at {}".format(times_end[time_end], time_end))
+                    print(f"Last query Q{times_end[time_end]} at {time_end}")
                     # find highest end time
                     #times = self.benchmarker.protocol['query'][str(1)]
                     #time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
@@ -435,8 +430,8 @@ class metricer(reporter):
                     else:
                         metrics_dict = monitor.metrics.metrics
                     for m, metric in metrics_dict.items():
-                        logging.debug("Metric {}".format(m))
-                        monitor.metrics.fetchMetric(query, m, c, connection.connectiondata, time_start, time_end, '{result_path}/'.format(result_path=self.benchmarker.path))
+                        logging.debug(f"Metric {m}")
+                        monitor.metrics.fetchMetric(query, m, c, connection.connectiondata, time_start, time_end, f'{self.benchmarker.path}/')
 
 
 

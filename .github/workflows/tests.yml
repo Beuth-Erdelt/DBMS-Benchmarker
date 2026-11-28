@@ -6,6 +6,18 @@ on:
   # The publish workflow runs the tests before it uploads a release.
   workflow_call:
 jobs:
+  # Style rules of docs/CONTRIBUTING.md, configured in pyproject.toml [tool.ruff].
+  # Pinned, so a ruff release cannot fail a pull request.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      - run: ruff check --output-format=github .
+
   unittest:
     runs-on: ubuntu-latest
     strategy:
@@ -14,6 +26,9 @@ jobs:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
+        with:
+          # diff-cover compares against the base branch
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
@@ -54,3 +69,15 @@ jobs:
           python -m coverage combine -q
           python -m coverage report | tee coverage.txt
           tail -1 coverage.txt | awk '{print "Coverage: " $NF}' >> "$GITHUB_STEP_SUMMARY"
+      # The floor above only stops the total from falling; a pull request into
+      # dev must also cover 80% of the lines it adds or changes.
+      - name: Diff coverage
+        if: matrix.python-version == '3.12' && github.event_name == 'pull_request' && github.base_ref == 'dev'
+        run: |
+          pip install diff-cover==11.0.4
+          python -m coverage xml -q
+          status=0
+          diff-cover coverage.xml --compare-branch=origin/dev --fail-under=80 > diff-cover.txt || status=$?
+          cat diff-cover.txt
+          { echo '```'; cat diff-cover.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

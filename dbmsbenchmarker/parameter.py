@@ -55,18 +55,28 @@ defaultParameters = {}
 # defaultParameters = {'SF': 10}
 
 def generateParameters(parameters, number):
+    """
+    Draws random values for the parameters of a query, once per run.
+
+    A parameter definition without ``size`` gets ``size = 1`` (the dict is changed). A value that is a list
+    (``size`` > 1, or type ``dict``) becomes numbered names: ``NAME1``, ``NAME2``, ...
+
+    :param parameters: Dict, name to definition: ``type`` (a method of randomizer), ``range``, optionally ``size``
+    :param number: Number of runs
+    :return: List with one dict per run, name to value
+    """
     logger = logging.getLogger('parameter')
     result = []
     for i in range(0, number):
         #print(k)
         result.append({})
         for k, v in parameters.items():
-            if not 'size' in v:
+            if 'size' not in v:
                 v['size'] = 1
             #print(i)
             w = randomizer(v).value
             #print(w)
-            if type(w) == list:
+            if type(w) == list:  # noqa: E721
                 for j, value in enumerate(w):
                     result[i][k+str(j+1)] = value
             else:
@@ -78,13 +88,24 @@ def generateParameters(parameters, number):
 # generateParameters(demoparameters,1)
 
 class randomizer():
+    """
+    Draws one random value for a parameter definition; the result is in ``value``.
+
+    :param parameter: Definition with ``type`` (the name of the method that draws), ``range`` and ``size``
+    """
     def __init__(self, parameter):
         logger = logging.getLogger('parameter')
         f = getattr(self, parameter['type'])
         self.value = f(parameter)
         logger.debug(parameter)
     def integer(self, parameter):
-        l = parameter['range']
+        """
+        Integers from ``range = [min, max]`` (both included), ``size`` of them without repetition.
+
+        :param parameter: Definition with ``range`` and ``size``
+        :return: An int if ``size`` is 1, else a list of ints
+        """
+        l = parameter['range']  # noqa: E741
         size = parameter['size']
         l2 = list(range(l[0],l[1]+1))
         resultlist = random.sample(l2,size)
@@ -95,10 +116,22 @@ class randomizer():
         return value
         #return random.randrange(l[0],l[1]+1)
     def float(self, parameter):
-        l = parameter['range']
+        """
+        A float from ``range = [min, max]``, uniformly distributed.
+
+        :param parameter: Definition with ``range``
+        :return: Float
+        """
+        l = parameter['range']  # noqa: E741
         return random.uniform(l[0],l[1])
     def list(self, parameter):
-        l = parameter['range']
+        """
+        Entries of the list ``range``, ``size`` of them without repetition.
+
+        :param parameter: Definition with ``range`` and ``size``
+        :return: An entry if ``size`` is 1, else a list of entries
+        """
+        l = parameter['range']  # noqa: E741
         size = parameter['size']
         resultlist = random.sample(l,size)
         if size == 1:
@@ -107,16 +140,30 @@ class randomizer():
             value = resultlist
         return value
     def date(self, parameter):
+        """
+        A day between the two dates of ``range`` (``YYYY-MM-DD``), uniformly distributed.
+
+        :param parameter: Definition with ``range``
+        :return: Date as ``YYYY-MM-DD``
+        """
         # inspired by
         # # https://stackoverflow.com/questions/553303/generate-a-random-date-between-two-other-dates
-        l = parameter['range']
+        l = parameter['range']  # noqa: E741
         dateformat = '%Y-%m-%d'
         stime = time.mktime(time.strptime(l[0], dateformat))
         etime = time.mktime(time.strptime(l[1], dateformat))
         ptime = stime + random.random() * (etime - stime)
         return time.strftime(dateformat, time.localtime(ptime))
     def firstofmonth(self, parameter):
-        l = parameter['range']
+        """
+        The first day of the month of the start date plus a random number of complete months that fit
+        between the two dates of ``range``: from 2008-01-01 to 2008-03-01 the months January to March, from
+        2008-01-15 to 2008-03-01 only January and February.
+
+        :param parameter: Definition with ``range``, two dates
+        :return: Date as ``YYYY-MM-01``
+        """
+        l = parameter['range']  # noqa: E741
         start = pd.Timestamp(l[0])
         end = pd.Timestamp(l[1])
         # complete months between
@@ -125,11 +172,23 @@ class randomizer():
         new = start+relativedelta(months=m)
         return new.strftime("%Y-%m-01")
     def firstofyear(self, parameter):
-        l = parameter['range']
+        """
+        The first day of a year between the two years of ``range`` (both included).
+
+        :param parameter: Definition with ``range = [first year, last year]`` as ints
+        :return: Date as ``YYYY-01-01``
+        """
+        l = parameter['range']  # noqa: E741
         year = l[0]+random.randrange(0, l[1]-l[0]+1)
         return str(year)+"-01-01"
     def hexcode(self, parameter):
-        l = parameter['range']
+        """
+        Integers from ``range = [min, max]`` as upper case hexadecimal digits, ``size`` of them without repetition.
+
+        :param parameter: Definition with ``range`` and ``size``
+        :return: A string if ``size`` is 1, else a list of strings
+        """
+        l = parameter['range']  # noqa: E741
         size = parameter['size']
         l2 = list(range(l[0],l[1]+1))
         resultlist = random.sample(l2,size)
@@ -140,6 +199,12 @@ class randomizer():
             value = resultlist
         return value
     def dict(self, parameter):
+        """
+        A key of the dict ``range`` and one entry of its list, e.g. a region and one of its nations.
+
+        :param parameter: Definition with ``range``, a dict of lists
+        :return: List ``[key, entry]``; generateParameters() names them ``NAME1`` and ``NAME2``
+        """
         d = parameter['range']
         k = list(d.keys())[random.randrange(len(d.keys()))]
         k2 = random.randrange(len(d[k]))

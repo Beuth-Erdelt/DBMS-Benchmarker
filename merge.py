@@ -15,14 +15,9 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-import pandas as pd
-from os.path import isdir, isfile, join
-from os import listdir, stat
-from dbmsbenchmarker import *
-import json
+from dbmsbenchmarker import *  # noqa: F403
 import logging
 import argparse
-import time
 
 logging.basicConfig(level=logging.ERROR)
 
@@ -36,7 +31,7 @@ if __name__ == '__main__':
 	args = parser.parse_args()
 	result_path = args.result_folder
 	code = str(args.code)
-	tools.merge_partial_results(result_path, code)
+	tools.merge_partial_results(result_path, code)  # noqa: F405
 
 
 

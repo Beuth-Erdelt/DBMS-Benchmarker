@@ -16,12 +16,11 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from dbmsbenchmarker import *
+from dbmsbenchmarker import *  # noqa: F403
 import pandas as pd
 from operator import itemgetter
 import argparse
 
-import ast
 def convertToInt(var):
     """
     Converts variable to float.
@@ -33,7 +32,7 @@ def convertToInt(var):
     #print(type(var))
     try:
         return int(var)
-    except Exception as e:
+    except Exception:
         #print(str(e))
         #print("Not convertible")
         #print(var)
@@ -54,7 +53,7 @@ if __name__ == '__main__':
     # path of folder containing experiment results
     resultfolder = args.result_folder#"./"
     # create evaluation object for result folder
-    evaluate = inspector.inspector(resultfolder)
+    evaluate = inspector.inspector(resultfolder)  # noqa: F405
     # list of all experiments in folder
     evaluate.list_experiments
     # dataframe of experiments
@@ -72,7 +71,7 @@ if __name__ == '__main__':
         for numQuery in list_queries:
             if args.query is not None and int(args.query) != numQuery:
                 continue
-            query = tools.query(evaluate.benchmarks.queries[numQuery-1])
+            query = tools.query(evaluate.benchmarks.queries[numQuery-1])  # noqa: F405
             #print("PRECISION:")
             #print(query.restrict_precision)
             list_warnings = evaluate.get_warning(numQuery)
@@ -83,7 +82,7 @@ if __name__ == '__main__':
             data = df.values
             if len(data) > 0:
                 # there are warnings: and sum([len(v) for k,v in list_warnings.items()]) > 0:
-                print("\n===Q{}: {}===".format(numQuery, query.title))
+                print(f"\n===Q{numQuery}: {query.title}===")
                 print(list_warnings)
                 pd.set_option('display.max_colwidth', None)
                 pd.set_option('display.max_rows', None)
@@ -133,8 +132,8 @@ if __name__ == '__main__':
                                 titles_resultset = list(range(len(r[c][numRun][0])))
                                 r2.pop(0)
                             # convert datatypes
-                            s2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in s2]
-                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in r2]
+                            s2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in s2]  # noqa: E721, F405
+                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in r2]  # noqa: E721, F405
                             #print("storage", s2)
                             #print("result", r2)
                             #print(len(s2[0]), titles_storage)
@@ -158,13 +157,13 @@ if __name__ == '__main__':
                                     df2[c] = pd.DataFrame()
                             diff = False
                             for c,d in df2.items():
-                                if not inspector.getDifference12(df,d).empty:
-                                    print("Storage has more than {}:".format(c))
-                                    print(inspector.getDifference12(df,d))
+                                if not inspector.getDifference12(df,d).empty:  # noqa: F405
+                                    print(f"Storage has more than {c}:")
+                                    print(inspector.getDifference12(df,d))  # noqa: F405
                                     diff = True
-                                if not inspector.getDifference12(d,df).empty:
-                                    print("{} has more than storage".format(c))
-                                    print(inspector.getDifference12(d,df))
+                                if not inspector.getDifference12(d,df).empty:  # noqa: F405
+                                    print(f"{c} has more than storage")
+                                    print(inspector.getDifference12(d,df))  # noqa: F405
                                     diff = True
                             #print("data", df,df2)
                             if not diff:
@@ -178,7 +177,7 @@ if __name__ == '__main__':
         for numQuery in list_queries:
             if args.query is not None and int(args.query) != numQuery:
                 continue
-            query = tools.query(evaluate.benchmarks.queries[numQuery-1])
+            query = tools.query(evaluate.benchmarks.queries[numQuery-1])  # noqa: F405
             list_errors = evaluate.get_error(numQuery)
             #print(list_errors)
             list_errors = {k:v for k,v in list_errors.items() if len(v) > 0}
@@ -186,14 +185,14 @@ if __name__ == '__main__':
             df2_errors = df2_errors.T.sort_index()
             pd.set_option('display.max_colwidth', None)
             if not df2_errors.empty:
-                print("===Q{}: {}===".format(numQuery, query.title))
+                print(f"===Q{numQuery}: {query.title}===")
                 print(df2_errors)
     elif args.mode == 'warnings':
         print(evaluate.get_total_errors())
         for numQuery in list_queries:
             if args.query is not None and int(args.query) != numQuery:
                 continue
-            query = tools.query(evaluate.benchmarks.queries[numQuery-1])
+            query = tools.query(evaluate.benchmarks.queries[numQuery-1])  # noqa: F405
             list_warnings = evaluate.get_warning(numQuery)
             #print(list_warnings)
             list_warnings = {k:v for k,v in list_warnings.items() if len(v) > 0}
@@ -201,7 +200,7 @@ if __name__ == '__main__':
             df2_warnings = df2_warnings.T.sort_index()
             pd.set_option('display.max_colwidth', None)
             if not df2_warnings.empty:
-                print("===Q{}: {}===".format(numQuery, query.title))
+                print(f"===Q{numQuery}: {query.title}===")
                 print(df2_warnings)
     elif args.mode == 'query':
         query = evaluate.get_querystring(int(args.query), args.connection, int(args.num_run))

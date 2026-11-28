@@ -17,7 +17,7 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from dbmsbenchmarker import *
+from dbmsbenchmarker import *  # noqa: F403
 import pandas as pd
 import argparse
 
@@ -41,7 +41,7 @@ def result():
     resultfolder = args.result_folder#"./"
 
     # create evaluation object for result folder
-    evaluate = inspector.inspector(resultfolder)
+    evaluate = inspector.inspector(resultfolder)  # noqa: F405
 
     # list of all experiments in folder
     evaluate.list_experiments
@@ -57,7 +57,6 @@ def result():
     # load it
     evaluate.load_experiment(code)
 
-    from operator import itemgetter
 
     list_connections = evaluate.get_experiment_list_connections()
     list_queries = evaluate.get_experiment_list_queries()
@@ -68,7 +67,7 @@ def result():
     for numQuery in list_queries:
         if args.query is not None and int(args.query) != numQuery:
             continue
-        query = tools.query(evaluate.benchmarks.queries[numQuery-1])
+        query = tools.query(evaluate.benchmarks.queries[numQuery-1])  # noqa: F405
         #print("PRECISION:")
         #print(query.restrict_precision)
         list_warnings = evaluate.get_warning(numQuery)
@@ -81,9 +80,9 @@ def result():
         #data = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data]
         #print(data)
         if len(data) > 0 and sum([len(v) for k,v in list_warnings.items()]) > 0:
-            print("===Q{}===".format(numQuery))
+            print(f"===Q{numQuery}===")
             print(list_warnings)
-            data_sorted = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]
+            data_sorted = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]  # noqa: F405
             df = pd.DataFrame(data_sorted, columns=df.columns)
             #df = pd.DataFrame(sorted(data, key=itemgetter(*list(range(0,len(data[0]))))), columns=df.columns)
             for c in list_connections:
@@ -98,12 +97,12 @@ def result():
                         print("numRun: "+str(numRun))
                         #print(data)
                         #s2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data_stored]
-                        data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data_stored]
-                        s2 = sorted(data, key=lambda sublist: tools.sort_key_rounded(sublist, precision))
+                        data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data_stored]  # noqa: F405
+                        s2 = sorted(data, key=lambda sublist: tools.sort_key_rounded(sublist, precision))  # noqa: F405
                         #print(s2)
                         #r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in r[c][numRun]]
-                        data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in r[c][numRun]]
-                        r2 = sorted(data, key=lambda sublist: tools.sort_key_rounded(sublist, precision))
+                        data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in r[c][numRun]]  # noqa: F405
+                        r2 = sorted(data, key=lambda sublist: tools.sort_key_rounded(sublist, precision))  # noqa: F405
                         #print(r2)
                         #for c, result_diff in r.items():
                         if len(r2) > 0 and r2 != s2:# r[c][numRun] != data_stored:
@@ -115,21 +114,21 @@ def result():
                             #exit()
                             df_tmp = evaluate.get_resultset_df(numQuery, c, numRun)
                             data = df_tmp.values
-                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data]
+                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data]  # noqa: E721, F405
                             #print(r2)
                             data = r2
                             #print(data)
                             if len(data) > 0:
-                                data_sorted = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]
+                                data_sorted = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]  # noqa: F405
                                 df2[c] = pd.DataFrame(data_sorted, columns=df_tmp.columns)
                                 #df2[c] = pd.DataFrame(sorted(data, key=itemgetter(*list(range(0,len(data[0]))))), columns=df_tmp.columns)
                             else:
                                 df2[c] = pd.DataFrame()
                         for c,d in df2.items():
-                            print("Storage has more than {}:".format(c))
-                            print(inspector.getDifference12(df,d))
-                            print("{} has more than storage".format(c))
-                            print(inspector.getDifference12(d,df))
+                            print(f"Storage has more than {c}:")
+                            print(inspector.getDifference12(df,d))  # noqa: F405
+                            print(f"{c} has more than storage")
+                            print(inspector.getDifference12(d,df))  # noqa: F405
                         if len(df2) > 0:
                             break
 

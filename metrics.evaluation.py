@@ -18,22 +18,14 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 import pandas as pd
-import os
-import re
-import matplotlib.pyplot as plt
 pd.set_option("display.max_rows", None)
 pd.set_option('display.max_colwidth', None)
-import pickle
-import json
-import traceback
-import ast
 
-from dbmsbenchmarker import monitor, tools
+from dbmsbenchmarker import monitor, tools  # noqa: E402
 
-import logging
-import urllib3
-import argparse
-import time
+import logging  # noqa: E402
+import urllib3  # noqa: E402
+import argparse  # noqa: E402
 
 
 urllib3.disable_warnings()
@@ -85,7 +77,7 @@ class evaluator:
         list_metrics = self.get_monitoring_metrics()
         #print(c['name'], list_metrics)
         for m in list_metrics:
-            out_filename = '/query_{component}_metric_{metric}.csv'.format(component=component, metric=m)
+            out_filename = f'/query_{component}_metric_{m}.csv'
             df_all = monitor.metrics.loadMetricsDataframe(self.path+out_filename)
             processed_names = set()
             for connection in connections_sorted:
@@ -95,7 +87,7 @@ class evaluator:
                     connectionname = connection['name']
                 if connectionname in processed_names:
                     continue
-                filename = "query_{component}_metric_{metric}_{connection}.csv".format(component=component, metric=m, connection=connectionname)
+                filename = f"query_{component}_metric_{m}_{connectionname}.csv"
                 #print(self.path++"/"+filename)
                 df = monitor.metrics.loadMetricsDataframe(self.path+"/"+filename)
                 if df is None and connection['name'] != connectionname:
@@ -123,7 +115,7 @@ class evaluator:
 
         :return: List of monitoring metrics
         """
-        filename = '/query_{component}_metric_{metric}.csv'.format(component=component, metric=metric)
+        filename = f'/query_{component}_metric_{metric}.csv'
         return pd.read_csv(self.path+"/"+filename)
     def get_monitoring_metrics(self):
         """

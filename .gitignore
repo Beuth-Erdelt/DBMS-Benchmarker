@@ -6,6 +6,7 @@ __pycache__/*
 dbmsbenchmarker/scripts/__pycache__/*
 1*/
 *.zip
+!tests/validations/*.zip
 *.log
 build/*
 dbmsbenchmarker.egg-info/*
@@ -20,3 +21,5 @@ jars/*
 .coverage
 .coverage.*
 coverage.txt
+coverage.xml
+diff-cover.txt

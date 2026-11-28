@@ -1,0 +1,3453 @@
+{
+ "evaluation.json": {
+  "dbms": {
+   "SQLite-A-1": {
+    "alias": "SQLite-A-1",
+    "connectionmanagement": {
+     "numProcesses": 1,
+     "runsPerConnection": "Unlimited",
+     "timeout": 60
+    },
+    "docker": "",
+    "docker_alias": "",
+    "info": "",
+    "metrics": {
+     "latency_run_mean_ms": 217.57546088992353,
+     "latency_run_mean_s": 0.21757546088992352,
+     "latency_session_mean_ms": 822.3837093473801,
+     "latency_session_mean_s": 0.8223837093473801,
+     "queuesize_run": 0.22237892894738936,
+     "queuesize_run_percent": 22.23789289473893,
+     "queuesize_session": 0.22237892894738936,
+     "queuesize_session_percent": 22.23789289473893,
+     "throughput_run_mean_ph": 417664193598.6614,
+     "throughput_run_mean_ps": 116017831.55518371,
+     "throughput_run_total_ph": 92879716032.14537,
+     "throughput_run_total_ps": 25799921.12004038,
+     "throughput_session_mean_ph": 110500096714.6606,
+     "throughput_session_mean_ps": 30694471.309627943,
+     "throughput_session_total_ph": 24572893155.9892,
+     "throughput_session_total_ps": 6825803.654441444,
+     "totaltime_ms": 3698.1188516378757,
+     "totaltime_s": 3.698118851637876
+    },
+    "name": "SQLite-A-1",
+    "parameter": {},
+    "prices": {},
+    "script": "",
+    "times": {
+     "benchmark_ms": 7949.9904999975115,
+     "generate_ms": 0,
+     "index_ms": 0,
+     "ingest_ms": 0,
+     "load_ms": 0,
+     "schema_ms": 0,
+     "script_times": [],
+     "total": {
+      "SQLite-A-1": {
+       "dbmsbenchmarker_version": "0.16.1",
+       "time_end": 1795863887,
+       "time_start": 1795863879
+      },
+      "SQLite-B-1": {
+       "dbmsbenchmarker_version": "0.16.1",
+       "time_end": 1795863897,
+       "time_start": 1795863889
+      }
+     }
+    },
+    "version": "-"
+   },
+   "SQLite-B-1": {
+    "alias": "SQLite-B-1",
+    "connectionmanagement": {
+     "numProcesses": 1,
+     "runsPerConnection": "Unlimited",
+     "timeout": 60
+    },
+    "docker": "",
+    "docker_alias": "",
+    "info": "",
+    "metrics": {
+     "latency_run_mean_ms": 205.55928310005783,
+     "latency_run_mean_s": 0.20555928310005783,
+     "latency_session_mean_ms": 776.9654033371869,
+     "latency_session_mean_s": 0.7769654033371869,
+     "queuesize_run": 0.21534574100868453,
+     "queuesize_run_percent": 21.53457410086845,
+     "queuesize_session": 0.21534574100868453,
+     "queuesize_session_percent": 21.53457410086845,
+     "throughput_run_mean_ph": 442079180511.70447,
+     "throughput_run_mean_ps": 122799772.36436236,
+     "throughput_run_total_ph": 95199868711.80472,
+     "throughput_run_total_ps": 26444407.97550131,
+     "throughput_session_mean_ph": 116959492699.58675,
+     "throughput_session_mean_ps": 32488747.97210743,
+     "throughput_session_total_ph": 25186728623.392303,
+     "throughput_session_total_ps": 6996313.506497862,
+     "totaltime_ms": 3607.9905722670096,
+     "totaltime_s": 3.60799057226701
+    },
+    "name": "SQLite-B-1",
+    "parameter": {},
+    "prices": {},
+    "script": "",
+    "times": {
+     "benchmark_ms": 7756.072799907997,
+     "generate_ms": 0,
+     "index_ms": 0,
+     "ingest_ms": 0,
+     "load_ms": 0,
+     "schema_ms": 0,
+     "script_times": [],
+     "total": {
+      "SQLite-A-1": {
+       "dbmsbenchmarker_version": "0.16.1",
+       "time_end": 1795863887,
+       "time_start": 1795863879
+      },
+      "SQLite-B-1": {
+       "dbmsbenchmarker_version": "0.16.1",
+       "time_end": 1795863897,
+       "time_start": 1795863889
+      }
+     }
+    },
+    "version": "-"
+   }
+  },
+  "general": {
+   "code": "1700000000",
+   "connectionmanagement": {
+    "numProcesses": 1,
+    "runsPerConnection": 0,
+    "timeout": "60s"
+   },
+   "info": "",
+   "intro": "",
+   "name": "SQLite test workload",
+   "reporting": {
+    "queryparameter": false,
+    "resultsetPerQuery": false,
+    "resultsetPerQueryConnection": false,
+    "rowsPerResultset": false
+   },
+   "results": {}
+  },
+  "query": {
+   "1": {
+    "active": true,
+    "benchmarks": {
+     "connection": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 599.1627001203597,
+        "2": 0.0,
+        "3": 0.0
+       },
+       "SQLite-B-1": {
+        "1": 549.5649999938905,
+        "2": 0.0,
+        "3": 0.0
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 173.20508075688772,
+        "factor": 1.09,
+        "iqr": 0.0,
+        "max": 599.1627001203597,
+        "mean": 199.7209000401199,
+        "median": 599.1627001203597,
+        "min": 599.1627001203597,
+        "n": 3.0,
+        "qcod %": 0.0,
+        "stdev": 345.92674620287266
+       },
+       "SQLite-B-1": {
+        "cv %": 173.20508075688775,
+        "factor": 1.0,
+        "iqr": 0.0,
+        "max": 549.5649999938905,
+        "mean": 183.18833333129683,
+        "median": 549.5649999938905,
+        "min": 549.5649999938905,
+        "n": 3.0,
+        "qcod %": 0.0,
+        "stdev": 317.29150068366937
+       }
+      }
+     },
+     "datatransfer": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 2.363400068134069,
+        "2": 0.0380000565201044,
+        "3": 0.0269999727606773
+       },
+       "SQLite-B-1": {
+        "1": 2.118099946528673,
+        "2": 0.0539000611752271,
+        "3": 0.0253999605774879
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 166.25230093058184,
+        "factor": 1.11,
+        "iqr": 1.1682000476866958,
+        "max": 2.363400068134069,
+        "mean": 0.8094666991382836,
+        "median": 0.0380000565201044,
+        "min": 0.0269999727606773,
+        "n": 3.0,
+        "qcod %": 94.72915786377331,
+        "stdev": 1.3457570125842266
+       },
+       "SQLite-B-1": {
+        "cv %": 163.84066459553753,
+        "factor": 1.0,
+        "iqr": 1.0463499929755926,
+        "max": 2.118099946528673,
+        "mean": 0.732466656093796,
+        "median": 0.0539000611752271,
+        "min": 0.0253999605774879,
+        "n": 3.0,
+        "qcod %": 92.95517961043555,
+        "stdev": 1.2000782372847858
+       }
+      }
+     },
+     "execution": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 14.914999948814511,
+        "2": 0.2784999087452888,
+        "3": 0.1499000936746597
+       },
+       "SQLite-B-1": {
+        "1": 13.98040005005896,
+        "2": 0.1964999828487634,
+        "3": 0.1136998180299997
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 165.95580626847772,
+        "factor": 1.07,
+        "iqr": 7.382549927569926,
+        "max": 14.914999948814511,
+        "mean": 5.114466650411487,
+        "median": 0.2784999087452888,
+        "min": 0.1499000936746597,
+        "n": 3.0,
+        "qcod %": 94.51539177360334,
+        "stdev": 8.487754366022788
+       },
+       "SQLite-B-1": {
+        "cv %": 167.56780421038883,
+        "factor": 1.0,
+        "iqr": 6.93335011601448,
+        "max": 13.98040005005896,
+        "mean": 4.7635332836459074,
+        "median": 0.1964999828487634,
+        "min": 0.1136998180299997,
+        "n": 3.0,
+        "qcod %": 95.71757212364447,
+        "stdev": 7.9821481262364795
+       }
+      }
+     },
+     "run": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 616.4411001373082,
+        "2": 0.3164999652653932,
+        "3": 0.176900066435337
+       },
+       "SQLite-B-1": {
+        "1": 565.6634999904782,
+        "2": 0.2504000440239905,
+        "3": 0.1390997786074876
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 172.99730013469613,
+        "factor": 1.09,
+        "iqr": 308.13210003543645,
+        "max": 616.4411001373082,
+        "mean": 205.64483338966966,
+        "median": 0.3164999652653932,
+        "min": 0.176900066435337,
+        "n": 3.0,
+        "qcod %": 99.84012985589544,
+        "stdev": 355.7600096306226
+       },
+       "SQLite-B-1": {
+        "cv %": 173.02631021865253,
+        "factor": 1.0,
+        "iqr": 282.76220010593534,
+        "max": 565.6634999904782,
+        "mean": 188.68433327103654,
+        "median": 0.2504000440239905,
+        "min": 0.1390997786074876,
+        "n": 3.0,
+        "qcod %": 99.86244129110659,
+        "stdev": 326.4735398195399
+       }
+      }
+     },
+     "session": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 616.934500169009
+       },
+       "SQLite-B-1": {
+        "1": 566.0529998131096
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 0.0,
+        "factor": 1.09,
+        "iqr": 0.0,
+        "max": 616.934500169009,
+        "mean": 616.934500169009,
+        "median": 616.934500169009,
+        "min": 616.934500169009,
+        "n": 1.0,
+        "qcod %": 0.0,
+        "stdev": 0.0
+       },
+       "SQLite-B-1": {
+        "cv %": 0.0,
+        "factor": 1.0,
+        "iqr": 0.0,
+        "max": 566.0529998131096,
+        "mean": 566.0529998131096,
+        "median": 566.0529998131096,
+        "min": 566.0529998131096,
+        "n": 1.0,
+        "qcod %": 0.0,
+        "stdev": 0.0
+       }
+      }
+     }
+    },
+    "config": {
+     "active": true,
+     "numRun": 3,
+     "query": "SELECT COUNT(*) AS c FROM orders",
+     "timer": {
+      "connection": {
+       "active": true
+      },
+      "datatransfer": {
+       "active": true,
+       "compare": "result",
+       "precision": 0,
+       "sorted": true,
+       "store": "dataframe"
+      }
+     },
+     "title": "Count orders"
+    },
+    "connectionmanagement": {
+     "numProcesses": 1,
+     "runsPerConnection": 3,
+     "singleConnection": false,
+     "timeout": 60
+    },
+    "dbms": {
+     "SQLite-A-1": {
+      "connectionmanagement": {
+       "numProcesses": 1,
+       "runsPerConnection": 3,
+       "singleConnection": false,
+       "timeout": 60
+      },
+      "duration": 2660.165000008419,
+      "metrics": {
+       "latency_run_mean_ms": 205.64483338966966,
+       "latency_session_mean_ms": 616.934500169009,
+       "queuesize_run": 0.23191587746138168,
+       "queuesize_run_percent": 23.19158774613817,
+       "queuesize_session": 0.23191587746138168,
+       "queuesize_session_percent": 23.19158774613817,
+       "throughput_run_mean_ph": 17505.9102660677,
+       "throughput_run_mean_ps": 4.862752851685473,
+       "throughput_run_total_ph": 4059.8985401153004,
+       "throughput_run_total_ps": 1.1277495944764724,
+       "throughput_session_mean_ph": 5835.303422022567,
+       "throughput_session_mean_ps": 1.620917617228491,
+       "throughput_session_total_ph": 1353.299513371767,
+       "throughput_session_total_ps": 0.3759165314921575,
+       "totaltime_ms": 2660.165000008419
+      },
+      "received_size_byte": 420
+     },
+     "SQLite-B-1": {
+      "connectionmanagement": {
+       "numProcesses": 1,
+       "runsPerConnection": 3,
+       "singleConnection": false,
+       "timeout": 60
+      },
+      "duration": 2619.5839000865817,
+      "metrics": {
+       "latency_run_mean_ms": 188.68433327103654,
+       "latency_session_mean_ms": 566.0529998131096,
+       "queuesize_run": 0.2160850812201131,
+       "queuesize_run_percent": 21.60850812201131,
+       "queuesize_session": 0.2160850812201131,
+       "queuesize_session_percent": 21.60850812201131,
+       "throughput_run_mean_ph": 19079.485496173984,
+       "throughput_run_mean_ps": 5.2998570822705515,
+       "throughput_run_total_ph": 4122.792173078726,
+       "throughput_run_total_ps": 1.1452200480774237,
+       "throughput_session_mean_ph": 6359.828498724661,
+       "throughput_session_mean_ps": 1.766619027423517,
+       "throughput_session_total_ph": 1374.2640576929084,
+       "throughput_session_total_ps": 0.38174001602580787,
+       "totaltime_ms": 2619.5839000865817
+      },
+      "received_size_byte": 420
+     }
+    },
+    "duration": 2624.8268999624997,
+    "end": "2026-11-28 12:04:52.604765",
+    "hardwaremetrics": {
+     "total_cpu_memory": {},
+     "total_cpu_memory_cached": {},
+     "total_cpu_throttled": {},
+     "total_cpu_throttled_s": {},
+     "total_cpu_util": {},
+     "total_cpu_util_others": {},
+     "total_cpu_util_others_s": {},
+     "total_cpu_util_s": {},
+     "total_cpu_util_sys_s": {},
+     "total_cpu_util_user_s": {},
+     "total_fs_read": {},
+     "total_fs_write": {},
+     "total_gpu_memory": {},
+     "total_gpu_power": {},
+     "total_gpu_util": {},
+     "total_network_rx": {},
+     "total_network_tx": {}
+    },
+    "is_parametrized": false,
+    "start": "2026-11-28 12:04:49.979576",
+    "storage_size_byte": 88,
+    "storage_type": "result",
+    "title": "Count orders"
+   },
+   "2": {
+    "active": true,
+    "benchmarks": {
+     "connection": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 557.3858001735061,
+        "2": 0.0,
+        "3": 0.0
+       },
+       "SQLite-B-1": {
+        "1": 527.8038999531418,
+        "2": 0.0,
+        "3": 0.0
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 173.20508075688772,
+        "factor": 1.06,
+        "iqr": 0.0,
+        "max": 557.3858001735061,
+        "mean": 185.79526672450206,
+        "median": 557.3858001735061,
+        "min": 557.3858001735061,
+        "n": 3.0,
+        "qcod %": 0.0,
+        "stdev": 321.80684177264874
+       },
+       "SQLite-B-1": {
+        "cv %": 173.20508075688775,
+        "factor": 1.0,
+        "iqr": 0.0,
+        "max": 527.8038999531418,
+        "mean": 175.93463331771395,
+        "median": 527.8038999531418,
+        "min": 527.8038999531418,
+        "n": 3.0,
+        "qcod %": 0.0,
+        "stdev": 304.72772371728075
+       }
+      }
+     },
+     "datatransfer": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 4.228000063449144,
+        "2": 0.113300047814846,
+        "3": 0.1014999579638242
+       },
+       "SQLite-B-1": {
+        "1": 3.330300096422434,
+        "2": 0.1045998651534318,
+        "3": 0.0954000279307365
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 160.64442467983707,
+        "factor": 1.26,
+        "iqr": 2.06325005274266,
+        "max": 4.228000063449144,
+        "mean": 1.4809333564092715,
+        "median": 0.113300047814846,
+        "min": 0.1014999579638242,
+        "n": 3.0,
+        "qcod %": 90.57088298059193,
+        "stdev": 2.3790368702954754
+       },
+       "SQLite-B-1": {
+        "cv %": 158.4868429857419,
+        "factor": 1.0,
+        "iqr": 1.6174500342458487,
+        "max": 3.330300096422434,
+        "mean": 1.1767666631688674,
+        "median": 0.1045998651534318,
+        "min": 0.0954000279307365,
+        "n": 3.0,
+        "qcod %": 88.9955761599449,
+        "stdev": 1.865020333764997
+       }
+      }
+     },
+     "execution": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 15.527900075539948,
+        "2": 0.2832000609487295,
+        "3": 0.1909998245537281
+       },
+       "SQLite-B-1": {
+        "1": 15.05350018851459,
+        "2": 0.2601000014692545,
+        "3": 0.1592999324202537
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 165.50830127885777,
+        "factor": 1.03,
+        "iqr": 7.66845012549311,
+        "max": 15.527900075539948,
+        "mean": 5.334033320347468,
+        "median": 0.2832000609487295,
+        "min": 0.1909998245537281,
+        "n": 3.0,
+        "qcod %": 94.17634449642178,
+        "stdev": 8.828267938155347
+       },
+       "SQLite-B-1": {
+        "cv %": 166.1657514292392,
+        "factor": 1.0,
+        "iqr": 7.447100128047168,
+        "max": 15.05350018851459,
+        "mean": 5.1576333741347,
+        "median": 0.2601000014692545,
+        "min": 0.1592999324202537,
+        "n": 3.0,
+        "qcod %": 94.66853199532989,
+        "stdev": 8.57022025209615
+       }
+      }
+     },
+     "run": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 577.1417003124952,
+        "2": 0.3965001087635755,
+        "3": 0.2924997825175523
+       },
+       "SQLite-B-1": {
+        "1": 546.1877002380788,
+        "2": 0.3646998666226863,
+        "3": 0.2546999603509902
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 172.89529070129055,
+        "factor": 1.06,
+        "iqr": 288.42460026498884,
+        "max": 577.1417003124952,
+        "mean": 192.6102334012588,
+        "median": 0.3965001087635755,
+        "min": 0.2924997825175523,
+        "n": 3.0,
+        "qcod %": 99.76168540984972,
+        "stdev": 333.0140229595406
+       },
+       "SQLite-B-1": {
+        "cv %": 172.91078436638924,
+        "factor": 1.0,
+        "iqr": 272.9665001388639,
+        "max": 546.1877002380788,
+        "mean": 182.2690333550175,
+        "median": 0.3646998666226863,
+        "min": 0.2546999603509902,
+        "n": 3.0,
+        "qcod %": 99.77359950675418,
+        "stdev": 315.1628152311964
+       }
+      }
+     },
+     "session": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 577.8307002037764
+       },
+       "SQLite-B-1": {
+        "1": 546.8071000650525
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 0.0,
+        "factor": 1.06,
+        "iqr": 0.0,
+        "max": 577.8307002037764,
+        "mean": 577.8307002037764,
+        "median": 577.8307002037764,
+        "min": 577.8307002037764,
+        "n": 1.0,
+        "qcod %": 0.0,
+        "stdev": 0.0
+       },
+       "SQLite-B-1": {
+        "cv %": 0.0,
+        "factor": 1.0,
+        "iqr": 0.0,
+        "max": 546.8071000650525,
+        "mean": 546.8071000650525,
+        "median": 546.8071000650525,
+        "min": 546.8071000650525,
+        "n": 1.0,
+        "qcod %": 0.0,
+        "stdev": 0.0
+       }
+      }
+     }
+    },
+    "config": {
+     "active": true,
+     "numRun": 3,
+     "query": "SELECT c.segment, SUM(o.amount) AS revenue FROM orders o JOIN customer c ON c.id = o.customer_id GROUP BY c.segment",
+     "timer": {
+      "connection": {
+       "active": true
+      },
+      "datatransfer": {
+       "active": true,
+       "compare": "result",
+       "precision": 0,
+       "sorted": true,
+       "store": "dataframe"
+      }
+     },
+     "title": "Revenue per segment"
+    },
+    "connectionmanagement": {
+     "numProcesses": 1,
+     "runsPerConnection": 3,
+     "singleConnection": false,
+     "timeout": 60
+    },
+    "dbms": {
+     "SQLite-A-1": {
+      "connectionmanagement": {
+       "numProcesses": 1,
+       "runsPerConnection": 3,
+       "singleConnection": false,
+       "timeout": 60
+      },
+      "duration": 2681.511400034651,
+      "metrics": {
+       "latency_run_mean_ms": 192.6102334012588,
+       "latency_session_mean_ms": 577.8307002037764,
+       "queuesize_run": 0.21548694523406073,
+       "queuesize_run_percent": 21.548694523406073,
+       "queuesize_session": 0.2154869452340607,
+       "queuesize_session_percent": 21.54869452340607,
+       "throughput_run_mean_ph": 18690.595699036585,
+       "throughput_run_mean_ps": 5.191832138621273,
+       "throughput_run_total_ph": 4027.579371790267,
+       "throughput_run_total_ps": 1.1187720477195187,
+       "throughput_session_mean_ph": 6230.198566345528,
+       "throughput_session_mean_ps": 1.7306107128737578,
+       "throughput_session_total_ph": 1342.5264572634223,
+       "throughput_session_total_ps": 0.3729240159065062,
+       "totaltime_ms": 2681.511400034651
+      },
+      "received_size_byte": 990
+     },
+     "SQLite-B-1": {
+      "connectionmanagement": {
+       "numProcesses": 1,
+       "runsPerConnection": 3,
+       "singleConnection": false,
+       "timeout": 60
+      },
+      "duration": 2561.134099960327,
+      "metrics": {
+       "latency_run_mean_ms": 182.2690333550175,
+       "latency_session_mean_ms": 546.8071000650525,
+       "queuesize_run": 0.2135019404386216,
+       "queuesize_run_percent": 21.35019404386216,
+       "queuesize_session": 0.21350194043862158,
+       "queuesize_session_percent": 21.35019404386216,
+       "throughput_run_mean_ph": 19751.023713326227,
+       "throughput_run_mean_ps": 5.486395475923952,
+       "throughput_run_total_ph": 4216.881888444379,
+       "throughput_run_total_ps": 1.1713560801234386,
+       "throughput_session_mean_ph": 6583.674571108742,
+       "throughput_session_mean_ps": 1.8287984919746507,
+       "throughput_session_total_ph": 1405.6272961481263,
+       "throughput_session_total_ps": 0.39045202670781287,
+       "totaltime_ms": 2561.134099960327
+      },
+      "received_size_byte": 990
+     }
+    },
+    "duration": 2566.142400028184,
+    "end": "2026-11-28 12:04:55.176167",
+    "hardwaremetrics": {
+     "total_cpu_memory": {},
+     "total_cpu_memory_cached": {},
+     "total_cpu_throttled": {},
+     "total_cpu_throttled_s": {},
+     "total_cpu_util": {},
+     "total_cpu_util_others": {},
+     "total_cpu_util_others_s": {},
+     "total_cpu_util_s": {},
+     "total_cpu_util_sys_s": {},
+     "total_cpu_util_user_s": {},
+     "total_fs_read": {},
+     "total_fs_write": {},
+     "total_gpu_memory": {},
+     "total_gpu_power": {},
+     "total_gpu_util": {},
+     "total_network_rx": {},
+     "total_network_tx": {}
+    },
+    "is_parametrized": false,
+    "start": "2026-11-28 12:04:52.610273",
+    "storage_size_byte": 120,
+    "storage_type": "result",
+    "title": "Revenue per segment"
+   },
+   "3": {
+    "active": true,
+    "benchmarks": {
+     "connection": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 554.3240001425147,
+        "2": 0.0,
+        "3": 0.0,
+        "4": 0.0,
+        "5": 0.0,
+        "6": 0.0
+       },
+       "SQLite-B-1": {
+        "1": 538.300700020045,
+        "2": 0.0,
+        "3": 0.0,
+        "4": 0.0,
+        "5": 0.0,
+        "6": 0.0
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 244.94897427831782,
+        "factor": 1.03,
+        "iqr": 0.0,
+        "max": 554.3240001425147,
+        "mean": 92.38733335708578,
+        "median": 554.3240001425147,
+        "min": 554.3240001425147,
+        "n": 6.0,
+        "qcod %": 0.0,
+        "stdev": 226.3018254212718
+       },
+       "SQLite-B-1": {
+        "cv %": 244.94897427831782,
+        "factor": 1.0,
+        "iqr": 0.0,
+        "max": 538.300700020045,
+        "mean": 89.71678333667417,
+        "median": 538.300700020045,
+        "min": 538.300700020045,
+        "n": 6.0,
+        "qcod %": 0.0,
+        "stdev": 219.76034053868415
+       }
+      }
+     },
+     "datatransfer": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 2.9376999009400606,
+        "2": 0.0444999895989894,
+        "3": 0.0271000899374485,
+        "4": 0.0229999423027038,
+        "5": 0.0252998434007167,
+        "6": 0.0221999362111091
+       },
+       "SQLite-B-1": {
+        "1": 2.890300005674362,
+        "2": 0.0328000169247388,
+        "3": 0.0247000716626644,
+        "4": 0.022699823603034,
+        "5": 0.0231999438256025,
+        "6": 0.0205999240279197
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 231.39239121187148,
+        "factor": 1.02,
+        "iqr": 0.016575097106397155,
+        "max": 2.9376999009400606,
+        "mean": 0.5132999503985047,
+        "median": 0.0261999666690826,
+        "min": 0.0221999362111091,
+        "n": 6.0,
+        "qcod %": 26.010380110816236,
+        "stdev": 1.1877370293164502
+       },
+       "SQLite-B-1": {
+        "cv %": 232.85867139642295,
+        "factor": 1.0,
+        "iqr": 0.007950176950544077,
+        "max": 2.890300005674362,
+        "mean": 0.5023832976197202,
+        "median": 0.02395000774413345,
+        "min": 0.0205999240279197,
+        "n": 6.0,
+        "qcod %": 14.832451709799379,
+        "stdev": 1.1698430721548179
+       }
+      }
+     },
+     "execution": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 15.791499987244606,
+        "2": 0.2250999677926302,
+        "3": 0.1660000998526811,
+        "4": 0.1087000127881765,
+        "5": 0.166499987244606,
+        "6": 0.1085998956114053
+       },
+       "SQLite-B-1": {
+        "1": 15.458800131455064,
+        "2": 0.2476000227034092,
+        "3": 0.1356999855488538,
+        "4": 0.1056999899446964,
+        "5": 0.1100001391023397,
+        "6": 0.0944000203162431
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 231.2052405311904,
+        "factor": 1.03,
+        "iqr": 0.0874249381013215,
+        "max": 15.791499987244606,
+        "mean": 2.761066658422351,
+        "median": 0.16625004354864353,
+        "min": 0.1085998956114053,
+        "n": 6.0,
+        "qcod %": 26.216338919302093,
+        "stdev": 6.383730808831897
+       },
+       "SQLite-B-1": {
+        "cv %": 232.3397842985849,
+        "factor": 1.0,
+        "iqr": 0.11284998618066311,
+        "max": 15.458800131455064,
+        "mean": 2.692033381511768,
+        "median": 0.12285006232559675,
+        "min": 0.0944000203162431,
+        "n": 6.0,
+        "qcod %": 34.57413361723832,
+        "stdev": 6.254664551850342
+       }
+      }
+     },
+     "run": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 573.0532000306994,
+        "2": 0.26959995739161957,
+        "3": 0.1931001897901296,
+        "4": 0.13169995509088028,
+        "5": 0.1917998306453227,
+        "6": 0.1307998318225144
+       },
+       "SQLite-B-1": {
+        "1": 556.6498001571745,
+        "2": 0.28040003962814797,
+        "3": 0.16040005721151818,
+        "4": 0.1283998135477304,
+        "5": 0.1332000829279422,
+        "6": 0.1149999443441628
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 244.47937073760838,
+        "factor": 1.03,
+        "iqr": 0.10375009151175618,
+        "max": 573.0532000306994,
+        "mean": 95.66169996590664,
+        "median": 0.19245001021772615,
+        "min": 0.1307998318225144,
+        "n": 6.0,
+        "qcod %": 26.120369416471057,
+        "stdev": 233.87312211354748
+       },
+       "SQLite-B-1": {
+        "cv %": 244.51798796956385,
+        "factor": 1.0,
+        "iqr": 0.12080016313120717,
+        "max": 556.6498001571745,
+        "mean": 92.91120001580566,
+        "median": 0.14680007006973017,
+        "min": 0.1149999443441628,
+        "n": 6.0,
+        "qcod %": 31.78952289468593,
+        "stdev": 227.1845968770251
+       }
+      }
+     },
+     "session": {
+      "benchmarks": {
+       "SQLite-A-1": {
+        "1": 573.9701997954398
+       },
+       "SQLite-B-1": {
+        "1": 557.467200094834
+       }
+      },
+      "statistics": {
+       "SQLite-A-1": {
+        "cv %": 0.0,
+        "factor": 1.03,
+        "iqr": 0.0,
+        "max": 573.9701997954398,
+        "mean": 573.9701997954398,
+        "median": 573.9701997954398,
+        "min": 573.9701997954398,
+        "n": 1.0,
+        "qcod %": 0.0,
+        "stdev": 0.0
+       },
+       "SQLite-B-1": {
+        "cv %": 0.0,
+        "factor": 1.0,
+        "iqr": 0.0,
+        "max": 557.467200094834,
+        "mean": 557.467200094834,
+        "median": 557.467200094834,
+        "min": 557.467200094834,
+        "n": 1.0,
+        "qcod %": 0.0,
+        "stdev": 0.0
+       }
+      }
+     }
+    },
+    "config": {
+     "active": true,
+     "numRun": 6,
+     "parameter": {
+      "SEGMENT": {
+       "range": [
+        "AUTOMOBILE",
+        "BUILDING",
+        "FURNITURE"
+       ],
+       "size": 1,
+       "type": "list"
+      }
+     },
+     "query": "SELECT COUNT(*) AS c FROM orders o JOIN customer c ON c.id = o.customer_id WHERE c.segment = '{SEGMENT}'",
+     "timer": {
+      "connection": {
+       "active": true
+      },
+      "datatransfer": {
+       "active": true,
+       "compare": "result",
+       "precision": 0,
+       "sorted": true,
+       "store": "dataframe"
+      }
+     },
+     "title": "Orders of a random segment"
+    },
+    "connectionmanagement": {
+     "numProcesses": 1,
+     "runsPerConnection": 6,
+     "singleConnection": false,
+     "timeout": 60
+    },
+    "dbms": {
+     "SQLite-A-1": {
+      "connectionmanagement": {
+       "numProcesses": 1,
+       "runsPerConnection": 6,
+       "singleConnection": false,
+       "timeout": 60
+      },
+      "duration": 2608.314099954441,
+      "metrics": {
+       "latency_run_mean_ms": 95.66169996590664,
+       "latency_session_mean_ms": 573.9701997954398,
+       "queuesize_run": 0.22005409540417897,
+       "queuesize_run_percent": 22.005409540417897,
+       "queuesize_session": 0.22005409540417897,
+       "queuesize_session_percent": 22.005409540417897,
+       "throughput_run_mean_ph": 37632.61578335972,
+       "throughput_run_mean_ps": 10.453504384266589,
+       "throughput_run_total_ph": 8281.21122390025,
+       "throughput_run_total_ps": 2.3003364510834032,
+       "throughput_session_mean_ph": 6272.1026305599535,
+       "throughput_session_mean_ps": 1.7422507307110982,
+       "throughput_session_total_ph": 1380.2018706500419,
+       "throughput_session_total_ps": 0.3833894085139005,
+       "totaltime_ms": 2608.314099954441
+      },
+      "received_size_byte": 840
+     },
+     "SQLite-B-1": {
+      "connectionmanagement": {
+       "numProcesses": 1,
+       "runsPerConnection": 6,
+       "singleConnection": false,
+       "timeout": 60
+      },
+      "duration": 2575.3547998610884,
+      "metrics": {
+       "latency_run_mean_ms": 92.91120001580566,
+       "latency_session_mean_ms": 557.467200094834,
+       "queuesize_run": 0.21646229099186765,
+       "queuesize_run_percent": 21.646229099186765,
+       "queuesize_session": 0.21646229099186765,
+       "queuesize_session_percent": 21.646229099186765,
+       "throughput_run_mean_ph": 38746.67423720265,
+       "throughput_run_mean_ps": 10.762965065889626,
+       "throughput_run_total_ph": 8387.193873700462,
+       "throughput_run_total_ps": 2.329776076027906,
+       "throughput_session_mean_ph": 6457.779039533776,
+       "throughput_session_mean_ps": 1.7938275109816044,
+       "throughput_session_total_ph": 1397.8656456167437,
+       "throughput_session_total_ps": 0.3882960126713177,
+       "totaltime_ms": 2575.3547998610884
+      },
+      "received_size_byte": 840
+     }
+    },
+    "duration": 2583.2173000089824,
+    "end": "2026-11-28 12:04:57.763164",
+    "hardwaremetrics": {
+     "total_cpu_memory": {},
+     "total_cpu_memory_cached": {},
+     "total_cpu_throttled": {},
+     "total_cpu_throttled_s": {},
+     "total_cpu_util": {},
+     "total_cpu_util_others": {},
+     "total_cpu_util_others_s": {},
+     "total_cpu_util_s": {},
+     "total_cpu_util_sys_s": {},
+     "total_cpu_util_user_s": {},
+     "total_fs_read": {},
+     "total_fs_write": {},
+     "total_gpu_memory": {},
+     "total_gpu_power": {},
+     "total_gpu_util": {},
+     "total_network_rx": {},
+     "total_network_tx": {}
+    },
+    "is_parametrized": true,
+    "start": "2026-11-28 12:04:55.180163",
+    "storage_size_byte": 184,
+    "storage_type": "result",
+    "title": "Orders of a random segment"
+   }
+  }
+ },
+ "inspector": {
+  "get_aggregated_experiment_statistics(latency, run)": {
+   "columns": [
+    "total_latency_run"
+   ],
+   "data": [
+    [
+     154.62152221395323
+    ],
+    [
+     164.63892225227838
+    ]
+   ],
+   "index": [
+    "SQLite-B-1",
+    "SQLite-A-1"
+   ]
+  },
+  "get_aggregated_experiment_statistics(throughput, run)": {
+   "columns": [
+    "total_throughput_run"
+   ],
+   "data": [
+    [
+     3269.724986781946
+    ],
+    [
+     3861.266476633609
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_aggregated_experiment_statistics(timer, execution)": {
+   "columns": [
+    "total_timer_execution"
+   ],
+   "data": [
+    [
+     4.204400013097458
+    ],
+    [
+     4.403188876393769
+    ]
+   ],
+   "index": [
+    "SQLite-B-1",
+    "SQLite-A-1"
+   ]
+  },
+  "get_aggregated_experiment_statistics(timer, run)": {
+   "columns": [
+    "total_timer_run"
+   ],
+   "data": [
+    [
+     154.62152221395323
+    ],
+    [
+     164.63892225227838
+    ]
+   ],
+   "index": [
+    "SQLite-B-1",
+    "SQLite-A-1"
+   ]
+  },
+  "get_aggregated_query_statistics(latency, run)": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     188.68433327103654,
+     182.2690333550175,
+     92.91120001580566
+    ],
+    [
+     205.64483338966966,
+     192.6102334012588,
+     95.66169996590664
+    ]
+   ],
+   "index": [
+    "SQLite-B-1",
+    "SQLite-A-1"
+   ]
+  },
+  "get_aggregated_query_statistics(throughput, run)": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     2938.029783334469,
+     1980.868680513356,
+     4890.276496498013
+    ],
+    [
+     3728.153802935651,
+     2223.3332891754108,
+     5632.312337789765
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_aggregated_query_statistics(timer, execution)": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     4.7635332836459074,
+     5.1576333741347,
+     2.692033381511768
+    ],
+    [
+     5.114466650411487,
+     5.334033320347468,
+     2.761066658422351
+    ]
+   ],
+   "index": [
+    "SQLite-B-1",
+    "SQLite-A-1"
+   ]
+  },
+  "get_aggregated_query_statistics(timer, run)": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     188.68433327103654,
+     182.2690333550175,
+     92.91120001580566
+    ],
+    [
+     205.64483338966966,
+     192.6102334012588,
+     95.66169996590664
+    ]
+   ],
+   "index": [
+    "SQLite-B-1",
+    "SQLite-A-1"
+   ]
+  },
+  "get_datastorage_df(1, 0)": {
+   "columns": [
+    "C"
+   ],
+   "data": [
+    [
+     300.0
+    ]
+   ],
+   "index": [
+    "1"
+   ]
+  },
+  "get_datastorage_df(2, 0)": {
+   "columns": [
+    "SEGMENT",
+    "REVENUE"
+   ],
+   "data": [
+    [
+     "AUTOMOBILE",
+     2494.0
+    ],
+    [
+     "BUILDING",
+     4847.0
+    ],
+    [
+     "FURNITURE",
+     6672.0
+    ]
+   ],
+   "index": [
+    "1",
+    "2",
+    "3"
+   ]
+  },
+  "get_datastorage_df(3, 0)": {
+   "columns": [
+    "C"
+   ],
+   "data": [
+    [
+     100.0
+    ]
+   ],
+   "index": [
+    "1"
+   ]
+  },
+  "get_datastorage_df(3, 1)": {
+   "columns": [
+    "C"
+   ],
+   "data": [
+    [
+     50.0
+    ]
+   ],
+   "index": [
+    "1"
+   ]
+  },
+  "get_datastorage_df(3, 2)": {
+   "columns": [
+    "C"
+   ],
+   "data": [
+    [
+     50.0
+    ]
+   ],
+   "index": [
+    "1"
+   ]
+  },
+  "get_datastorage_df(3, 3)": {
+   "columns": [
+    "C"
+   ],
+   "data": [
+    [
+     50.0
+    ]
+   ],
+   "index": [
+    "1"
+   ]
+  },
+  "get_datastorage_df(3, 4)": {
+   "columns": [
+    "C"
+   ],
+   "data": [
+    [
+     50.0
+    ]
+   ],
+   "index": [
+    "1"
+   ]
+  },
+  "get_datastorage_df(3, 5)": {
+   "columns": [
+    "C"
+   ],
+   "data": [
+    [
+     50.0
+    ]
+   ],
+   "index": [
+    "1"
+   ]
+  },
+  "get_datastorage_size(1)": 88,
+  "get_datastorage_size(2)": 120,
+  "get_datastorage_size(3)": 184,
+  "get_experiment_list_connections()": [
+   "SQLite-A-1",
+   "SQLite-B-1"
+  ],
+  "get_experiment_list_connections_by_dbms()": {
+   "": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_experiment_list_queries()": [
+   1,
+   2,
+   3
+  ],
+  "get_experiment_queries_successful()": [
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    2
+   ]
+  ],
+  "get_experiment_workload_properties()[name]": "SQLite test workload",
+  "get_lat(1)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     616.4411001373082,
+     0.3164999652653932,
+     0.176900066435337
+    ],
+    [
+     565.6634999904782,
+     0.2504000440239905,
+     0.1390997786074876
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_lat(2)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     577.1417003124952,
+     0.3965001087635755,
+     0.2924997825175523
+    ],
+    [
+     546.1877002380788,
+     0.3646998666226863,
+     0.2546999603509902
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_lat(3)": {
+   "columns": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "data": [
+    [
+     573.0532000306994,
+     0.26959995739161957,
+     0.1931001897901296,
+     0.13169995509088028,
+     0.1917998306453227,
+     0.1307998318225144
+    ],
+    [
+     556.6498001571745,
+     0.28040003962814797,
+     0.16040005721151818,
+     0.1283998135477304,
+     0.1332000829279422,
+     0.1149999443441628
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_measures_and_statistics(1, timer, connection)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2"
+    ],
+    "data": [
+     [
+      599.1627001203597,
+      0.0,
+      0.0
+     ],
+     [
+      549.5649999938905,
+      0.0,
+      0.0
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      1.0,
+      549.5649999938905,
+      0.0,
+      0.0,
+      549.5649999938905,
+      0.0,
+      0.0,
+      549.5649999938905,
+      549.5649999938905,
+      0.0,
+      549.5649999938905,
+      549.5649999938905,
+      549.5649999938905,
+      549.5649999938905,
+      549.5649999938905,
+      549.5649999938905,
+      549.5649999938905,
+      549.5649999938905
+     ],
+     [
+      1.0902,
+      1.0,
+      599.1627001203597,
+      0.0,
+      0.0,
+      599.1627001203597,
+      0.0,
+      0.0,
+      599.1627001203597,
+      599.1627001203597,
+      0.0,
+      599.1627001203594,
+      599.1627001203597,
+      599.1627001203597,
+      599.1627001203597,
+      599.1627001203597,
+      599.1627001203597,
+      599.1627001203597,
+      599.1627001203597
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics(1, timer, datatransfer)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2"
+    ],
+    "data": [
+     [
+      2.363400068134069,
+      0.0380000565201044,
+      0.0269999727606773
+     ],
+     [
+      2.118099946528673,
+      0.0539000611752271,
+      0.0253999605774879
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      3.0,
+      0.7324666560937961,
+      0.9798597775887998,
+      133.7753424591827,
+      0.0539000611752271,
+      1.0463499929755926,
+      92.95517961043555,
+      0.0253999605774879,
+      2.118099946528673,
+      2.0926999859511852,
+      0.1426011134755795,
+      2.118099946528673,
+      0.0253999605774879,
+      2.1973999682813883,
+      0.0396500108763575,
+      1.0860000038519502,
+      1.705259969457984,
+      1.9116799579933283
+     ],
+     [
+      1.1051,
+      3.0,
+      0.8094666991382836,
+      1.0988059995345318,
+      135.74443528118746,
+      0.0380000565201044,
+      1.1682000476866958,
+      94.72915786377331,
+      0.0269999727606773,
+      2.363400068134069,
+      2.3364000953733917,
+      0.13434709211912488,
+      2.363400068134069,
+      0.0269999727606773,
+      2.4284000974148507,
+      0.03250001464039085,
+      1.2007000623270867,
+      1.8983200658112762,
+      2.1308600669726725
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics(1, timer, execution)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2"
+    ],
+    "data": [
+     [
+      14.914999948814511,
+      0.2784999087452888,
+      0.1499000936746597
+     ],
+     [
+      13.98040005005896,
+      0.1964999828487634,
+      0.1136998180299997
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      3.0,
+      4.7635332836459074,
+      6.51739665353074,
+      136.81853921134908,
+      0.1964999828487634,
+      6.93335011601448,
+      95.71757212364447,
+      0.1136998180299997,
+      13.98040005005896,
+      13.86670023202896,
+      0.6784960054060568,
+      13.98040005005896,
+      0.1136998180299997,
+      14.290599850937722,
+      0.15509990043938154,
+      7.088450016453861,
+      11.223620036616921,
+      12.602010043337938
+     ],
+     [
+      1.0737,
+      3.0,
+      5.114466650411487,
+      6.930222419611986,
+      135.50234840331615,
+      0.2784999087452888,
+      7.382549927569926,
+      94.51539177360334,
+      0.1499000936746597,
+      14.914999948814511,
+      14.765099855139852,
+      0.8539191225934049,
+      14.914999948814511,
+      0.1499000936746597,
+      15.34339995123446,
+      0.21420000120997423,
+      7.5967499287799,
+      11.987699940800667,
+      13.451349944807587
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics(2, timer, connection)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2"
+    ],
+    "data": [
+     [
+      557.3858001735061,
+      0.0,
+      0.0
+     ],
+     [
+      527.8038999531418,
+      0.0,
+      0.0
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      1.0,
+      527.8038999531418,
+      0.0,
+      0.0,
+      527.8038999531418,
+      0.0,
+      0.0,
+      527.8038999531418,
+      527.8038999531418,
+      0.0,
+      527.8038999531418,
+      527.8038999531418,
+      527.8038999531418,
+      527.8038999531418,
+      527.8038999531418,
+      527.8038999531418,
+      527.8038999531418,
+      527.8038999531418
+     ],
+     [
+      1.056,
+      1.0,
+      557.3858001735061,
+      0.0,
+      0.0,
+      557.3858001735061,
+      0.0,
+      0.0,
+      557.3858001735061,
+      557.3858001735061,
+      0.0,
+      557.3858001735061,
+      557.3858001735061,
+      557.3858001735061,
+      557.3858001735061,
+      557.3858001735061,
+      557.3858001735061,
+      557.3858001735061,
+      557.3858001735061
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics(2, timer, datatransfer)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2"
+    ],
+    "data": [
+     [
+      4.228000063449144,
+      0.113300047814846,
+      0.1014999579638242
+     ],
+     [
+      3.330300096422434,
+      0.1045998651534318,
+      0.0954000279307365
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      3.0,
+      1.1767666631688674,
+      1.5227827258798066,
+      129.4039654198876,
+      0.1045998651534318,
+      1.6174500342458487,
+      88.9955761599449,
+      0.0954000279307365,
+      3.330300096422434,
+      3.2349000684916973,
+      0.32150495120476513,
+      3.330300096422434,
+      0.0954000279307365,
+      3.5302999895066023,
+      0.09999994654208415,
+      1.7174499807879329,
+      2.6851600501686335,
+      3.007730073295533
+     ],
+     [
+      1.2585,
+      3.0,
+      1.4809333564092715,
+      1.942475470497254,
+      131.1656234961886,
+      0.113300047814846,
+      2.06325005274266,
+      90.57088298059193,
+      0.1014999579638242,
+      4.228000063449144,
+      4.12650010548532,
+      0.3649866504464471,
+      4.228000063449144,
+      0.1014999579638242,
+      4.442800069227815,
+      0.1074000028893351,
+      2.170650055631995,
+      3.4050600603222847,
+      3.816530061885714
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics(2, timer, execution)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2"
+    ],
+    "data": [
+     [
+      15.527900075539948,
+      0.2832000609487295,
+      0.1909998245537281
+     ],
+     [
+      15.05350018851459,
+      0.2601000014692545,
+      0.1592999324202537
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      3.0,
+      5.1576333741347,
+      6.99755553363406,
+      135.67376790926022,
+      0.2601000014692545,
+      7.447100128047168,
+      94.66853199532989,
+      0.1592999324202537,
+      15.05350018851459,
+      14.894200256094337,
+      0.8544063738404247,
+      15.05350018851459,
+      0.1592999324202537,
+      15.472900122404099,
+      0.2096999669447541,
+      7.656800094991922,
+      12.094820151105523,
+      13.574160169810055
+     ],
+     [
+      1.0342,
+      3.0,
+      5.334033320347468,
+      7.208250587017707,
+      135.13696210934333,
+      0.2832000609487295,
+      7.66845012549311,
+      94.17634449642178,
+      0.1909998245537281,
+      15.527900075539948,
+      15.33690025098622,
+      0.9435096494757622,
+      15.527900075539948,
+      0.1909998245537281,
+      16.002099961042404,
+      0.2370999427512288,
+      7.905550068244339,
+      12.478960072621705,
+      14.003430074080825
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics(3, timer, connection)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ],
+    "data": [
+     [
+      554.3240001425147,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      538.300700020045,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      1.0,
+      538.300700020045,
+      0.0,
+      0.0,
+      538.300700020045,
+      0.0,
+      0.0,
+      538.300700020045,
+      538.300700020045,
+      0.0,
+      538.3007000200449,
+      538.300700020045,
+      538.300700020045,
+      538.300700020045,
+      538.300700020045,
+      538.300700020045,
+      538.300700020045,
+      538.300700020045
+     ],
+     [
+      1.0298,
+      1.0,
+      554.3240001425147,
+      0.0,
+      0.0,
+      554.3240001425147,
+      0.0,
+      0.0,
+      554.3240001425147,
+      554.3240001425147,
+      0.0,
+      554.3240001425146,
+      554.3240001425147,
+      554.3240001425147,
+      554.3240001425147,
+      554.3240001425147,
+      554.3240001425147,
+      554.3240001425147,
+      554.3240001425147
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics(3, timer, datatransfer)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ],
+    "data": [
+     [
+      2.9376999009400606,
+      0.0444999895989894,
+      0.0271000899374485,
+      0.0229999423027038,
+      0.0252998434007167,
+      0.0221999362111091
+     ],
+     [
+      2.890300005674362,
+      0.0328000169247388,
+      0.0247000716626644,
+      0.022699823603034,
+      0.0231999438256025,
+      0.0205999240279197
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      6.0,
+      0.5023832976197203,
+      1.067915732267229,
+      212.56991172417307,
+      0.02395000774413345,
+      0.007950176950544077,
+      14.832451709799379,
+      0.0205999240279197,
+      2.890300005674362,
+      2.8697000816464424,
+      0.05421860922672823,
+      2.890300005674362,
+      0.0205999240279197,
+      3.014299785718322,
+      0.022824853658676123,
+      0.0307750306092202,
+      1.4615500112995505,
+      2.1759250084869564
+     ],
+     [
+      1.0217,
+      6.0,
+      0.5132999503985047,
+      1.084250605567991,
+      211.23138716967026,
+      0.0261999666690826,
+      0.016575097106397155,
+      26.010380110816232,
+      0.0221999362111091,
+      2.9376999009400606,
+      2.9154999647289515,
+      0.059807511079539064,
+      2.9376999009400606,
+      0.0221999362111091,
+      3.0797997023910284,
+      0.023574917577207023,
+      0.04015001468360418,
+      1.491099945269525,
+      2.214399923104793
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics(3, timer, execution)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ],
+    "data": [
+     [
+      15.791499987244606,
+      0.2250999677926302,
+      0.1660000998526811,
+      0.1087000127881765,
+      0.166499987244606,
+      0.1085998956114053
+     ],
+     [
+      15.458800131455064,
+      0.2476000227034092,
+      0.1356999855488538,
+      0.1056999899446964,
+      0.1100001391023397,
+      0.0944000203162431
+     ]
+    ],
+    "index": [
+     "SQLite-A-1",
+     "SQLite-B-1"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      6.0,
+      2.692033381511768,
+      5.709701441127288,
+      212.09623477703258,
+      0.12285006232559675,
+      0.11284998618066311,
+      34.57413361723832,
+      0.0944000203162431,
+      15.458800131455064,
+      15.36440011113882,
+      0.2879548660877362,
+      15.458800131455064,
+      0.0944000203162431,
+      16.152200289070606,
+      0.10677502723410723,
+      0.21962501341477034,
+      7.8532000770792365,
+      11.65600010426715
+     ],
+     [
+      1.0256,
+      6.0,
+      2.761066658422351,
+      5.827522275063216,
+      211.06054275390113,
+      0.16625004354864353,
+      0.0874249381013215,
+      26.216338919302096,
+      0.1085998956114053,
+      15.791499987244606,
+      15.6829000916332,
+      0.3241380852543938,
+      15.791499987244606,
+      0.1085998956114053,
+      16.566399950534105,
+      0.12302503455430265,
+      0.21044997265562415,
+      8.008299977518618,
+      11.899899982381612
+     ]
+    ],
+    "index": [
+     "SQLite-B-1",
+     "SQLite-A-1"
+    ]
+   }
+  ],
+  "get_measures_and_statistics_merged(1, timer, run)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2"
+    ],
+    "data": [
+     [
+      616.4411001373082,
+      0.3164999652653932,
+      0.176900066435337
+     ],
+     [
+      565.6634999904782,
+      0.2504000440239905,
+      0.1390997786074876
+     ]
+    ],
+    "index": [
+     "SQLite-A",
+     "SQLite-B"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      3.0,
+      188.68433327103654,
+      266.56452902602615,
+      141.27539070406988,
+      0.2504000440239905,
+      282.76220010593534,
+      99.86244129110659,
+      0.1390997786074876,
+      565.6634999904782,
+      565.5244002118707,
+      2.7008864869050404,
+      565.6634999904782,
+      0.1390997786074876,
+      566.0529998131096,
+      0.19474991131573904,
+      282.9569500172511,
+      452.5808800011873,
+      509.1221899958327
+     ],
+     [
+      1.0899,
+      3.0,
+      205.64483338966966,
+      290.47683149421823,
+      141.25170406970702,
+      0.3164999652653932,
+      308.13210003543645,
+      99.84012985589544,
+      0.176900066435337,
+      616.4411001373082,
+      616.2642000708729,
+      3.2558502112738807,
+      616.4411001373082,
+      0.176900066435337,
+      616.934500169009,
+      0.2467000158503651,
+      308.3788000512868,
+      493.21618010289967,
+      554.828640120104
+     ]
+    ],
+    "index": [
+     "SQLite-B",
+     "SQLite-A"
+    ]
+   }
+  ],
+  "get_measures_and_statistics_merged(2, timer, run)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2"
+    ],
+    "data": [
+     [
+      577.1417003124952,
+      0.3965001087635755,
+      0.2924997825175523
+     ],
+     [
+      546.1877002380788,
+      0.3646998666226863,
+      0.2546999603509902
+     ]
+    ],
+    "index": [
+     "SQLite-A",
+     "SQLite-B"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      3.0,
+      182.2690333550175,
+      257.3293610718285,
+      141.1810642406881,
+      0.3646998666226863,
+      272.9665001388639,
+      99.77359950675418,
+      0.2546999603509902,
+      546.1877002380788,
+      545.9330002777278,
+      3.701991914831749,
+      546.1877002380788,
+      0.2546999603509902,
+      546.8071000650525,
+      0.30969991348683823,
+      273.27620005235076,
+      437.0231001637876,
+      491.60540020093316
+     ],
+     [
+      1.0567,
+      3.0,
+      192.6102334012588,
+      271.90481114745216,
+      141.168413716109,
+      0.3965001087635755,
+      288.42460026498884,
+      99.76168540984972,
+      0.2924997825175523,
+      577.1417003124952,
+      576.8492005299777,
+      4.060228147566931,
+      577.1417003124952,
+      0.2924997825175523,
+      577.8307002037764,
+      0.3444999456405639,
+      288.7691002106294,
+      461.7926602717489,
+      519.4671802921221
+     ]
+    ],
+    "index": [
+     "SQLite-B",
+     "SQLite-A"
+    ]
+   }
+  ],
+  "get_measures_and_statistics_merged(3, timer, run)": [
+   {
+    "columns": [
+     "0",
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ],
+    "data": [
+     [
+      573.0532000306994,
+      0.26959995739161957,
+      0.1931001897901296,
+      0.13169995509088028,
+      0.1917998306453227,
+      0.1307998318225144
+     ],
+     [
+      556.6498001571745,
+      0.28040003962814797,
+      0.16040005721151818,
+      0.1283998135477304,
+      0.1332000829279422,
+      0.1149999443441628
+     ]
+    ],
+    "index": [
+     "SQLite-A",
+     "SQLite-B"
+    ]
+   },
+   {
+    "columns": [
+     "factor",
+     "n",
+     "Mean",
+     "Std Dev",
+     "cv [%]",
+     "Median",
+     "iqr",
+     "qcod [%]",
+     "Min",
+     "Max",
+     "Range",
+     "Geo",
+     "1st",
+     "Last",
+     "Sum",
+     "P25",
+     "P75",
+     "P90",
+     "P95"
+    ],
+    "data": [
+     [
+      1.0,
+      6.0,
+      92.91120001580566,
+      207.3902140454406,
+      223.2133628778449,
+      0.14680007006973017,
+      0.12080016313120717,
+      31.78952289468593,
+      0.1149999443441628,
+      556.6498001571745,
+      556.5348002128303,
+      0.6054178120828687,
+      556.6498001571745,
+      0.1149999443441628,
+      557.467200094834,
+      0.12959988089278335,
+      0.2504000440239905,
+      278.4651000984013,
+      417.5574501277879
+     ],
+     [
+      1.0296,
+      6.0,
+      95.66169996590664,
+      213.49597429291708,
+      223.17811032942757,
+      0.19245001021772615,
+      0.10375009151175618,
+      26.120369416471057,
+      0.1307998318225144,
+      573.0532000306994,
+      572.9224001988769,
+      0.6796569292038567,
+      573.0532000306994,
+      0.1307998318225144,
+      573.9701997954398,
+      0.14672492397949088,
+      0.25047501549124707,
+      286.6613999940455,
+      429.85730001237243
+     ]
+    ],
+    "index": [
+     "SQLite-B",
+     "SQLite-A"
+    ]
+   }
+  ],
+  "get_parameter_df(3)": {
+   "columns": [
+    "SEGMENT",
+    "numRun"
+   ],
+   "data": [
+    [
+     "BUILDING",
+     0
+    ],
+    [
+     "AUTOMOBILE",
+     1
+    ],
+    [
+     "AUTOMOBILE",
+     2
+    ],
+    [
+     "AUTOMOBILE",
+     3
+    ],
+    [
+     "AUTOMOBILE",
+     4
+    ],
+    [
+     "AUTOMOBILE",
+     5
+    ]
+   ],
+   "index": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6"
+   ]
+  },
+  "get_querystring(1, SQLite-A-1, 0)": "SELECT COUNT(*) AS c FROM orders",
+  "get_querystring(2, SQLite-A-1, 0)": "SELECT c.segment, SUM(o.amount) AS revenue FROM orders o JOIN customer c ON c.id = o.customer_id GROUP BY c.segment",
+  "get_querystring(3, SQLite-A-1, 0)": "SELECT COUNT(*) AS c FROM orders o JOIN customer c ON c.id = o.customer_id WHERE c.segment = 'BUILDING'",
+  "get_querystring(3, SQLite-A-1, 1)": "SELECT COUNT(*) AS c FROM orders o JOIN customer c ON c.id = o.customer_id WHERE c.segment = 'AUTOMOBILE'",
+  "get_querystring(3, SQLite-A-1, 2)": "SELECT COUNT(*) AS c FROM orders o JOIN customer c ON c.id = o.customer_id WHERE c.segment = 'AUTOMOBILE'",
+  "get_querystring(3, SQLite-A-1, 3)": "SELECT COUNT(*) AS c FROM orders o JOIN customer c ON c.id = o.customer_id WHERE c.segment = 'AUTOMOBILE'",
+  "get_querystring(3, SQLite-A-1, 4)": "SELECT COUNT(*) AS c FROM orders o JOIN customer c ON c.id = o.customer_id WHERE c.segment = 'AUTOMOBILE'",
+  "get_querystring(3, SQLite-A-1, 5)": "SELECT COUNT(*) AS c FROM orders o JOIN customer c ON c.id = o.customer_id WHERE c.segment = 'AUTOMOBILE'",
+  "get_received_sizes(1)": {
+   "SQLite-A-1": 420,
+   "SQLite-B-1": 420
+  },
+  "get_received_sizes(2)": {
+   "SQLite-A-1": 990,
+   "SQLite-B-1": 990
+  },
+  "get_received_sizes(3)": {
+   "SQLite-A-1": 840,
+   "SQLite-B-1": 840
+  },
+  "get_survey_arithmetic()": {
+   "columns": [
+    "execution [ms]",
+    "datatransfer [ms]",
+    "connection [ms]"
+   ],
+   "data": [
+    [
+     4.204400013097458,
+     0.8038722056274613,
+     149.6132499952283
+    ],
+    [
+     4.403188876393769,
+     0.9345666686486865,
+     159.30116670723592
+    ]
+   ],
+   "index": [
+    "SQLite-B-1",
+    "SQLite-A-1"
+   ]
+  },
+  "get_survey_geometrics()": {
+   "columns": [
+    "session",
+    "run",
+    "execution",
+    "datatransfer",
+    "connection"
+   ],
+   "data": [
+    [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    [
+     1.0597169055326954,
+     1.0597169055326954,
+     1.0431643636400376,
+     1.1257222029433764,
+     1.0597169055326954
+    ]
+   ],
+   "index": [
+    "SQLite-B-1",
+    "SQLite-A-1"
+   ]
+  },
+  "get_survey_ranking()": {
+   "columns": [
+    "Average Position"
+   ],
+   "data": [
+    [
+     2.0
+    ],
+    [
+     1.0
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_survey_successful()": [
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    2
+   ]
+  ],
+  "get_timer(1, connection)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     599.1627001203597,
+     0.0,
+     0.0
+    ],
+    [
+     549.5649999938905,
+     0.0,
+     0.0
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_timer(1, datatransfer)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     2.363400068134069,
+     0.0380000565201044,
+     0.0269999727606773
+    ],
+    [
+     2.118099946528673,
+     0.0539000611752271,
+     0.0253999605774879
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_timer(1, execution)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     14.914999948814511,
+     0.2784999087452888,
+     0.1499000936746597
+    ],
+    [
+     13.98040005005896,
+     0.1964999828487634,
+     0.1136998180299997
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_timer(2, connection)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     557.3858001735061,
+     0.0,
+     0.0
+    ],
+    [
+     527.8038999531418,
+     0.0,
+     0.0
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_timer(2, datatransfer)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     4.228000063449144,
+     0.113300047814846,
+     0.1014999579638242
+    ],
+    [
+     3.330300096422434,
+     0.1045998651534318,
+     0.0954000279307365
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_timer(2, execution)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     15.527900075539948,
+     0.2832000609487295,
+     0.1909998245537281
+    ],
+    [
+     15.05350018851459,
+     0.2601000014692545,
+     0.1592999324202537
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_timer(3, connection)": {
+   "columns": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "data": [
+    [
+     554.3240001425147,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     538.300700020045,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_timer(3, datatransfer)": {
+   "columns": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "data": [
+    [
+     2.9376999009400606,
+     0.0444999895989894,
+     0.0271000899374485,
+     0.0229999423027038,
+     0.0252998434007167,
+     0.0221999362111091
+    ],
+    [
+     2.890300005674362,
+     0.0328000169247388,
+     0.0247000716626644,
+     0.022699823603034,
+     0.0231999438256025,
+     0.0205999240279197
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_timer(3, execution)": {
+   "columns": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "data": [
+    [
+     15.791499987244606,
+     0.2250999677926302,
+     0.1660000998526811,
+     0.1087000127881765,
+     0.166499987244606,
+     0.1085998956114053
+    ],
+    [
+     15.458800131455064,
+     0.2476000227034092,
+     0.1356999855488538,
+     0.1056999899446964,
+     0.1100001391023397,
+     0.0944000203162431
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_errors()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_lat()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     0.20564483338966966,
+     0.1926102334012588,
+     0.09566169996590664
+    ],
+    [
+     0.18868433327103654,
+     0.1822690333550175,
+     0.09291120001580566
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_queuesize()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     23.19158774613817,
+     21.548694523406073,
+     22.005409540417897
+    ],
+    [
+     21.60850812201131,
+     21.35019404386216,
+     21.646229099186765
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_resultsize()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     420,
+     990,
+     840
+    ],
+    [
+     420,
+     990,
+     840
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_resultsize_normalized()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     1.0,
+     1.0,
+     1.0
+    ],
+    [
+     1.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_throughput()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     4.862752851685473,
+     5.191832138621273,
+     10.453504384266589
+    ],
+    [
+     5.2998570822705515,
+     5.486395475923952,
+     10.762965065889626
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_timer_factors(connection)": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     1.09,
+     1.06,
+     1.03
+    ],
+    [
+     1.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_timer_factors(datatransfer)": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     1.11,
+     1.26,
+     1.02
+    ],
+    [
+     1.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_timer_factors(execution)": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     1.07,
+     1.03,
+     1.03
+    ],
+    [
+     1.0,
+     1.0,
+     1.0
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_times()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     2660.165000008419,
+     2681.511400034651,
+     2608.314099954441
+    ],
+    [
+     2619.5839000865817,
+     2561.134099960327,
+     2575.3547998610884
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_times_normalized()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     50.3843089954629,
+     51.14805874319024,
+     50.31791478902642
+    ],
+    [
+     49.6156910045371,
+     48.85194125680976,
+     49.68208521097358
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_times_relative()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     100.7686179909258,
+     102.29611748638048,
+     100.63582957805284
+    ],
+    [
+     99.2313820090742,
+     97.70388251361952,
+     99.36417042194716
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_total_warnings()": {
+   "columns": [
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   "data": [
+    [
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_tp(1)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     1.6222150012016663,
+     3159.5580086761615,
+     5652.909126326043
+    ],
+    [
+     1.7678354711181348,
+     3993.6095215070777,
+     7189.084051828757
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_tp(2)": {
+   "columns": [
+    "0",
+    "1",
+    "2"
+   ],
+   "data": [
+    [
+     1.7326767403196595,
+     2522.0674040124377,
+     3418.805960787311
+    ],
+    [
+     1.830872426391345,
+     2741.9807121415456,
+     3926.188282958295
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  },
+  "get_tp(3)": {
+   "columns": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "data": [
+    [
+     1.745038680433908,
+     3709.19939926921,
+     5178.65881481964,
+     7593.017015912757,
+     5213.768941481526,
+     7645.269768824514
+    ],
+    [
+     1.7964616168327772,
+     3566.3333048245936,
+     6234.411741395507,
+     7788.173303135424,
+     7507.502833470263,
+     8695.656382295965
+    ]
+   ],
+   "index": [
+    "SQLite-A-1",
+    "SQLite-B-1"
+   ]
+  }
+ }
+}

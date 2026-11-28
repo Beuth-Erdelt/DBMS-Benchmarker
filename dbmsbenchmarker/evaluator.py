@@ -15,30 +15,31 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from tabulate import tabulate
-import logging
 import pandas as pd
-import matplotlib
-import matplotlib.pyplot as plt
 import os
-import csv
 import json
-from dbmsbenchmarker import tools, monitor, reporter
+from dbmsbenchmarker import tools, monitor, reporter  # noqa: F401
 import datetime
-from tqdm import tqdm
-import pickle
 import sys
 import math
-import pprint
-import ast
 from scipy import stats
 import numpy as np
 
 class evaluator():
+    """
+    Computes or loads the evaluation of an experiment: the evaluation cube in evaluation.json.
+
+    The evaluation is kept in the class attribute ``evaluation``; the module functions (dfMeasuresQ(), ...)
+    and the inspector read it from there, so it is the evaluation loaded or generated last.
+
+    :param benchmarker: Benchmarker (or benchmarker.inspector) of the experiment
+    :param load: Read evaluation.json instead of computing the evaluation
+    :param force: Discard the evaluation held so far; without it, an existing evaluation is kept
+    :param silent: Print no status
+    :param skip_component_metrics: Do not collect the monitoring metrics of the components (loading, streaming,
+        loader, benchmarker, data generator); only the evaluation notebooks use them
+    """
     evaluation = {}
-    """
-    Class for generating evaluation cube.
-    """
     def __init__(self, benchmarker, load=False, force=False, silent=False, skip_component_metrics=False):
         """
         Construct a new 'evaluator' object.
@@ -64,16 +65,23 @@ class evaluator():
                 # force to use stored format
                 self.load(silent)
     def get_evaluation(self):
+        """
+        The evaluation of the experiment.
+
+        :return: Dict with the parts ``general``, ``dbms`` and ``query``, as in evaluation.json
+        """
         return evaluator.evaluation
     def generate(self):
         """
-        Prepares a dict containing evaluation data about experiment, dbms query and timer.
-        Anonymizes dbms if activated.
+        Computes the evaluation of the experiment and writes it to evaluation.json (and evaluation.dict).
 
-        :param numQuery: Number of query to collect data from. numQuery=0 for title page
-        :param numTimer: Number of timer of this query. First timer is treated differently (subsubsection)
-        :param timer: List of timers to collect data from. timer=None for title page
-        :return: returns dict of data about query and timer
+        The evaluation holds ``general`` (workload, connection management, monitoring metrics of the components),
+        ``dbms`` (per connection: properties, host system, times, prices, hardware averages, metrics over all
+        queries) and ``query`` (per query: configuration, measures and statistics of every timer, metrics per
+        connection). The benchmark time of a connection counts only the queries that all connections ran
+        successfully.
+
+        :return: Dict of the evaluation
         """
         #result = self.benchmarker.queryconfig.copy()
         print("Generate Evaluation")
@@ -111,27 +119,28 @@ class evaluator():
         else:
             evaluation['general']['connectionmanagement']['runsPerConnection']=self.benchmarker.connectionmanagement['runsPerConnection']
         def findTimesOfSuccessfulQueries():
+            """
+            Sum of the durations per connection over the queries all connections ran successfully.
+            """
             # find position of execution timer
             e = [i for i,t in enumerate(self.benchmarker.timers) if t.name=="execution"]
             # list of active queries for timer e[0] = execution
             qs = tools.findSuccessfulQueriesAllDBMS(self.benchmarker, None, self.benchmarker.timers)[e[0]]
             #print(qs)
-            # compute total times
+            # compute total times: sum of the durations per connection
             times = {}
-            l = list({c for c in {c for q,d in self.benchmarker.protocol['query'].items() if int(q)-1 in qs for c in d['durations'].items()}})
-            #print(l)
-            for i,element in enumerate(l):
-                #print(element)
-                if not element[0] in times:
-                    times[element[0]] = element[1]
-                else:
-                    times[element[0]] += element[1]
+            for q, d in self.benchmarker.protocol['query'].items():
+                if int(q)-1 in qs:
+                    for connection, duration in d['durations'].items():
+                        times[connection] = times.get(connection, 0) + duration
             return times
         times = findTimesOfSuccessfulQueries()
         # format dbms infos
         def initfilename(c, i):
+            """Path of the i-th init log of connection c."""
             return self.benchmarker.path+'/'+c+'_init_'+str(i)+'.log'
         def hasInitScript(c):
+            """True if connection c has an init log."""
             return os.path.isfile(initfilename(c,0))
         evaluation['dbms'] = {}
         for c in sorted(self.benchmarker.dbms, key=lambda kv: self.benchmarker.dbms[kv].name):
@@ -273,9 +282,9 @@ class evaluator():
                 evaluation['query'][i]['is_parametrized'] = True
             else:
                 evaluation['query'][i]['is_parametrized'] = False
-            l = self.benchmarker.protocol['query'][str(i)]['dataStorage']
+            l = self.benchmarker.protocol['query'][str(i)]['dataStorage']  # noqa: E741
             if len(l) > 0 and len(l[0]) > 0 and len(l[0][0]) > 0:
-                l = [x for l1 in l for l2 in l1 for x in l2]
+                l = [x for l1 in l for l2 in l1 for x in l2]  # noqa: E741
                 evaluation['query'][i]['storage_size_byte'] = sys.getsizeof(l)
                 evaluation['query'][i]['storage_type'] = queryObject.result
             for connection, dbms in self.benchmarker.dbms.items():
@@ -370,17 +379,17 @@ class evaluator():
         tps = {}
         num = {}
         for i, q in evaluation['query'].items():
-            if not i-1 in qs:
+            if i-1 not in qs:
                 continue
             if 'dbms' in q:
                 for c, d in q['dbms'].items():
-                    if not c in tps:
+                    if c not in tps:
                         tps[c] = {}
                         num[c] = {}
                     if 'metrics' in d:
                         for m, metric in d['metrics'].items():
                             #print(m, metric)
-                            if not m in tps[c]:
+                            if m not in tps[c]:
                                 tps[c][m] = 1.0
                                 num[c][m] = 0
                             if '_ms' in m:
@@ -398,7 +407,7 @@ class evaluator():
         #print(tps)
         #print(num)
         for c, t in tps.items():
-            if not c in evaluation['dbms']:
+            if c not in evaluation['dbms']:
                 continue
             evaluation['dbms'][c]['metrics'] = {}
             for m, v in t.items():
@@ -424,6 +433,7 @@ class evaluator():
         #del evaluation['dbms'][c]['metrics']
         #print(evaluation)
         def find_non_serializable(obj, path=""):
+            """Paths and types of the entries of obj that json.dumps() cannot write."""
             import json
             non_serializable_items = []
 
@@ -486,6 +496,11 @@ class evaluator():
             json.dump(evaluation, f)
         return evaluation
     def load(self, silent=False):
+        """
+        Reads evaluation.json of the result folder into ``evaluator.evaluation``.
+
+        :param silent: Print no message
+        """
         if not silent:
             print("Load Evaluation")
         filename = self.benchmarker.path+'/evaluation.json'
@@ -496,10 +511,22 @@ class evaluator():
         #with open(filename,'r') as f:
         #    #evaluator.evaluation = ast.literal_eval(inp.read())
     def pretty(self, d="", indent=0):
+        """
+        Prints a dict as an indented tree, keys and values.
+
+        :param d: Dict; '' prints the evaluation
+        :param indent: Indentation of the first level
+        """
         if len(d) == 0:
             d = evaluator.evaluation
         pretty(d, indent)
     def structure(self, d="", indent=0):
+        """
+        Prints the keys of a dict that hold dicts, as an indented tree: the structure of the evaluation.
+
+        :param d: Dict; '' prints the evaluation
+        :param indent: Indentation of the first level
+        """
         if len(d) == 0:
             d = evaluator.evaluation
         for key, value in d.items():
@@ -510,6 +537,12 @@ class evaluator():
             #    print('  ' * indent + str(key) + ":" + str(value))
 
 def pretty(d, indent=0):
+    """
+    Prints a dict as an indented tree, keys and values.
+
+    :param d: Dict
+    :param indent: Indentation of the first level
+    """
     for key, value in d.items():
         if isinstance(value, dict):
             print('  ' * indent + str(key))
@@ -518,11 +551,20 @@ def pretty(d, indent=0):
             print('  ' * indent + str(key) + ":" + str(value))
 
 def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
+    """
+    Monitoring metric of a query, one value per point in time. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
+
+    :param query: Number of the query, starting at 1
+    :param metric: Name of the metric, e.g. ``total_cpu_util``
+    :param warmup: Number of first runs to leave out
+    :param cooldown: Number of last runs to leave out
+    :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
+    """
     #print("{}:{}".format(query, timer))
-    if not 'hardwaremetrics' in evaluator.evaluation['query'][str(query)]:
-        print('No hardware metrics for query {}'.format(str(query)))
+    if 'hardwaremetrics' not in evaluator.evaluation['query'][str(query)]:
+        print(f'No hardware metrics for query {str(query)}')
         return pd.DataFrame()
-    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}
+    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
     df = pd.DataFrame(l)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
@@ -531,9 +573,18 @@ def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
     #print(df)
     return df
 def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
+    """
+    Measured times of a query, one value per run. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
+
+    :param query: Number of the query, starting at 1
+    :param timer: Name of the timer: ``connection``, ``execution``, ``datatransfer``, ``run`` or ``session``
+    :param warmup: Number of first runs to leave out
+    :param cooldown: Number of last runs to leave out
+    :return: DataFrame in ms, one row per connection, one column per run; empty if the query has no measures
+    """
     #print("{}:{}".format(query, timer))
     if 'benchmarks' in evaluator.evaluation['query'][str(query)]:
-        l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks'][timer]['benchmarks'].items()}
+        l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks'][timer]['benchmarks'].items()}  # noqa: E741
         df = pd.DataFrame(l)
         numRunBegin = warmup
         numRunEnd = len(df.index)-cooldown
@@ -544,7 +595,15 @@ def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
     else:
         return pd.DataFrame()
 def dfLatQ(query, warmup=0, cooldown=0):
-    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks']['run']['benchmarks'].items()}
+    """
+    Latencies of a query: the times of the timer ``run``, one value per run. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
+
+    :param query: Number of the query, starting at 1
+    :param warmup: Number of first runs to leave out
+    :param cooldown: Number of last runs to leave out
+    :return: DataFrame in ms, one row per connection, one column per run
+    """
+    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks']['run']['benchmarks'].items()}  # noqa: E741
     df = pd.DataFrame(l)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
@@ -553,12 +612,23 @@ def dfLatQ(query, warmup=0, cooldown=0):
     #print(df)
     return df
 def addStatistics(dataframe, drop_nan=True, drop_measures=False):
+    """
+    Appends statistics of the measures of each row (connection) as columns.
+
+    A value 0 counts as missing. With ``drop_nan``, a column (run) in which a value is missing is left out for all
+    rows. The statistics are n, Mean, Std Dev (population), cv [%], Median, iqr, qcod [%], Min, Max, Range, Geo
+    (geometric mean of the values > 0), 1st, Last, Sum, P25, P75, P90, P95.
+
+    :param dataframe: DataFrame, one row per connection, one column per measure
+    :param drop_nan: Leave out the columns with missing values
+    :param drop_measures: Return the statistics only, not the measures
+    :return: DataFrame, one row per connection; empty if no measure is left
+    """
     df = dataframe.copy().T
     # treat 0 as missing value
     df = df.replace(0., np.nan)
     if drop_nan and df.isnull().any().any():
         #print("Missing!")
-        with_nan = True
         df = df.dropna()
     if df.empty:
         return pd.DataFrame()
@@ -608,12 +678,31 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
         df = df[num_measures:]
     return df.T
 def dfStatisticsQ(query, timer, warmup=0, cooldown=0):
+    """
+    Statistics of the measures of a query, see addStatistics() (runs with a missing value left out). Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
+
+    :param query: Number of the query, starting at 1
+    :param timer: Name of the timer, see dfMeasuresQ()
+    :param warmup: Number of first runs to leave out
+    :param cooldown: Number of last runs to leave out
+    :return: DataFrame, one row per connection, one column per statistic
+    """
     dataframe = dfMeasuresQ(query, timer, warmup, cooldown)
     numValues = len(dataframe.columns)
     dataframe = addStatistics(dataframe)
     #df = tools.dataframehelper.addStatistics(df.T)
     return dataframe.iloc[:,numValues:]
 def addFactor(dataframe, factor):
+    """
+    Inserts a column ``factor`` in front: the value of a column divided by its smallest value; rows sorted by it.
+
+    The factor is rounded to 4 digits. If all values of the column are 0, every factor is 1; if the smallest
+    value is 0, the factor is the value itself.
+
+    :param dataframe: DataFrame, one row per connection, e.g. from addStatistics()
+    :param factor: Name of the column the factor is based on, e.g. ``Mean``
+    :return: DataFrame with the column ``factor``, sorted ascending by it
+    """
     #print(dataframe)
     #dataframe = dfStatistics(evaluation, query, timer)
     if dataframe.empty:
@@ -654,11 +743,23 @@ def addFactor(dataframe, factor):
     #dataframe = dataframe.set_index(dataframe.columns[0])
     return dataframe
 def dfTPSQ(query, numClients):
+    """
+    Throughputs of a query per run: numClients * 1000 / time of the run. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
+
+    :param query: Number of the query, starting at 1
+    :param numClients: Number of parallel clients
+    :return: DataFrame in runs per second, one row per run, one column per connection
+    """
     df = dfMeasuresQ(query, 'run')
     df = df.T.apply(lambda x: numClients*1000/x)
     #tools.dataframehelper.addStatistics(df2.T).T
     return df
 def dfHardware():
+    """
+    Hardware averages and host system of each connection. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
+
+    :return: DataFrame, one row per connection, one column per metric and host property
+    """
     df1=pd.DataFrame.from_dict({c:d['hardwaremetrics'] for c,d in evaluator.evaluation['dbms'].items()}).transpose()
     df2=pd.DataFrame.from_dict({c:d['hostsystem'] for c,d in evaluator.evaluation['dbms'].items()}).transpose()
     if 'CUDA' in df2.columns:
@@ -674,14 +775,28 @@ def dfHardware():
     df = df.astype(float)
     df.index = df.index.map(tools.dbms.anonymizer)
     #df = self.addStatistics(df.T).T
-    df = df.applymap(lambda x: x if not np.isnan(x) else 0.0)
+    df = df.map(lambda x: x if not np.isnan(x) else 0.0)
     return df
-def dfSubRows(dataframe, l):
+def dfSubRows(dataframe, l):  # noqa: E741
+    """
+    Keeps the rows whose index is in a list.
+
+    :param dataframe: DataFrame, one row per connection
+    :param l: Names of the rows to keep; empty keeps all
+    :return: DataFrame
+    """
     if len(l) > 0:
         return dataframe[dataframe.index.isin(l)]
     else:
         return dataframe
 def dfLoadingMetric(evaluation, metric):
+    """
+    Monitoring metric of the loading phase, from ``general.loadingmetrics`` of an evaluation.
+
+    :param evaluation: Dict of an evaluation
+    :param metric: Name of the metric, e.g. ``total_cpu_util``
+    :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
+    """
     if 'loadingmetrics' in evaluation['general'] and metric in evaluation['general']['loadingmetrics']:
         df = pd.DataFrame.from_dict(evaluation['general']['loadingmetrics'][metric]).transpose()
         df.index.name = 'DBMS'
@@ -689,6 +804,13 @@ def dfLoadingMetric(evaluation, metric):
         df = pd.DataFrame()
     return df
 def dfStreamingMetric(evaluation, metric):
+    """
+    Monitoring metric of the benchmarking phase, from ``general.streamingmetrics`` of an evaluation.
+
+    :param evaluation: Dict of an evaluation
+    :param metric: Name of the metric, e.g. ``total_cpu_util``
+    :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
+    """
     if 'streamingmetrics' in evaluation['general'] and metric in evaluation['general']['streamingmetrics']:
         df = pd.DataFrame.from_dict(evaluation['general']['streamingmetrics'][metric]).transpose()
         df.index.name = 'DBMS'
@@ -696,6 +818,13 @@ def dfStreamingMetric(evaluation, metric):
         df = pd.DataFrame()
     return df
 def dfLoaderMetric(evaluation, metric):
+    """
+    Monitoring metric of the loader components, from ``general.loadermetrics`` of an evaluation.
+
+    :param evaluation: Dict of an evaluation
+    :param metric: Name of the metric, e.g. ``total_cpu_util``
+    :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
+    """
     if 'loadermetrics' in evaluation['general'] and metric in evaluation['general']['loadermetrics']:
         df = pd.DataFrame.from_dict(evaluation['general']['loadermetrics'][metric]).transpose()
         df.index.name = 'DBMS'
@@ -703,6 +832,13 @@ def dfLoaderMetric(evaluation, metric):
         df = pd.DataFrame()
     return df
 def dfBenchmarkerMetric(evaluation, metric):
+    """
+    Monitoring metric of the benchmarker components, from ``general.benchmarkermetrics`` of an evaluation.
+
+    :param evaluation: Dict of an evaluation
+    :param metric: Name of the metric, e.g. ``total_cpu_util``
+    :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
+    """
     if 'benchmarkermetrics' in evaluation['general'] and metric in evaluation['general']['benchmarkermetrics']:
         df = pd.DataFrame.from_dict(evaluation['general']['benchmarkermetrics'][metric]).transpose()
         df.index.name = 'DBMS'
@@ -710,6 +846,13 @@ def dfBenchmarkerMetric(evaluation, metric):
         df = pd.DataFrame()
     return df
 def dfDatageneratorMetric(evaluation, metric):
+    """
+    Monitoring metric of the data generators, from ``general.datageneratormetrics`` of an evaluation.
+
+    :param evaluation: Dict of an evaluation
+    :param metric: Name of the metric, e.g. ``total_cpu_util``
+    :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
+    """
     if 'datageneratormetrics' in evaluation['general'] and metric in evaluation['general']['datageneratormetrics']:
         df = pd.DataFrame.from_dict(evaluation['general']['datageneratormetrics'][metric]).transpose()
         df.index.name = 'DBMS'

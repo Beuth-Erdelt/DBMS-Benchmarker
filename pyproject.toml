@@ -67,7 +67,8 @@ dependencies = { file = ["requirements.txt"] }
 # python -m coverage combine and python -m coverage report.
 [tool.coverage.run]
 source = ["."]
-omit = ["tests/*", "docs/*", "dev/*", "bump_version.py"]
+# demo-*.py walk through a result folder step by step, as an example to read
+omit = ["tests/*", "docs/*", "dev/*", "bump_version.py", "demo-*.py"]
 # The end-to-end tests start benchmark.py, merge.py, evaluate.py and the
 # dashboard as subprocesses; they are measured too.
 patch = ["subprocess"]
@@ -75,7 +76,30 @@ patch = ["subprocess"]
 sigterm = true
 
 [tool.coverage.report]
-# Floor at the coverage reached in CI (33.7% on 2026-11-19); raise it when tests are added.
-fail_under = 33
+# Floor just below the coverage in CI (45.4% on 2026-11-28, after the ruff clean-ups removed
+# covered lines); measure it in CI, local runs on Windows cover more. Raise it when tests
+# are added.
+fail_under = 45
 show_missing = false
 skip_empty = true
+
+# ---- Lint (ruff, pinned in .github/workflows/tests.yml) ----
+# Checks part of the style rules of docs/CONTRIBUTING.md; the rule set is that of
+# Bexhoma. Existing findings carry a "# noqa: <rule>" comment, so CI fails only on
+# new ones; clean-ups remove those comments rule by rule.
+# Not selected yet: E501 long lines.
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+# notebooks are demonstrations, read cell by cell
+extend-exclude = ["dev", "docs/_build", "build", "*.ipynb"]
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "F",      # ruff defaults: imports, statements, syntax, pyflakes
+    "E711", "E712", "E713", "E714", "E722", "E741",
+    "A001", "A002",             # shadowed built-ins
+    "B006",                     # mutable default argument
+    "UP031", "UP032",           # % formatting, .format() instead of f-string
+]

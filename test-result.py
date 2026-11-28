@@ -31,7 +31,7 @@ if __name__ == '__main__':
 
         ok = True
 
-        from dbmsbenchmarker import *
+        from dbmsbenchmarker import *  # noqa: F403
         import pandas as pd
         pd.set_option("display.max_rows", None)
         pd.set_option('display.max_colwidth', None)
@@ -62,7 +62,7 @@ if __name__ == '__main__':
         #resultfolder = "results/"
 
         # create evaluation object for result folder
-        evaluate = inspector.inspector(resultfolder)
+        evaluate = inspector.inspector(resultfolder)  # noqa: F405
 
         # list of all experiments in folder
         # evaluate.list_experiments
@@ -137,8 +137,8 @@ if __name__ == '__main__':
 
         #connection = 'MonetDB-1-1'
         for connection in list_connections:
-            display(Markdown("### Properties of {}".format(connection)))
-            print(evaluator.pretty(evaluate.get_experiment_connection_properties(connection)))
+            display(Markdown(f"### Properties of {connection}"))
+            print(evaluator.pretty(evaluate.get_experiment_connection_properties(connection)))  # noqa: F405
 
         # fix some examples:
         # first connection, first query, first run
@@ -173,7 +173,7 @@ if __name__ == '__main__':
 
         list_errors = evaluate.get_error(numQuery)
 
-        display(Markdown("### Errors of Query {}".format(numQuery)))
+        display(Markdown(f"### Errors of Query {numQuery}"))
         df = pd.DataFrame.from_dict(list_errors, orient='index').sort_index()
         print(df)
 
@@ -184,7 +184,7 @@ if __name__ == '__main__':
 
         list_errors = evaluate.get_warning(numQuery)
 
-        display(Markdown("### Warnings of Query {}".format(numQuery)))
+        display(Markdown(f"### Warnings of Query {numQuery}"))
         df = pd.DataFrame.from_dict(list_errors, orient='index').sort_index()
         print(df)
 
@@ -216,7 +216,7 @@ if __name__ == '__main__':
         # In[11]:
 
 
-        display(Markdown("#### Show Query {} as run by {} - Run number {}".format(numQuery, connection, numRun)))
+        display(Markdown(f"#### Show Query {numQuery} as run by {connection} - Run number {numRun}"))
 
         query_string = evaluate.get_querystring(numQuery, connection, numRun)
         print(query_string)
@@ -238,7 +238,7 @@ if __name__ == '__main__':
         # In[13]:
 
 
-        display(Markdown("#### Show Result Set of Query {} as run by {} - Run number {}".format(numQuery, connection, numRun)))
+        display(Markdown(f"#### Show Result Set of Query {numQuery} as run by {connection} - Run number {numRun}"))
 
         df = evaluate.get_datastorage_df(numQuery, numRun)
         print(df)
@@ -266,7 +266,7 @@ if __name__ == '__main__':
 
         display(Markdown("### Hardware Metrics"))
 
-        df = pd.DataFrame(monitor.metrics.metrics).T
+        df = pd.DataFrame(monitor.metrics.metrics).T  # noqa: F405
         print(df)
 
 
@@ -758,7 +758,7 @@ if __name__ == '__main__':
 
         df, df2 = evaluate.get_measures_and_statistics(numQuery, type='timer', name='execution')
 
-        display(Markdown("### Measures of Execution Times - {} Runs of Query {}".format(len(df.columns), numQuery)))
+        display(Markdown(f"### Measures of Execution Times - {len(df.columns)} Runs of Query {numQuery}"))
         print(df.sort_index())
         # we need at least some values at some query
         if not df.empty:
@@ -777,7 +777,7 @@ if __name__ == '__main__':
         # In[44]:
 
 
-        display(Markdown("### Statistics of Execution Times - {} Runs of Query {}".format(len(df.columns), numQuery)))
+        display(Markdown(f"### Statistics of Execution Times - {len(df.columns)} Runs of Query {numQuery}"))
         print(df2.sort_index())
 
 
@@ -796,7 +796,7 @@ if __name__ == '__main__':
         for i in range(len(df1.index)):
             t = fig.add_trace(go.Scatter(x=df1.T.index, y=df1.iloc[i], name=df1.index[i], line=dict(color=connection_colors[df1.index[i]], width=1)))
 
-        fig.update_layout(title_text='Timer Run [ms] - Query {} ({} Measures)'.format(numQuery, len(df1.columns)))
+        fig.update_layout(title_text=f'Timer Run [ms] - Query {numQuery} ({len(df1.columns)} Measures)')
         #fig.show()
 
 
@@ -807,13 +807,13 @@ if __name__ == '__main__':
 
         # Bar
         df1, df2 = evaluate.get_measures_and_statistics(numQuery, type='timer', name='run')
-        df = tools.dataframehelper.collect(df2, 'Mean', 'timer_run_mean').sort_index()
+        df = tools.dataframehelper.collect(df2, 'Mean', 'timer_run_mean').sort_index()  # noqa: F405
 
         fig = go.Figure()
         for i in range(len(df.index)):
             t = fig.add_trace(go.Bar(x=[df.index[i]], y=df.iloc[i], name=df.index[i], marker=dict(color=connection_colors[df.index[i]])))
 
-        fig.update_layout(title_text='Mean of Timer Run [s] - Query {}'.format(numQuery))
+        fig.update_layout(title_text=f'Mean of Timer Run [s] - Query {numQuery}')
         #fig.show()
 
 
@@ -830,7 +830,7 @@ if __name__ == '__main__':
         for i in range(len(df1.index)):
             t = fig.add_trace(go.Box(y=df1.iloc[i], name=df1.index[i], line=dict(color=connection_colors[df1.index[i]], width=1), boxmean='sd'))
 
-        fig.update_layout(title_text='Timer Run [ms] - Query {}'.format(numQuery))
+        fig.update_layout(title_text=f'Timer Run [ms] - Query {numQuery}')
         #fig.show()
 
 
@@ -849,7 +849,7 @@ if __name__ == '__main__':
         for i in range(len(df1.index)):
             t = fig.add_trace(go.Histogram(x=df1.iloc[i], name=df1.index[i], opacity=0.75, marker=dict(color=connection_colors[df1.index[i]])))
 
-        fig.update_layout(title_text='Timer Run Histogram - Query {}'.format(numQuery))
+        fig.update_layout(title_text=f'Timer Run Histogram - Query {numQuery}')
         #fig.show()
 
 
@@ -867,7 +867,7 @@ if __name__ == '__main__':
             exit(1)
 
 
-    except Exception as e:
+    except Exception:
         print("SOMETHING WENT WRONG")
         print(traceback.format_exc())
         print(oks)
