@@ -116,7 +116,7 @@ The end-to-end tests `tests/test_benchmark_sqlite.py` (a benchmark and the inspe
 CI also measures test coverage of the package and the scripts, including the subprocesses the end-to-end tests start.
 A pull request fails if coverage drops below the floor `fail_under` in `pyproject.toml`; raise the floor when tests are added.
 Locally: `python -m coverage run -m unittest discover tests`, then `python -m coverage combine` and `python -m coverage report`.
-On a pull request into `dev`, CI also reports the coverage of the changed lines (`diff-cover`, 80%); this does not fail the build yet.
+On a pull request into `dev`, at least 80% of the lines it adds or changes must be covered (`diff-cover` against `dev`, on Python 3.12); the job summary lists the lines that are not.
 
 Every pull request runs the workflow `tests.yml`: the job `lint` (ruff, see [Code style](#code-style)) and the job `unittest` (the tests and coverage).
 

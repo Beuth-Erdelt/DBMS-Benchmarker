@@ -70,12 +70,9 @@ jobs:
           python -m coverage report | tee coverage.txt
           tail -1 coverage.txt | awk '{print "Coverage: " $NF}' >> "$GITHUB_STEP_SUMMARY"
       # The floor above only stops the total from falling; a pull request into
-      # dev should also cover the lines it adds or changes. Reported, not yet
-      # blocking: the ruff clean-ups change many untested lines without
-      # changing logic. Remove continue-on-error once they are done.
+      # dev must also cover 80% of the lines it adds or changes.
       - name: Diff coverage
         if: matrix.python-version == '3.12' && github.event_name == 'pull_request' && github.base_ref == 'dev'
-        continue-on-error: true
         run: |
           pip install diff-cover==11.0.4
           python -m coverage xml -q
