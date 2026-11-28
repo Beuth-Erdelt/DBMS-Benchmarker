@@ -32,3 +32,10 @@ Monitoring
 .. automodule:: dbmsbenchmarker.monitor
    :members:
    :member-order: bysource
+
+Tools
+-----
+
+.. automodule:: dbmsbenchmarker.tools
+   :members:
+   :member-order: bysource
