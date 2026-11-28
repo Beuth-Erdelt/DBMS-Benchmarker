@@ -18,6 +18,7 @@
     ./Evaluations.md
     ./Dashboard.md
     ./Inspection.md
+    ./api.rst
     ./CONTRIBUTING.md
     ./FAIR4RS.md
     ...
