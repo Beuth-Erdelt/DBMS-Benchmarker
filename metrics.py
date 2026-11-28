@@ -17,11 +17,11 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 #from bexhoma import *
-from dbmsbenchmarker import *
+from dbmsbenchmarker import *  # noqa: F403
 #import experiments
 import logging
 import urllib3
-import logging
+import logging  # noqa: F811
 import argparse
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -64,7 +64,7 @@ if __name__ == '__main__':
     #url = 'http://bexhoma-monitoring-omnisci-{code}.perdelt.svc.cluster.local:9090/api/v1/'.format(code=code)
     #metric = {'query': 'container_memory_working_set_bytes{job="monitor-node", container_label_io_kubernetes_container_name="dbms"}/1024/1024', 'title': 'CPU Memory [MiB]'}
     #monitor.metrics.getMetrics(url, metric, time_start, time_end, 1)
-    experiments = benchmarker.benchmarker(
+    experiments = benchmarker.benchmarker(  # noqa: F405
             result_path='{result_path}/{code}/'.format(result_path=result_path, code=code))#args.result_folder,
             #working=args.working,
             #batch=bBatch,
@@ -87,7 +87,7 @@ if __name__ == '__main__':
                 continue
         print("URL", connection_data.connectiondata['monitoring']['prometheus_url'])
         # a small application exporter must not get all parallel queries at once
-        monitor.metrics.limit_url(connection_data.connectiondata['monitoring'].get('prometheus_url_application', ''), 2)
+        monitor.metrics.limit_url(connection_data.connectiondata['monitoring'].get('prometheus_url_application', ''), 2)  # noqa: F405
         #query='loading'
         #query='stream'
         # metrics_special means there arwe special promql queries for special dbms, e.g., systems not managed by bexhoma
@@ -118,6 +118,6 @@ if __name__ == '__main__':
     time_fetch_start = time.monotonic()
     with ThreadPoolExecutor(max_workers=max(1, args.max_workers)) as pool:
         # list() re-raises an exception of any fetch here, as the loop did before
-        list(pool.map(lambda job: monitor.metrics.fetchMetric(**job), jobs))
+        list(pool.map(lambda job: monitor.metrics.fetchMetric(**job), jobs))  # noqa: F405
     print("Fetched {} metrics in {:.1f}s ({} at once)".format(len(jobs), time.monotonic() - time_fetch_start, max(1, args.max_workers)))
 

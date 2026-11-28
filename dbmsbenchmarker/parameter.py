@@ -61,12 +61,12 @@ def generateParameters(parameters, number):
         #print(k)
         result.append({})
         for k, v in parameters.items():
-            if not 'size' in v:
+            if not 'size' in v:  # noqa: E713
                 v['size'] = 1
             #print(i)
             w = randomizer(v).value
             #print(w)
-            if type(w) == list:
+            if type(w) == list:  # noqa: E721
                 for j, value in enumerate(w):
                     result[i][k+str(j+1)] = value
             else:
@@ -84,7 +84,7 @@ class randomizer():
         self.value = f(parameter)
         logger.debug(parameter)
     def integer(self, parameter):
-        l = parameter['range']
+        l = parameter['range']  # noqa: E741
         size = parameter['size']
         l2 = list(range(l[0],l[1]+1))
         resultlist = random.sample(l2,size)
@@ -95,10 +95,10 @@ class randomizer():
         return value
         #return random.randrange(l[0],l[1]+1)
     def float(self, parameter):
-        l = parameter['range']
+        l = parameter['range']  # noqa: E741
         return random.uniform(l[0],l[1])
     def list(self, parameter):
-        l = parameter['range']
+        l = parameter['range']  # noqa: E741
         size = parameter['size']
         resultlist = random.sample(l,size)
         if size == 1:
@@ -109,14 +109,14 @@ class randomizer():
     def date(self, parameter):
         # inspired by
         # # https://stackoverflow.com/questions/553303/generate-a-random-date-between-two-other-dates
-        l = parameter['range']
+        l = parameter['range']  # noqa: E741
         dateformat = '%Y-%m-%d'
         stime = time.mktime(time.strptime(l[0], dateformat))
         etime = time.mktime(time.strptime(l[1], dateformat))
         ptime = stime + random.random() * (etime - stime)
         return time.strftime(dateformat, time.localtime(ptime))
     def firstofmonth(self, parameter):
-        l = parameter['range']
+        l = parameter['range']  # noqa: E741
         start = pd.Timestamp(l[0])
         end = pd.Timestamp(l[1])
         # complete months between
@@ -125,11 +125,11 @@ class randomizer():
         new = start+relativedelta(months=m)
         return new.strftime("%Y-%m-01")
     def firstofyear(self, parameter):
-        l = parameter['range']
+        l = parameter['range']  # noqa: E741
         year = l[0]+random.randrange(0, l[1]-l[0]+1)
         return str(year)+"-01-01"
     def hexcode(self, parameter):
-        l = parameter['range']
+        l = parameter['range']  # noqa: E741
         size = parameter['size']
         l2 = list(range(l[0],l[1]+1))
         resultlist = random.sample(l2,size)

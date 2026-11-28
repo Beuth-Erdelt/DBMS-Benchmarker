@@ -79,3 +79,25 @@ sigterm = true
 fail_under = 33
 show_missing = false
 skip_empty = true
+
+# ---- Lint (ruff, pinned in .github/workflows/tests.yml) ----
+# Checks part of the style rules of docs/CONTRIBUTING.md; the rule set is that of
+# Bexhoma. Existing findings carry a "# noqa: <rule>" comment, so CI fails only on
+# new ones; clean-ups remove those comments rule by rule.
+# Not selected yet, to be fixed in bulk first: F401 unused imports, UP032
+# .format() instead of f-string, E501 long lines.
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+# notebooks are demonstrations, read cell by cell
+extend-exclude = ["dev", "docs/_build", "build", "*.ipynb"]
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "F",      # ruff defaults: imports, statements, syntax, pyflakes
+    "E711", "E712", "E713", "E714", "E722", "E741",
+    "A001", "A002",             # shadowed built-ins
+    "B006",                     # mutable default argument
+    "UP031", "UP032",           # % formatting, .format() instead of f-string
+]
+ignore = ["F401", "UP032"]

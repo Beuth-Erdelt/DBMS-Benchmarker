@@ -23,7 +23,7 @@ import random
 from datetime import datetime, timedelta
 import shutil
 
-from dbmsbenchmarker import *
+from dbmsbenchmarker import *  # noqa: F403
 
 
 def run_benchmarker():
@@ -74,7 +74,7 @@ def run_benchmarker():
     #logger = logging.getLogger('dbmsbenchmarker')
     args = parser.parse_args()
     command_args = vars(args)
-    experiments = benchmarker.run_cli(command_args)
+    experiments = benchmarker.run_cli(command_args)  # noqa: F405, F841
     #if args.generate_evaluation == 'yes':
     #    benchmarker.run_evaluation(experiments)
     #print(args)

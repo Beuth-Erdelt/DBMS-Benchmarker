@@ -26,7 +26,7 @@ import pandas as pd
 #import multiprocessing as mp
 #import shutil
 
-from dbmsbenchmarker import *
+from dbmsbenchmarker import *  # noqa: F403
 
 
 if __name__ == '__main__':
@@ -87,7 +87,7 @@ if __name__ == '__main__':
         logging.basicConfig(level=logging.INFO)
         bBatch = args.batch
     command_args = vars(args)
-    experiments = benchmarker.run_cli(command_args)
+    experiments = benchmarker.run_cli(command_args)  # noqa: F405
     #if args.generate_evaluation == 'yes':
     #    benchmarker.run_evaluation(experiments)
     """

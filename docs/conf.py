@@ -3,10 +3,10 @@
 # -- Project information
 
 project = 'DBMSBenchmarker'
-copyright = '2021, Patrick K. Erdelt'
+copyright = '2021, Patrick K. Erdelt'  # noqa: A001
 author = 'Patrick K. Erdelt'
 
-import importlib.metadata
+import importlib.metadata  # noqa: E402
 
 release = importlib.metadata.version('dbmsbenchmarker')
 version = release
@@ -49,7 +49,7 @@ epub_show_urls = 'footnote'
 
 todo_include_todos = True
 
-import os
-import sys
+import os  # noqa: E402
+import sys  # noqa: E402
 #sys.path.insert(0, os.path.abspath('.'))
 sys.path.insert(0, os.path.abspath('../'))
