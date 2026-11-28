@@ -130,6 +130,7 @@ Some tests compare the code with recorded data or with other files. A deliberate
 | `test_docs_consistency.py` | a page in `docs/` cannot be reached from `docs/index.rst`, a link or `#anchor` points nowhere, or the docs name a function that does not exist | fix the page or the link; a function from a library or SQL goes into `FOREIGN` |
 | `test_config_formats.py` | `queries.config` or `connections.config` is no longer read both as JSON and as a Python literal | keep both formats |
 | `test_benchmark_sqlite.py`, `test_pipeline_sqlite.py` | a benchmark against SQLite, or a script Bexhoma runs on its result folder, fails or gives other results | fix the code; a deliberate change of the result folder is a minor release |
+| `test_result_validations.py` | the evaluation of the recorded result folder `tests/validations/sqlite_pipeline.zip` (`evaluation.json`, the values of the inspector) differs from `tests/snapshots/sqlite_pipeline.json` | `DBMSBENCHMARKER_UPDATE_SNAPSHOTS=1 python -m unittest tests.test_result_validations`, review the diff of the snapshot and name the affected metrics in the pull request; after a change of the result folder, record it again with `python tests/make_validation_result.py` (needs Java) |
 
 New features or functions will not be accepted without testing.
 Likewise for any enhancement or bug fix, we require including an additional test.
