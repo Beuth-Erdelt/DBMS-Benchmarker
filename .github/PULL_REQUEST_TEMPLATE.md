@@ -5,6 +5,7 @@
 ## Checklist
 
 - [ ] Tests added or updated; `python -m unittest discover tests` passes
+- [ ] `ruff check .` passes, no new `# noqa` (see [Code style](https://github.com/Beuth-Erdelt/DBMS-Benchmarker/blob/master/docs/CONTRIBUTING.md#code-style))
 - [ ] Branch from `dev`, pull request into `dev`; the title says what changes for users (it becomes the line in the release notes)
 - [ ] If measured or evaluated numbers change (units, aggregation, formulas, rounding, timers) or metrics are renamed: the affected metrics are named above
 - [ ] Type of change for the next release (see [Versions and releases](https://github.com/Beuth-Erdelt/DBMS-Benchmarker/blob/master/docs/CONTRIBUTING.md#versions-and-releases)):

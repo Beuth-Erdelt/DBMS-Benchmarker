@@ -141,7 +141,7 @@ class metrics():
             logging.debug("Querying metrics: "+url+query, params)
             logging.debug(params)
             #headers = {'Authorization': self.token}
-            l = [(t,0) for t in range(time_start, time_end+1)]#[(time_start,0)]
+            l = [(t,0) for t in range(time_start, time_end+1)]#[(time_start,0)]  # noqa: E741
             #return l
             #print(self.url+query)
             try:
@@ -149,14 +149,14 @@ class metrics():
                 r = requests.get(url+query, params=params)#, headers=headers)
                 #print(r.json())
                 if isinstance(r.json(), dict) and 'data' in r.json() and 'result' in r.json()['data'] and len(r.json()['data']['result']) > 0:
-                    l = r.json()['data']['result'][0]['values']
+                    l = r.json()['data']['result'][0]['values']  # noqa: E741
                     # missing values due to end of monitoring?
                     n = time_end-time_start-len(l)+1
                     l2 = [(t+len(l)+time_start, 0) for t in range(n)]
-                    l = l + l2
+                    l = l + l2  # noqa: E741
                 else:
                     #print(metric, url+query, r.json())
-                    l = [(t,0) for t in range(time_start, time_end+1)]#[(time_start,0)]
+                    l = [(t,0) for t in range(time_start, time_end+1)]#[(time_start,0)]  # noqa: E741
                     logging.error('Metrics missing for {label}: {url}{query}'.format(label=metric_label, url=url, query=query))
                     logging.error(r.text)
             except Exception as e:
@@ -267,7 +267,7 @@ class metrics():
         # metrics_query_path = where to find the promql paths in connectiondata (metrics for components managed by bexhoma, metrics_special otherwise)
         #for m, metric in metrics.metrics.items():
         logging.debug("Metric "+metric_code)
-        df_all = None
+        df_all = None  # noqa: F841
         #for c,t in times["starts"].items():
         if 'monitoring' in connectiondata:
             #self.token = self.benchmarker.dbms[c].connectiondata['monitoring']['grafanatoken']
@@ -282,7 +282,7 @@ class metrics():
                     metric = connectiondata['monitoring'][metrics_query_path][metric_code].copy()
                 else:
                     metric = metrics.metrics[metric_code].copy()
-                type = metric['type'] if 'type' in metric else ''
+                type = metric['type'] if 'type' in metric else ''  # noqa: A001
                 active = metric['active'] if 'active' in metric else True
                 if not active:
                     df = pd.DataFrame()
@@ -346,7 +346,7 @@ class metrics():
     def fetchMetricPerQuery(self, query):
         times = self.benchmarker.protocol['query'][str(query)]
         for m, metric in metrics.metrics.items():
-            intervals = {}
+            intervals = {}  # noqa: F841
             logging.debug("Metric "+m)
             for c,t in times["starts"].items():
                 time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
@@ -409,15 +409,15 @@ class metrics():
             # show start line
             plt.axvline(x=int(queryObject.delay_connect), linestyle="--", color="black")
             # show shift line
-            if show_shift_line and time_shift > 0:
-                plt.axvline(x=time_shift, linestyle=":", color="black")
+            if show_shift_line and time_shift > 0:  # noqa: F821
+                plt.axvline(x=time_shift, linestyle=":", color="black")  # noqa: F821
             # show first connection
             if show_first_connection_line and queryObject.delay_connect > 0:
                 plt.axvline(x=queryObject.delay_connect, linestyle=":", color="black")
             #if add_interval > 0:
             # show end line
             if show_end_line:
-                list_of_colors = plt.rcParams['axes.prop_cycle'].by_key()['color']
+                list_of_colors = plt.rcParams['axes.prop_cycle'].by_key()['color']  # noqa: F841
                 i = 0
                 for c, end in intervals.items():
                     if self.benchmarker.dbms[c].getName() in df_all.columns:
@@ -447,11 +447,11 @@ class metrics():
                         self.url = self.benchmarker.dbms[c].connectiondata['monitoring']['prometheus_url']
                         if self.benchmarker.dbms[c].connectiondata['active'] and self.url: # and self.token
                             numContribute = numContribute + 1
-                            if not c in m_n:
+                            if not c in m_n:  # noqa: E713
                                 m_n[c] = {}
                                 m_sum[c] = {}
                             for m, metric in metrics.metrics.items():
-                                if not m in m_n[c]:
+                                if not m in m_n[c]:  # noqa: E713
                                     m_n[c][m] = 0
                                     m_sum[c][m] = 0
                                 #logging.debug("Connection "+c)

@@ -39,23 +39,97 @@ This includes any change after which the same experiment or the same raw results
 Renamed metrics or columns are named as well, since they break comparisons with older results.
 
 
-### Coding Conventions
+### Code style
 
-DBMSBenchmarker tries to follow the coding conventions laid out in PEP8 and PEP257
+DBMS-Benchmarker follows [PEP 8](https://peps.python.org/pep-0008/) and [PEP 257](https://peps.python.org/pep-0257/), with the same rules as [Bexhoma](https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager).
+These rules apply to the Python code you write or change.
+[Ruff](https://docs.astral.sh/ruff/) checks part of them in CI (rules in `pyproject.toml`, version in `.github/workflows/tests.yml`); run it before a pull request:
 
-- http://www.python.org/dev/peps/pep-0008/
-- http://www.python.org/dev/peps/pep-0257/
+```bash
+pip install ruff==0.17.6
+ruff check .
+```
+
+Existing findings carry a `# noqa: <rule>` comment so that only new code fails; do not add such comments to new code, fix it instead.
+Older code does not follow all of the rules (line length, f-strings, `__all__`, docstrings); do not reformat code you do not otherwise touch, and put clean-ups in their own pull request.
+When cleaning up existing code, do not change logic or public names (classes, functions, methods, attributes, command line options): notebooks, the dashboard and Bexhoma use them.
+
+**Naming**
+* `snake_case` for new functions, methods and variables; `PascalCase` for new classes; `UPPER_CASE` for constants. Existing camelCase names stay, they are public.
+* No single-letter names except `i`/`j` in simple index loops and `_` for discards. Never use `l`, `O` or `I`.
+* No opaque abbreviations; `df_aggregated` is fine, `x` is not.
+* Do not shadow built-ins (`type`, `id`, `list`, `input`).
+
+**Formatting**
+* 4-space indentation, lines up to 120 characters (not checked yet).
+* Two blank lines between top-level definitions; one blank line between methods.
+
+**Idioms**
+* `if x is None` / `if x is not None`, not `== None`, never `if not x is None`; `x not in y`, not `not x in y`.
+* `with open(...) as f:`, not bare `open()`/`close()`.
+* Never use bare `except:`; catch specific exception types.
+* No mutable default arguments (`def f(x=[])`).
+* Use f-strings; do not mix them with `%` or `.format()` in new code.
+* Remove unused imports and variables; delete commented-out code that is not documentation.
+* Prefer early returns over deeply nested `if` blocks.
+* Extract unexplained numeric and string literals into named constants.
+
+**Docstrings**
+
+The documentation is generated with Sphinx. Every new public module, class and function gets a docstring with Sphinx-style annotations; private helpers (`_name`) at least a one-line docstring.
+
+```python
+def my_function(param='default'):
+    """
+    One-line summary.
+
+    :param param: What this controls.
+    :type param: str
+    :return: What is returned.
+    :rtype: pandas.DataFrame
+    """
+```
+
+**Comments**
+* Comment when the WHY is non-obvious: a hidden constraint, a workaround, a subtle invariant.
+* Do not comment self-explanatory code; names should be sufficient.
+
+
+### AI-assisted contributions
+
+Using a code copilot (GitHub Copilot, Claude, etc.) to write or review code is fine, as long as you review the output and make sure it meets the style and correctness requirements above.
 
 
 ### Testing
 
 The tests in `tests/` run on every pull request with Python 3.10 to 3.13.
-Run them locally from the repository root with `python -m unittest discover tests`.
+Install the requirements and coverage, then run them locally from the repository root:
+
+```bash
+pip install -r requirements.txt -e . "coverage[toml]>=7.10"
+python -m unittest discover tests
+```
+
+One file: `python -m unittest tests.test_docs_consistency`.
 The end-to-end tests `tests/test_benchmark_sqlite.py` (a benchmark and the inspector) and `tests/test_pipeline_sqlite.py` (the scripts Bexhoma runs: one benchmark per connection in subfolders, `metrics.evaluation.py`, `merge.py`, `benchmark.py read`, `evaluate.py`, the dashboard) need a Java runtime and the [SQLite JDBC driver](https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.47.1.0/sqlite-jdbc-3.47.1.0.jar) in `tests/jars/` (or its path in `DBMSBENCHMARKER_SQLITE_JAR`); without them it is skipped locally, and it always runs in CI.
 
 CI also measures test coverage of the package and the scripts, including the subprocesses the end-to-end tests start.
 A pull request fails if coverage drops below the floor `fail_under` in `pyproject.toml`; raise the floor when tests are added.
 Locally: `python -m coverage run -m unittest discover tests`, then `python -m coverage combine` and `python -m coverage report`.
+On a pull request into `dev`, CI also reports the coverage of the changed lines (`diff-cover`, 80%); this does not fail the build yet.
+
+Every pull request runs the workflow `tests.yml`: the job `lint` (ruff, see [Code style](#code-style)) and the job `unittest` (the tests and coverage).
+
+#### When a test fails
+
+Some tests compare the code with recorded data or with other files. A deliberate change is accepted by updating them in the same pull request:
+
+| Test | Fails when | Deliberate change |
+|---|---|---|
+| `test_metadata.py` | the version differs between `dbmsbenchmarker/__version__.py`, `CITATION.cff` and `codemeta.json` | `python bump_version.py X.Y.Z` |
+| `test_docs_consistency.py` | a page in `docs/` cannot be reached from `docs/index.rst`, a link or `#anchor` points nowhere, or the docs name a function that does not exist | fix the page or the link; a function from a library or SQL goes into `FOREIGN` |
+| `test_config_formats.py` | `queries.config` or `connections.config` is no longer read both as JSON and as a Python literal | keep both formats |
+| `test_benchmark_sqlite.py`, `test_pipeline_sqlite.py` | a benchmark against SQLite, or a script Bexhoma runs on its result folder, fails or gives other results | fix the code; a deliberate change of the result folder is a minor release |
 
 New features or functions will not be accepted without testing.
 Likewise for any enhancement or bug fix, we require including an additional test.
@@ -86,7 +160,7 @@ While the major version is 0, a minor release may contain incompatible changes; 
 1. Set the version with `python bump_version.py X.Y.Z`; it writes `dbmsbenchmarker/__version__.py`, `CITATION.cff` and `codemeta.json`, and the tests check that they agree.
 2. Merge into `master` and create a GitHub release with the tag `vX.Y.Z`.
    Use *Generate release notes*.
-   Publishing runs the tests again, then uploads the package to PyPI; Zenodo archives the release with its notes and assigns a DOI.
+   Publishing runs the tests again and checks that the tag equals the package version, then uploads the package to PyPI; Zenodo archives the release with its notes and assigns a DOI.
 
 The tests, including the end-to-end runs against SQLite, are the release gate for both kinds of release.
 [Bexhoma](https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager) uses DBMS-Benchmarker in its own experiments on Kubernetes and so tests it against many DBMS; a problem found there is reported as an issue here.

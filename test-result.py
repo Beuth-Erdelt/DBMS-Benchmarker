@@ -31,7 +31,7 @@ if __name__ == '__main__':
 
         ok = True
 
-        from dbmsbenchmarker import *
+        from dbmsbenchmarker import *  # noqa: F403
         import pandas as pd
         pd.set_option("display.max_rows", None)
         pd.set_option('display.max_colwidth', None)
@@ -62,7 +62,7 @@ if __name__ == '__main__':
         #resultfolder = "results/"
 
         # create evaluation object for result folder
-        evaluate = inspector.inspector(resultfolder)
+        evaluate = inspector.inspector(resultfolder)  # noqa: F405
 
         # list of all experiments in folder
         # evaluate.list_experiments
@@ -138,7 +138,7 @@ if __name__ == '__main__':
         #connection = 'MonetDB-1-1'
         for connection in list_connections:
             display(Markdown("### Properties of {}".format(connection)))
-            print(evaluator.pretty(evaluate.get_experiment_connection_properties(connection)))
+            print(evaluator.pretty(evaluate.get_experiment_connection_properties(connection)))  # noqa: F405
 
         # fix some examples:
         # first connection, first query, first run
@@ -266,7 +266,7 @@ if __name__ == '__main__':
 
         display(Markdown("### Hardware Metrics"))
 
-        df = pd.DataFrame(monitor.metrics.metrics).T
+        df = pd.DataFrame(monitor.metrics.metrics).T  # noqa: F405
         print(df)
 
 
@@ -807,7 +807,7 @@ if __name__ == '__main__':
 
         # Bar
         df1, df2 = evaluate.get_measures_and_statistics(numQuery, type='timer', name='run')
-        df = tools.dataframehelper.collect(df2, 'Mean', 'timer_run_mean').sort_index()
+        df = tools.dataframehelper.collect(df2, 'Mean', 'timer_run_mean').sort_index()  # noqa: F405
 
         fig = go.Figure()
         for i in range(len(df.index)):
@@ -867,7 +867,7 @@ if __name__ == '__main__':
             exit(1)
 
 
-    except Exception as e:
+    except Exception as e:  # noqa: F841
         print("SOMETHING WENT WRONG")
         print(traceback.format_exc())
         print(oks)

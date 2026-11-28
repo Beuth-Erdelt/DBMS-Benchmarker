@@ -18,7 +18,7 @@
 import pandas as pd
 from os.path import isdir, isfile, join
 from os import listdir, stat
-from dbmsbenchmarker import *
+from dbmsbenchmarker import *  # noqa: F403
 import json
 import logging
 import argparse
@@ -36,7 +36,7 @@ if __name__ == '__main__':
 	args = parser.parse_args()
 	result_path = args.result_folder
 	code = str(args.code)
-	tools.merge_partial_results(result_path, code)
+	tools.merge_partial_results(result_path, code)  # noqa: F405
 
 
 

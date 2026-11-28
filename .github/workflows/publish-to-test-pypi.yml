@@ -12,9 +12,30 @@ jobs:
   tests:
     uses: ./.github/workflows/tests.yml
 
+  # A release tag that differs from the package version would upload a package
+  # under another version than the GitHub release and the Zenodo record name.
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Tag vX.Y.Z equals the version of the package
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(python -c "exec(open('dbmsbenchmarker/__version__.py').read()); print(__version__)")
+          if [[ "$REF_TYPE" != "tag" || "$TAG" != "v$VERSION" ]]; then
+            echo "::error::release tag '$TAG' ($REF_TYPE) does not match the package version v$VERSION"
+            exit 1
+          fi
+          echo "release $TAG" >> "$GITHUB_STEP_SUMMARY"
+
   release:
-    # Nothing is uploaded unless the tests pass.
-    needs: tests
+    # Nothing is uploaded unless the tests pass and the tag is the package version.
+    needs: [tests, gate]
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7

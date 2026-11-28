@@ -85,7 +85,7 @@ class reporter():
         :param timer: Timer object
         :return: returns nothing
         """
-        if not self.benchmarker.fixedQuery is None:
+        if not self.benchmarker.fixedQuery is None:  # noqa: E714
             self.generate(self.benchmarker.fixedQuery, timer)
         else:
             if self.benchmarker.bBatch:
@@ -121,7 +121,7 @@ class storer(reporter):
         # remove first row
         df_transposed = dft[1:]
         # convert to csv
-        csv = df_transposed.to_csv(index_label=False,index=False)
+        csv = df_transposed.to_csv(index_label=False,index=False)  # noqa: F811
         # save
         csv_file = open(filename, "w")
         csv_file.write(csv)
@@ -140,7 +140,7 @@ class storer(reporter):
             if not t.checkForSuccessfulBenchmarks(numQuery):
                 continue
             logging.debug("saveBenchmarkOfQuery {}, timer={} ".format(numQuery, t.name))
-            query = tools.query(self.benchmarker.queries[numQuery-1])
+            query = tools.query(self.benchmarker.queries[numQuery-1])  # noqa: F841
             df = t.toDataFrame(numQuery)
             # save as csv
             self.save(
@@ -160,7 +160,7 @@ class storer(reporter):
             filename = self.benchmarker.path+'/query_'+str(numQuery)+'_'+t.name+'.csv'
             if os.path.isfile(filename):
                 df = pd.read_csv(filename)
-                df_t = df.transpose()
+                df_t = df.transpose()  # noqa: F841
                 d = df.to_dict(orient="list")
                 t.appendTimes(d, query)#.warmup)
                 logging.debug("Read "+filename)
@@ -190,7 +190,7 @@ class storer(reporter):
             filename = self.benchmarker.path+'/protocol.json'
             with open(filename, 'r') as f:
                 self.benchmarker.protocol = json.load(f)
-        except Exception as e:
+        except Exception as e:  # noqa: F841
             logging.debug("No protocol found")
         finally:
             pass
@@ -243,7 +243,7 @@ class printer(reporter):
             # is dbms active and we have data
             if self.benchmarker.dbms[c].connectiondata['active']:
                 if c in stats_output and c in times_output:
-                    l = list([self.benchmarker.dbms[c].getName()])
+                    l = list([self.benchmarker.dbms[c].getName()])  # noqa: E741
                     l.extend(*stats_output[c])
                     if include_benchmarks:
                         l.extend(*times_output[c])

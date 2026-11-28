@@ -85,7 +85,7 @@ def completeSort(df):
     :param df: Dataframe
     :return: Sorted dataframe
     """
-    return df.sort_values(by=[df_union_all.columns[i] for i in range(0,len(df.columns))], ascending=True)
+    return df.sort_values(by=list(df.columns), ascending=True)
 def list_intersection(lst1, lst2): 
     """
     Intersection of two lists.
@@ -96,9 +96,9 @@ def list_intersection(lst1, lst2):
     """
     lst3 = [value for value in lst1 if value in lst2] 
     return lst3 
-def natural_sort(l): 
-    convert = lambda text: int(text) if text.isdigit() else text.lower()
-    alphanum_key = lambda key: [convert(c) for c in re.split('([0-9]+)', key)]
+def natural_sort(l):  # noqa: E741
+    convert = lambda text: int(text) if text.isdigit() else text.lower()  # noqa: E731
+    alphanum_key = lambda key: [convert(c) for c in re.split('([0-9]+)', key)]  # noqa: E731
     return sorted(l, key=alphanum_key)
 
 
@@ -129,9 +129,9 @@ class inspector():
                     workload_preview[code]['name'] = workload_properties['name']
                     workload_preview[code]['info'] = workload_properties.get('info', '')
                     workload_preview[code]['intro'] = workload_properties.get('intro', '')
-                    l = [q for q in workload_properties['queries'] if ('active' in q and q['active'] == True) or 'active' not in q]
+                    l = [q for q in workload_properties['queries'] if ('active' in q and q['active'] == True) or 'active' not in q]  # noqa: E712, E741
                     workload_preview[code]['queries'] = len(l)
-                    l = [c for c in connection_properties if c['active'] == True]
+                    l = [c for c in connection_properties if c['active'] == True]  # noqa: E712, E741
                     workload_preview[code]['connections'] = len(l)
                     statbuf = stat(filename_protocol)
                     #print("Modification time: {}".format(statbuf.st_mtime))
@@ -177,7 +177,7 @@ class inspector():
                 dbms_name = d['docker_alias']
             else:
                 dbms_name = d['docker']
-            if not dbms_name in dbms_list:
+            if not dbms_name in dbms_list:  # noqa: E713
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
         return dbms_list
@@ -186,7 +186,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             dbms_name = d['script'] if 'script' in d else ''
-            if not dbms_name in dbms_list:
+            if not dbms_name in dbms_list:  # noqa: E713
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
         return dbms_list
@@ -196,55 +196,55 @@ class inspector():
     def get_experiment_list_connections_by_node(self):
         # dict of lists of node
         return self.get_experiment_list_connections_by_hostsystem('node')
-    def get_experiment_list_connections_by_connectionmanagement(self, property):
+    def get_experiment_list_connections_by_connectionmanagement(self, property):  # noqa: A002
         # dict of lists of node
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
-            if not d['connectionmanagement'][property] in dbms_list:
+            if not d['connectionmanagement'][property] in dbms_list:  # noqa: E713
                 dbms_list[d['connectionmanagement'][property]] = []
             dbms_list[d['connectionmanagement'][property]].append(str(c))
         if len(dbms_list) == 0:
             dbms_list = {'': self.get_experiment_list_connections()}
         return dbms_list
-    def get_experiment_list_connections_by_parameter(self, property):
+    def get_experiment_list_connections_by_parameter(self, property):  # noqa: A002
         # dict of lists of node
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'parameter' in d and property in d['parameter']:
-                if not d['parameter'][property] in dbms_list:
+                if not d['parameter'][property] in dbms_list:  # noqa: E713
                     dbms_list[d['parameter'][property]] = []
                 dbms_list[d['parameter'][property]].append(str(c))
         if len(dbms_list) == 0:
             dbms_list = {'': self.get_experiment_list_connections()}
         return dbms_list
-    def get_experiment_list_connections_by_hostsystem(self, property):
+    def get_experiment_list_connections_by_hostsystem(self, property):  # noqa: A002
         # dict of lists of node
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and property in d['hostsystem']:
-                if not d['hostsystem'][property] in dbms_list:
+                if not d['hostsystem'][property] in dbms_list:  # noqa: E713
                     dbms_list[d['hostsystem'][property]] = []
                 dbms_list[d['hostsystem'][property]].append(str(c))
         if len(dbms_list) == 0:
             dbms_list = {'': self.get_experiment_list_connections()}
         return dbms_list
-    def get_experiment_list_connections_by_hostsystem_resource_requests(self, property):
+    def get_experiment_list_connections_by_hostsystem_resource_requests(self, property):  # noqa: A002
         # dict of lists of node
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and 'resources' in d['hostsystem'] and 'requests' in d['hostsystem']['resources'] and property in d['hostsystem']['resources']['requests']:
-                if not d['hostsystem']['resources']['requests'][property] in dbms_list:
+                if not d['hostsystem']['resources']['requests'][property] in dbms_list:  # noqa: E713
                     dbms_list[d['hostsystem']['resources']['requests'][property]] = []
                 dbms_list[d['hostsystem']['resources']['requests'][property]].append(str(c))
         if len(dbms_list) == 0:
             dbms_list = {'': self.get_experiment_list_connections()}
         return dbms_list
-    def get_experiment_list_connections_by_hostsystem_resource_limits(self, property):
+    def get_experiment_list_connections_by_hostsystem_resource_limits(self, property):  # noqa: A002
         # dict of lists of node
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and 'resources' in d['hostsystem'] and 'limits' in d['hostsystem']['resources'] and property in d['hostsystem']['resources']['limits']:
-                if not d['hostsystem']['resources']['limits'][property] in dbms_list:
+                if not d['hostsystem']['resources']['limits'][property] in dbms_list:  # noqa: E713
                     dbms_list[d['hostsystem']['resources']['limits'][property]] = []
                 dbms_list[d['hostsystem']['resources']['limits'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -258,7 +258,7 @@ class inspector():
         for i,j in list_connections.items():
             list_colors.append(list(Color(color_ranges[num_colorset][0]).range_to(Color(color_ranges[num_colorset][1]), len(j))))
             for k,c in enumerate(j):
-                dbms_colors[c] = '#%02x%02x%02x' % (int(255*list_colors[num_colorset][k].red), int(255*list_colors[num_colorset][k].green), int(255*list_colors[num_colorset][k].blue))
+                dbms_colors[c] = '#%02x%02x%02x' % (int(255*list_colors[num_colorset][k].red), int(255*list_colors[num_colorset][k].green), int(255*list_colors[num_colorset][k].blue))  # noqa: UP031
             num_colorset = num_colorset + 1
         return dbms_colors
     def get_experiment_connection_properties(self, connection=None):
@@ -293,7 +293,7 @@ class inspector():
             numClients = self.e.evaluation['query'][str(numQuery)]['dbms'][c]['connectionmanagement']['numProcesses']
             df.loc[c] = numClients*1000.0/df.loc[c]
         return df
-    def get_measures_and_statistics(self, numQuery, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean'):
+    def get_measures_and_statistics(self, numQuery, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean'):  # noqa: A002, B006
         if type == 'timer':
             df = self.get_timer(numQuery, name, warmup=warmup, cooldown=cooldown)
             df = evaluator.dfSubRows(df, dbms_filter)
@@ -323,7 +323,7 @@ class inspector():
         if len(factor_base) > 0:
             df_stat = evaluator.addFactor(df_stat, factor_base)
         return df, df_stat
-    def get_measures_and_statistics_merged(self, numQuery, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean'):
+    def get_measures_and_statistics_merged(self, numQuery, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean'):  # noqa: A002, B006
         dbms_list = {}
         for connection_nr, connection in self.benchmarks.dbms.items():
             c = connection.connectiondata
@@ -331,7 +331,7 @@ class inspector():
                 orig_name = c['orig_name']
             else:
                 orig_name = c['name']
-            if not orig_name in dbms_list:
+            if not orig_name in dbms_list:  # noqa: E713
                 dbms_list[orig_name] = [c['name']]
             else:
                 dbms_list[orig_name].append(c['name'])
@@ -350,7 +350,7 @@ class inspector():
         df_results = pd.DataFrame()
         df_results_stats = pd.DataFrame()
         df_groups = df_melted.groupby('DBMS')
-        group_list = list(df_groups.groups.keys())
+        group_list = list(df_groups.groups.keys())  # noqa: F841
         for group in df_groups:
             df_dbms = pd.DataFrame(group[1]['value']).T
             df_dbms.index = [group[0]]
@@ -366,10 +366,10 @@ class inspector():
         if len(factor_base) > 0:
             df_results_stats = evaluator.addFactor(df_results_stats, factor_base)
         return df_results, df_results_stats
-    def get_aggregated_query_statistics(self, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean'):
+    def get_aggregated_query_statistics(self, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean'):  # noqa: A002, B006
         # only successful queries (and all dbms)
         #print(dbms_filter)
-        l = self.get_experiment_queries_successful(dbms_filter=dbms_filter)
+        l = self.get_experiment_queries_successful(dbms_filter=dbms_filter)  # noqa: E741
         epos = [i for i,t in enumerate(self.benchmarks.timers) if t.name=='run']
         queries = l[epos[0]]
         # all queries (but only successful dbms)
@@ -389,7 +389,7 @@ class inspector():
                 df_column = pd.DataFrame(df_statistics[column]).rename(columns = {column: column_new})
                 df_aggregated = tools.dataframehelper.merge(df_aggregated, df_column)
         return df_aggregated
-    def get_aggregated_experiment_statistics(self, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean', total_aggregate='Mean'):
+    def get_aggregated_experiment_statistics(self, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean', total_aggregate='Mean'):  # noqa: A002, B006
         if query_aggregate is not None:
             df = self.get_aggregated_query_statistics(type, name, dbms_filter, warmup, cooldown, factor_base, query_aggregate)
             if df is None:
@@ -422,7 +422,7 @@ class inspector():
             #return df_result
             newframe = df_result.copy()
             return newframe
-    def get_aggregated_by_connection(self, dataframe, list_connections=[], connection_aggregate='Mean'):
+    def get_aggregated_by_connection(self, dataframe, list_connections=[], connection_aggregate='Mean'):  # noqa: B006
         """
         Calculate the connection aggregate
         
@@ -470,10 +470,10 @@ class inspector():
         return self.benchmarks.getParameterDF(numQuery)
     def get_datastorage_size(self, numQuery):
         # size of data storage for query in bytes
-        l = self.get_datastorage_list(numQuery)
+        l = self.get_datastorage_list(numQuery)  # noqa: E741
         if len(l) > 0 and len(l[0]) > 0 and len(l[0][0]) > 0:
             # flatten
-            l = [x for l1 in l for l2 in l1 for x in l2]
+            l = [x for l1 in l for l2 in l1 for x in l2]  # noqa: E741
         return sys.getsizeof(l)
     def get_received_sizes(self, numQuery):
         # size of received data for connection and query in bytes
@@ -529,7 +529,7 @@ class inspector():
         return tools.dataframehelper.evaluateNormalizedResultsizeToDataFrame(self.e.evaluation).T
     def get_total_resultsize(self):
         return tools.dataframehelper.evaluateResultsizeToDataFrame(self.e.evaluation).T
-    def get_total_errors(self, dbms_filter=[], query_filter=[]):
+    def get_total_errors(self, dbms_filter=[], query_filter=[]):  # noqa: B006
         df = tools.dataframehelper.evaluateErrorsToDataFrame(self.e.evaluation).T
         if df is None:
             return pd.DataFrame()
@@ -537,14 +537,14 @@ class inspector():
             df = df[df.index.isin(dbms_filter)]
         # currently ignored: print(query_filter)
         return df
-    def get_total_warnings(self, dbms_filter=[], query_filter=[]):
+    def get_total_warnings(self, dbms_filter=[], query_filter=[]):  # noqa: B006
         df = tools.dataframehelper.evaluateWarningsToDataFrame(self.e.evaluation).T
         if df is None:
             return pd.DataFrame()
         if len(dbms_filter)>0:
             df = df[df.index.isin(dbms_filter)]
         return df
-    def get_total_times(self, dbms_filter=[]):
+    def get_total_times(self, dbms_filter=[]):  # noqa: B006
         df, title = tools.dataframehelper.totalTimes(self.benchmarks, dbms_filter)
         if df is None:
             return pd.DataFrame()
@@ -583,22 +583,22 @@ class inspector():
     def get_survey_ranking(self):
         dftr, title = self.benchmarks.generateSortedTotalRanking()
         return dftr
-    def get_experiment_queries_successful(self, dbms_filter=[]):
+    def get_experiment_queries_successful(self, dbms_filter=[]):  # noqa: B006
         # list of active queries for timer e[0] = execution
         #if len(self.queries_successful) > 0:
         #    return self.queries_successful
         #else:
         self.queries_successful = tools.findSuccessfulQueriesAllDBMS(self.benchmarks, None, self.benchmarks.timers, dbms_filter)
         return self.queries_successful
-    def get_survey_successful(self, timername=None, dbms_filter=[]):
+    def get_survey_successful(self, timername=None, dbms_filter=[]):  # noqa: B006
         # list of active queries for timer e[0] = execution
-        if not timername is None:
+        if not timername is None:  # noqa: E714
             #print(self.benchmarks.timers)
             #timers = [(i, t.name) for i,t in enumerate(self.benchmarks.timers)]
             #print(timers)
             epos = [i for i,t in enumerate(self.benchmarks.timers) if t.name==timername]
             #print(epos, self.get_experiment_queries_successful(dbms_filter=dbms_filter))
-            l = self.get_experiment_queries_successful(dbms_filter=dbms_filter)[epos[0]]
+            l = self.get_experiment_queries_successful(dbms_filter=dbms_filter)[epos[0]]  # noqa: E741
             return l
         else:
             return self.get_experiment_queries_successful(dbms_filter=dbms_filter)
@@ -651,12 +651,14 @@ class inspector():
         print(evaluator.addStatistics(dataframe)['Mean'])            # little affected by window
         print(evaluator.addStatistics(dataframe)['Median'])          # much affected by window
         print(evaluator.addStatistics(dataframe,drop_measures=True)) # variation and max drops
-        df_nums = df_get_number_of_measures(dataframe)
+        # plotly is a requirement, but only this notebook helper of the inspector draws with it
+        import plotly.graph_objects as go
+        df_nums = self.get_number_of_measures(dataframe)
         # total CPU in unit CPU-seconds
         print(dataframe.mean(axis=1)*df_nums)
         fig = go.Figure()
         for i in range(len(dataframe.index)):
-            t = fig.add_trace(go.Scatter(x=dataframe.T.index, y=dataframe.iloc[i], name=dataframe.index[i], line=dict(color=connection_colors[dataframe.index[i]], width=1)))
-        n = fig.update_layout(yaxis=dict(range=[0,dataframe.max().max()]))
+            t = fig.add_trace(go.Scatter(x=dataframe.T.index, y=dataframe.iloc[i], name=dataframe.index[i], line=dict(color=connection_colors[dataframe.index[i]], width=1)))  # noqa: F841
+        n = fig.update_layout(yaxis=dict(range=[0,dataframe.max().max()]))  # noqa: F841
         fig.show()
 

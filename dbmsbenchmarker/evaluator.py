@@ -118,11 +118,11 @@ class evaluator():
             #print(qs)
             # compute total times
             times = {}
-            l = list({c for c in {c for q,d in self.benchmarker.protocol['query'].items() if int(q)-1 in qs for c in d['durations'].items()}})
+            l = list({c for c in {c for q,d in self.benchmarker.protocol['query'].items() if int(q)-1 in qs for c in d['durations'].items()}})  # noqa: E741
             #print(l)
             for i,element in enumerate(l):
                 #print(element)
-                if not element[0] in times:
+                if not element[0] in times:  # noqa: E713
                     times[element[0]] = element[1]
                 else:
                     times[element[0]] += element[1]
@@ -273,9 +273,9 @@ class evaluator():
                 evaluation['query'][i]['is_parametrized'] = True
             else:
                 evaluation['query'][i]['is_parametrized'] = False
-            l = self.benchmarker.protocol['query'][str(i)]['dataStorage']
+            l = self.benchmarker.protocol['query'][str(i)]['dataStorage']  # noqa: E741
             if len(l) > 0 and len(l[0]) > 0 and len(l[0][0]) > 0:
-                l = [x for l1 in l for l2 in l1 for x in l2]
+                l = [x for l1 in l for l2 in l1 for x in l2]  # noqa: E741
                 evaluation['query'][i]['storage_size_byte'] = sys.getsizeof(l)
                 evaluation['query'][i]['storage_type'] = queryObject.result
             for connection, dbms in self.benchmarker.dbms.items():
@@ -370,17 +370,17 @@ class evaluator():
         tps = {}
         num = {}
         for i, q in evaluation['query'].items():
-            if not i-1 in qs:
+            if not i-1 in qs:  # noqa: E713
                 continue
             if 'dbms' in q:
                 for c, d in q['dbms'].items():
-                    if not c in tps:
+                    if not c in tps:  # noqa: E713
                         tps[c] = {}
                         num[c] = {}
                     if 'metrics' in d:
                         for m, metric in d['metrics'].items():
                             #print(m, metric)
-                            if not m in tps[c]:
+                            if not m in tps[c]:  # noqa: E713
                                 tps[c][m] = 1.0
                                 num[c][m] = 0
                             if '_ms' in m:
@@ -398,7 +398,7 @@ class evaluator():
         #print(tps)
         #print(num)
         for c, t in tps.items():
-            if not c in evaluation['dbms']:
+            if not c in evaluation['dbms']:  # noqa: E713
                 continue
             evaluation['dbms'][c]['metrics'] = {}
             for m, v in t.items():
@@ -519,10 +519,10 @@ def pretty(d, indent=0):
 
 def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
     #print("{}:{}".format(query, timer))
-    if not 'hardwaremetrics' in evaluator.evaluation['query'][str(query)]:
+    if not 'hardwaremetrics' in evaluator.evaluation['query'][str(query)]:  # noqa: E713
         print('No hardware metrics for query {}'.format(str(query)))
         return pd.DataFrame()
-    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}
+    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
     df = pd.DataFrame(l)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
@@ -533,7 +533,7 @@ def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
 def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
     #print("{}:{}".format(query, timer))
     if 'benchmarks' in evaluator.evaluation['query'][str(query)]:
-        l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks'][timer]['benchmarks'].items()}
+        l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks'][timer]['benchmarks'].items()}  # noqa: E741
         df = pd.DataFrame(l)
         numRunBegin = warmup
         numRunEnd = len(df.index)-cooldown
@@ -544,7 +544,7 @@ def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
     else:
         return pd.DataFrame()
 def dfLatQ(query, warmup=0, cooldown=0):
-    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks']['run']['benchmarks'].items()}
+    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks']['run']['benchmarks'].items()}  # noqa: E741
     df = pd.DataFrame(l)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
@@ -558,7 +558,7 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     df = df.replace(0., np.nan)
     if drop_nan and df.isnull().any().any():
         #print("Missing!")
-        with_nan = True
+        with_nan = True  # noqa: F841
         df = df.dropna()
     if df.empty:
         return pd.DataFrame()
@@ -676,7 +676,7 @@ def dfHardware():
     #df = self.addStatistics(df.T).T
     df = df.applymap(lambda x: x if not np.isnan(x) else 0.0)
     return df
-def dfSubRows(dataframe, l):
+def dfSubRows(dataframe, l):  # noqa: E741
     if len(l) > 0:
         return dataframe[dataframe.index.isin(l)]
     else:
