@@ -1037,24 +1037,24 @@ class inspector():
         """
         Leaves out the extension interval of the monitoring (``extend`` of a connection) before and after a query.
 
-        :param dataframe: DataFrame of get_hardware_metrics(); its rows are changed
+        The columns of the first and last ``extend`` seconds are left out. A connection whose monitoring ends earlier
+        (it has missing values at the end) gets its own last ``extend`` values set to NaN.
+
+        :param dataframe: DataFrame of get_hardware_metrics(); it is not changed
         :return: DataFrame without the columns of the extension interval
         """
+        dataframe = dataframe.copy()
         # remove extend for statistics
         for c, connection in self.benchmarks.dbms.items():
             if 'monitoring' in connection.connectiondata and 'extend' in connection.connectiondata['monitoring']:
                 add_interval = int(connection.connectiondata['monitoring']['extend'])
             else:
                 add_interval = 0
-            #print(c)
-            #print(add_interval)
-            if c in dataframe.index:
-                s = dataframe.loc[c]
-                x = s.last_valid_index()
-                #print(x)
-                s[x-add_interval+1:x+1]=nan
-                s[0:add_interval-1]=nan
-        #print(dataframe)
+            if c in dataframe.index and add_interval > 0:
+                x = dataframe.loc[c].last_valid_index()
+                if x is not None:
+                    # in one step: a row taken out of the dataframe is a copy with pandas 3 (copy-on-write)
+                    dataframe.loc[c, x-add_interval+1:x] = nan
         dataframe = dataframe.loc[:,add_interval:len(dataframe.columns)-add_interval-1]
         #df_all.columns = df_all.columns.map(mapper=(lambda i: i-add_interval))
         #dataframe = dataframe.T.reset_index().T
@@ -1095,8 +1095,7 @@ class inspector():
         :return: DataFrame
         """
         dataframe = dataframe.diff(periods=periods, axis=1)/periods
-        for i in range(0, periods):
-            dataframe.T.iloc[i] = 0.0
+        dataframe.iloc[:, 0:periods] = 0.0
         return dataframe
     def measures_smoothing(self, dataframe, window=1, number=1):
         """
