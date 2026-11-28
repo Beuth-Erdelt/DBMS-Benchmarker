@@ -6,8 +6,8 @@
 * [Compare 2 Databases in 1 DBMS](#compare-2-databases-in-1-dbms)
 * [Compare 1 Query in 2 DBMS](#compare-1-query-in-2-dbms)  
 and combinations like compare `n` queries in `m` DBMS.
-* [Many Users / Few, Complex Queries](#simulate-many-users--few-complex-queries)
-* [Few Users / Several simple Queries](#few-users--several-simple-queries)
+* [Many Users / Few, Complex Queries](#simulate-many-users-and-few-complex-queries)
+* [Few Users / Several simple Queries](#simulate-few-users-and-several-simple-queries)
 * [Updated Database](#updated-database)
 
 ## Benchmark 1 Query in 1 DBMS
@@ -328,7 +328,7 @@ The follwing is the same as the common TPC-H power test, but it works query-wise
 This behaviour might cahnge in future.
 
 
-## Simulate Few Users / Several Simple Queries
+## Simulate Few Users and Several Simple Queries
 
 `dbmsbenchmarker run -f example/demo -e yes -b -p 4 -pn 20`
 

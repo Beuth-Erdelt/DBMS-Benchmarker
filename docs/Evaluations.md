@@ -34,13 +34,13 @@ Some example evaluations
   * [plots](#plot-of-values) of times
   * [box plots](#boxplot-of-values) of times
 * summarizing and exhaustive latex reports containing [further data](#further-data) like
-  * precision and identity checks of [result sets](#comparison)
+  * precision and identity checks of [result sets](#result-sets-per-query)
   * [error messages](#all-errors)
   * [warnings](#all-warnings)
   * [benchmark times](#all-benchmark-times)
   * [experiment workflow](#bexhoma-workflow)
   * [initialization scripts](#initialization-scripts)
-* an interactive [inspection tool](#inspector)
+* an interactive [inspection tool](Inspection.html)
 * a Latex report containing most of these
 
 ### Informations about DBMS
