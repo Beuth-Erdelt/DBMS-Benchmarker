@@ -67,7 +67,8 @@ dependencies = { file = ["requirements.txt"] }
 # python -m coverage combine and python -m coverage report.
 [tool.coverage.run]
 source = ["."]
-omit = ["tests/*", "docs/*", "dev/*", "bump_version.py"]
+# demo-*.py walk through a result folder step by step, as an example to read
+omit = ["tests/*", "docs/*", "dev/*", "bump_version.py", "demo-*.py"]
 # The end-to-end tests start benchmark.py, merge.py, evaluate.py and the
 # dashboard as subprocesses; they are measured too.
 patch = ["subprocess"]

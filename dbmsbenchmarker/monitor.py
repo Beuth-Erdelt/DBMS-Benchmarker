@@ -23,7 +23,6 @@ import os.path
 import logging
 import threading
 from dbmsbenchmarker import benchmarker, tools  # noqa: F401
-from numpy import nan
 # https://www.robustperception.io/productive-prometheus-python-parsing
 
 class metrics():
@@ -107,6 +106,8 @@ class metrics():
         },
     }
     m_avg = None
+    # the benchmarker (experiment) the averages in m_avg belong to
+    m_avg_of = None
     # url -> semaphore: at most this many queries at the same time against that endpoint
     url_limits = {}
     def __init__(self, benchmarks):
@@ -273,14 +274,6 @@ class metrics():
             return df
         else:
             return None
-    def generatePlots(self):
-        """
-        Meant to plot the metrics of every query; calls ``generatePlotForQuery()``, which no longer exists
-        (see DEPRECATED_generatePlotForQuery()), so it raises AttributeError. Not used in the package.
-        """
-        for q,d in self.benchmarker.protocol['query'].items():
-            logging.debug("Hardware metrics for Q"+str(q))
-            self.generatePlotForQuery(q)
     def generateLatexForQuery(self, parameter):
         """
         LaTeX figure with the plots of the metrics of a query that exist as PNG files.
@@ -469,7 +462,6 @@ class metrics():
             #print(df_all)
             title=metric['title']
             # remove zeros to compensate monitoring shifts
-            #df_all = clean_dataframe(df_all.T).T
             # plot lines
             ax = df_all.plot(title=title, color=[tools.dbms.dbmscolors.get(x, '#333333') for x in df_all.columns], legend=False)
             ax.set_ylim(bottom=0, top=df_all.max().max()*1.10+0.00001)
@@ -499,12 +491,12 @@ class metrics():
         Mean of each metric per connection over the queries all connections ran successfully.
 
         The extension interval (``monitoring.extend``) is left out at the start. The result is kept in the class
-        attribute ``metrics.m_avg`` and returned again on the next call, also for another experiment in the same process;
-        benchmarker.generateReportsAll() resets it.
+        attribute ``metrics.m_avg`` and returned again on the next call for the same experiment (benchmarker);
+        another experiment gets its own. benchmarker.generateReportsAll() resets it.
 
         :return: Dict, connection name to dict, metric name to mean
         """
-        if metrics.m_avg is not None:
+        if metrics.m_avg is not None and metrics.m_avg_of is self.benchmarker:
             return metrics.m_avg
         m_n = {}
         m_sum = {}
@@ -544,9 +536,11 @@ class metrics():
                                     #df = pd.read_csv(csvfile)
                                     #print(df)
                                     m_n[c][m] += len(df.index)-add_interval
-                                    m_sum[c][m] += float(df.iloc[add_interval:m_n[c][m]+add_interval].sum())
+                                    # one column, the connection; float() of a Series fails with pandas 3
+                                    m_sum[c][m] += float(df.iloc[add_interval:m_n[c][m]+add_interval].sum().iloc[0])
                                     #print(m_n)
         metrics.m_avg = {c:{m:float(m_sum[c][m]/v) if v > 0 else 0 for m,v in a.items()} for c,a in m_n.items()}
+        metrics.m_avg_of = self.benchmarker
         #print(m_n)
         #print(m_sum)
         #print(metrics.m_avg)
@@ -735,29 +729,3 @@ class metrics():
         if df_all is None:
             return pd.DataFrame()
         return df_all.T
-
-def clean_dataframe(dataframe):
-    """
-    Moves the values of each row behind its leading zeros to the start and replaces 0 by NaN, e.g. for GPU
-    utilization. Uses ``Series.append()``, which pandas 2 removed, so it raises AttributeError. Not used in the package.
-
-    :param dataframe: DataFrame, one row per connection
-    :return: DataFrame
-    """
-    # helps evaluating GPU util
-    # removes leading zeros in each row
-    # shifts values > 0 to the beginning
-    # appends nan to keep numbers of columns the same
-    # replaces all 0 by nan
-    #print(dataframe)
-    for rows in range(len(dataframe.index)):
-        s = dataframe.iloc[rows]
-        for i,j in s.items():
-            if j > 0:
-                break
-        #print("{}: remove {} leading zero values".format(dataframe.index[rows], i))
-        t = s[i:]
-        s = t.append(pd.Series([nan for x in range(i)]))
-        s = s.reset_index(drop=True)
-        dataframe.iloc[rows] = s
-    return dataframe.replace(0, nan)
