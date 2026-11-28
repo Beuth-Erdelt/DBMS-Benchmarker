@@ -664,7 +664,7 @@ def dfHardware():
     df = df.astype(float)
     df.index = df.index.map(tools.dbms.anonymizer)
     #df = self.addStatistics(df.T).T
-    df = df.applymap(lambda x: x if not np.isnan(x) else 0.0)
+    df = df.map(lambda x: x if not np.isnan(x) else 0.0)
     return df
 def dfSubRows(dataframe, l):  # noqa: E741
     if len(l) > 0:

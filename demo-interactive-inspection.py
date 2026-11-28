@@ -300,7 +300,7 @@ for i in range(len(df1.index)):
 fig.show()
 
 # Table of statistics
-df=df2.applymap(lambda x: (f"{float(x):.2f}"))
+df=df2.map(lambda x: (f"{float(x):.2f}"))
 df_2 = df.reset_index()
 fig = go.Figure(data=[go.Table(
     header=dict(values=list(df_2.columns),
@@ -314,7 +314,7 @@ fig.show()
 
 # Table of aggregated measures
 df = evaluate.get_aggregated_query_statistics(type='timer', name='run', query_aggregate='Mean')
-df=df.applymap(lambda x: (f"{x:.2f}"))
+df=df.map(lambda x: (f"{x:.2f}"))
 df_2 = df.reset_index()
 fig = go.Figure(data=[go.Table(
     header=dict(values=list(df_2.columns),
@@ -329,7 +329,7 @@ fig.show()
 # Heatmap
 df = evaluate.get_aggregated_query_statistics(type='timer', name='run', query_aggregate='factor')
 df = df.sort_index()
-df_2=df.applymap(lambda x: (f"{x:.2f}"))
+df_2=df.map(lambda x: (f"{x:.2f}"))
 fig = go.Figure(data=[go.Heatmap(z=df_2.T.values.tolist(),x=df_2.index, y=df_2.columns,colorscale='Reds')])
 # optionally fixed size
 #t = fig.update_layout(autosize=False,height=2000)
