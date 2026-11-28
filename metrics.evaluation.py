@@ -18,22 +18,14 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 import pandas as pd
-import os
-import re
-import matplotlib.pyplot as plt
 pd.set_option("display.max_rows", None)
 pd.set_option('display.max_colwidth', None)
-import pickle  # noqa: E402
-import json  # noqa: E402
-import traceback  # noqa: E402
-import ast  # noqa: E402
 
 from dbmsbenchmarker import monitor, tools  # noqa: E402
 
 import logging  # noqa: E402
 import urllib3  # noqa: E402
 import argparse  # noqa: E402
-import time  # noqa: E402
 
 
 urllib3.disable_warnings()

@@ -85,8 +85,8 @@ skip_empty = true
 # Checks part of the style rules of docs/CONTRIBUTING.md; the rule set is that of
 # Bexhoma. Existing findings carry a "# noqa: <rule>" comment, so CI fails only on
 # new ones; clean-ups remove those comments rule by rule.
-# Not selected yet, to be fixed in bulk first: F401 unused imports, UP032
-# .format() instead of f-string, E501 long lines.
+# Not selected yet: UP032 .format() instead of f-string, E501 long lines.
+
 [tool.ruff]
 line-length = 120
 target-version = "py310"
@@ -101,4 +101,4 @@ select = [
     "B006",                     # mutable default argument
     "UP031", "UP032",           # % formatting, .format() instead of f-string
 ]
-ignore = ["F401", "UP032"]
+ignore = ["UP032"]

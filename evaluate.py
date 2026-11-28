@@ -21,7 +21,6 @@ import pandas as pd
 from operator import itemgetter
 import argparse
 
-import ast
 def convertToInt(var):
     """
     Converts variable to float.

@@ -57,7 +57,6 @@ def result():
     # load it
     evaluate.load_experiment(code)
 
-    from operator import itemgetter
 
     list_connections = evaluate.get_experiment_list_connections()
     list_queries = evaluate.get_experiment_list_queries()

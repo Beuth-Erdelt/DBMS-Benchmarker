@@ -33,7 +33,6 @@ import pandas as pd
 #import layout
 from dbmsbenchmarker import *  # noqa: F403
 
-from flask_caching import Cache
 import argparse
 import json
 import time

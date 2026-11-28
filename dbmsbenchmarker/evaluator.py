@@ -15,22 +15,13 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from tabulate import tabulate
-import logging
 import pandas as pd
-import matplotlib
-import matplotlib.pyplot as plt
 import os
-import csv
 import json
-from dbmsbenchmarker import tools, monitor, reporter
+from dbmsbenchmarker import tools, monitor, reporter  # noqa: F401
 import datetime
-from tqdm import tqdm
-import pickle
 import sys
 import math
-import pprint
-import ast
 from scipy import stats
 import numpy as np
 

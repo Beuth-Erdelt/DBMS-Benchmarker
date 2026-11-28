@@ -15,7 +15,6 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-import dash
 #import dash_core_components as dcc
 from dash import dcc
 #import dash_html_components as html

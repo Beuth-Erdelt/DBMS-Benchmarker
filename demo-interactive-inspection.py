@@ -16,7 +16,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 from dbmsbenchmarker import *  # noqa: F403
-import pandas as pd
 
 #import logging
 #logging.basicConfig(level=logging.DEBUG)

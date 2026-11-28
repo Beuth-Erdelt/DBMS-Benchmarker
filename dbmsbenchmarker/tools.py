@@ -1700,7 +1700,7 @@ def natural_sort(l):  # noqa: E741
 
 import json  # noqa: E402
 from os.path import isdir, isfile, join  # noqa: E402
-from os import listdir, stat  # noqa: E402
+from os import listdir  # noqa: E402
 from shutil import copyfile  # noqa: E402
 from operator import itemgetter  # noqa: E402
 

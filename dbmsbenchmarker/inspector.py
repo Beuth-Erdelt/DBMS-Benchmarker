@@ -15,20 +15,17 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-import pickle
-from tabulate import tabulate
 import pandas as pd
 from os import listdir, stat
 from os.path import isdir, isfile, join
 import sys
-import ast
 from colour import Color
 from numpy import nan
-from datetime import datetime, timezone
+from datetime import datetime
 import copy
 import re
 
-from dbmsbenchmarker import benchmarker, tools, evaluator, monitor
+from dbmsbenchmarker import benchmarker, tools, evaluator, monitor  # noqa: F401
 
 color_ranges = [
     ["#ff0000", "#ffcccc"],

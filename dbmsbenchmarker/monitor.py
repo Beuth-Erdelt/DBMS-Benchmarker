@@ -18,13 +18,11 @@
 import requests
 import pandas as pd
 from datetime import datetime
-import matplotlib
 import matplotlib.pyplot as plt
-import csv
 import os.path
 import logging
 import threading
-from dbmsbenchmarker import benchmarker, tools
+from dbmsbenchmarker import benchmarker, tools  # noqa: F401
 from numpy import nan
 # https://www.robustperception.io/productive-prometheus-python-parsing
 

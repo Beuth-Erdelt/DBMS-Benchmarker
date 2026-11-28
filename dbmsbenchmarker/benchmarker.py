@@ -22,22 +22,18 @@ from tqdm import tqdm
 import logging
 from os import makedirs, path
 import os
-import ast
 from shutil import copyfile
 import datetime
 import time
-import re
 import hashlib
 import pickle
 import sys
 import json
 import math
-from operator import itemgetter
 from collections import Counter
 import multiprocessing as mp
 from timeit import default_timer
 import random
-from operator import add
 from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, inspector
 import dbmsbenchmarker
 import pprint
