@@ -11,3 +11,17 @@ Inspector
 .. automodule:: dbmsbenchmarker.inspector
    :members:
    :member-order: bysource
+
+Parameters of queries
+---------------------
+
+.. automodule:: dbmsbenchmarker.parameter
+   :members: generateParameters, randomizer
+   :member-order: bysource
+
+Monitoring
+----------
+
+.. automodule:: dbmsbenchmarker.monitor
+   :members:
+   :member-order: bysource
