@@ -114,10 +114,11 @@ def _resolve(page, target):
 
 
 def _source(path):
-    """The Markdown source of a built page: docs/Options.html is docs/Options.md."""
+    """The source of a built page: docs/Options.html is docs/Options.md, docs/api.html is docs/api.rst."""
     path = path.resolve()
     if path.suffix == '.html' and path.parent == DOCS.resolve():
-        return path.with_suffix('.md')
+        rst = path.with_suffix('.rst')
+        return rst if rst.exists() else path.with_suffix('.md')
     return path
 
 
@@ -185,6 +186,7 @@ class DocsConsistencyTest(unittest.TestCase):
         options = DOCS / 'Options.md'
         self.assertEqual(_resolve(DOCS / 'Docs.md', 'Options.html#x'), (DOCS / 'Options.html', 'x'))
         self.assertEqual(_source(DOCS / 'Options.html'), options.resolve())
+        self.assertEqual(_source(DOCS / 'api.html'), (DOCS / 'api.rst').resolve())
         self.assertEqual(
             _resolve(ROOT / 'README.md', 'https://dbmsbenchmarker.readthedocs.io/en/latest/Options.html#a'),
             (DOCS / 'Options.html', 'a'))

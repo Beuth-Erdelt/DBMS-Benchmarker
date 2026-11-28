@@ -76,7 +76,7 @@ When cleaning up existing code, do not change logic or public names (classes, fu
 
 **Docstrings**
 
-The documentation is generated with Sphinx. Every new public module, class and function gets a docstring with Sphinx-style annotations; private helpers (`_name`) at least a one-line docstring.
+The documentation is generated with Sphinx. Every new public module, class and function gets a docstring with Sphinx-style annotations; private helpers (`_name`) at least a one-line docstring. `tests/test_docstrings.py` checks that the number of public names without docstring per module only shrinks. The docstrings of documented modules appear in the [API reference](api.html) (`docs/api.rst`); add a module there once all its public names have docstrings.
 
 ```python
 def my_function(param='default'):
@@ -128,6 +128,7 @@ Some tests compare the code with recorded data or with other files. A deliberate
 |---|---|---|
 | `test_metadata.py` | the version differs between `dbmsbenchmarker/__version__.py`, `CITATION.cff` and `codemeta.json` | `python bump_version.py X.Y.Z` |
 | `test_docs_consistency.py` | a page in `docs/` cannot be reached from `docs/index.rst`, a link or `#anchor` points nowhere, or the docs name a function that does not exist | fix the page or the link; a function from a library or SQL goes into `FOREIGN` |
+| `test_docstrings.py` | a module of the package has more public functions without docstring than `tests/snapshots/docstrings_missing.json` records, or fewer | more: add the docstrings; fewer: lower the baseline with `DBMSBENCHMARKER_UPDATE_SNAPSHOTS=1 python -m unittest tests.test_docstrings` |
 | `test_cli_options.py` | an option of a command (`benchmark.py`, `dashboard.py`, `inspect.resultsets.py` and the commands `dbmsbenchmarker`, `dbmsdashboard`, `dbmsinspect`) differs from `tests/snapshots/cli_options.json`, or a root script differs from its command | options are the interface Bexhoma and users call: a deliberate change updates the snapshot with `DBMSBENCHMARKER_UPDATE_SNAPSHOTS=1 python -m unittest tests.test_cli_options` and is named in the pull request |
 | `test_config_formats.py` | `queries.config` or `connections.config` is no longer read both as JSON and as a Python literal | keep both formats |
 | `test_benchmark_sqlite.py`, `test_pipeline_sqlite.py` | a benchmark against SQLite, or a script Bexhoma runs on its result folder, fails or gives other results | fix the code; a deliberate change of the result folder is a minor release |
