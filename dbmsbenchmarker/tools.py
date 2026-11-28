@@ -1106,10 +1106,20 @@ class dataframehelper():
         df = df.astype(float)
         df.index = df.index.map(dbms.anonymizer)
         df = dataframehelper.addStatistics(df)
-        df = df.applymap(lambda x: x if not np.isnan(x) else 0.0)
+        df = df.map(lambda x: x if not np.isnan(x) else 0.0)
         return df
     @staticmethod
-    def DEPRECATED_addStatistics(df):
+    def addStatistics(df):
+        """
+        Appends statistics of each column as rows: n, Mean, Std Dev, cv [%], Median, iqr,
+        qcod [%], Min, Max. Rows with missing values are left out.
+
+        Used by the surveys of hardware, monitoring and host data: one row per connection,
+        one column per metric.
+
+        :param df: Dataframe, one row per connection
+        :return: Dataframe with the statistics rows appended
+        """
         #print("Compute statistics")
         #print(df)
         #with_nan = False
@@ -1142,14 +1152,19 @@ class dataframehelper():
         #if with_nan:
         #    print(df)
         return df
+    # name of addStatistics() from 0.11.22 to 0.16.1, kept for callers outside the package
+    DEPRECATED_addStatistics = addStatistics
     @staticmethod
     def evaluateMonitoringToDataFrame(evaluation):
         df = pd.DataFrame.from_dict({c:d['hardwaremetrics'] for c,d in evaluation['dbms'].items() if 'hardwaremetrics' in d}).transpose()
+        # without monitoring there is nothing to compute statistics of
+        if df.empty:
+            return df
         df.index = df.index.map(dbms.anonymizer)
         #df = pd.DataFrame.from_dict({c:d['hardwaremetrics'] if 'hardwaremetrics' in d else [] for c,d in evaluation['dbms'].items()}).transpose()
         df = df.astype(float)
         df = dataframehelper.addStatistics(df)
-        df = df.applymap(lambda x: x if not np.isnan(x) else 0.0)
+        df = df.map(lambda x: x if not np.isnan(x) else 0.0)
         return df
     def evaluateHostToDataFrame(evaluation):
         df1 = pd.DataFrame.from_dict({c:d['hostsystem'] for c,d in evaluation['dbms'].items() if 'hostsystem' in d}).transpose()
@@ -1187,7 +1202,7 @@ class dataframehelper():
         if 'datadisk' in df:
             df['datadisk'] = df['datadisk']/1024
         df = dataframehelper.addStatistics(df)
-        df = df.applymap(lambda x: x if not np.isnan(x) else 0.0)
+        df = df.map(lambda x: x if not np.isnan(x) else 0.0)
         return df
     @staticmethod
     def evaluateTimerfactorsToDataFrame(evaluation, timer):
