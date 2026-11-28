@@ -75,9 +75,9 @@ patch = ["subprocess"]
 sigterm = true
 
 [tool.coverage.report]
-# Floor just below the coverage reached (36.8% on 2026-11-28, with the evaluation of the
-# recorded result folder); raise it when tests are added.
-fail_under = 36
+# Floor just below the coverage reached (47.0% on 2026-11-28, after the root scripts became
+# wrappers of the package's commands); raise it when tests are added.
+fail_under = 46
 show_missing = false
 skip_empty = true
 

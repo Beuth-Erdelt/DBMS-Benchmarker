@@ -1,0 +1,652 @@
+{
+ "dbmsbenchmarker": {
+  "description": "DBMS-Benchmarker is a Python-based application-level blackbox benchmark tool for Database Management Systems (DBMS). It connects to a given list of DBMS (via JDBC) and runs a given list of parametrized and randomized (SQL) benchmark queries. Evaluations are available via Python interface, in reports and at an interactive multi-dimensional dashboard.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "'run'",
+     "'read'",
+     "'continue'"
+    ],
+    "default": "None",
+    "dest": "mode",
+    "flags": [],
+    "help": "run benchmarks and save results, or just read benchmark results from folder, or continue with missing benchmarks only",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "dump debug informations",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "batch",
+    "flags": [
+     "-b",
+     "--batch"
+    ],
+    "help": "batch mode (more protocol-like output), automatically on for debug mode",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'queries.config'",
+    "dest": "query_file",
+    "flags": [
+     "-qf",
+     "--query-file"
+    ],
+    "help": "name of query config file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'connections.config'",
+    "dest": "connection_file",
+    "flags": [
+     "-cf",
+     "--connection-file"
+    ],
+    "help": "name of connection config file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "query",
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "help": "number of query to benchmark",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "name of connection to benchmark",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "connection_alias",
+    "flags": [
+     "-ca",
+     "--connection-alias"
+    ],
+    "help": "alias of connection to benchmark",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "config_folder",
+    "flags": [
+     "-f",
+     "--config-folder"
+    ],
+    "help": "folder containing query and connection config files. If set, the names connections.config and queries.config are assumed automatically.",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder for storing benchmark result files, default is given by timestamp",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "'no'",
+     "'yes'"
+    ],
+    "default": "'no'",
+    "dest": "generate_evaluation",
+    "flags": [
+     "-e",
+     "--generate-evaluation"
+    ],
+    "help": "generate new evaluation file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "skip_component_metrics",
+    "flags": [
+     "-scm",
+     "--skip-component-metrics"
+    ],
+    "help": "skip collecting per-component (loading/streaming/loader/benchmarker/datagenerator) hardware metric aggregates when generating the evaluation cube; only affects the interactive evaluation notebooks, not the core cube",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "'query'",
+     "'connection'"
+    ],
+    "default": "'connection'",
+    "dest": "working",
+    "flags": [
+     "-w",
+     "--working"
+    ],
+    "help": "working per query or connection",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "numProcesses",
+    "flags": [
+     "-p",
+     "--numProcesses"
+    ],
+    "help": "Number of parallel client processes. Global setting, can be overwritten by connection. Default is 1.",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "parallel_processes",
+    "flags": [
+     "-pp",
+     "--parallel-processes"
+    ],
+    "help": "if parallel execution should be organized as independent processes",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "seed",
+    "flags": [
+     "-s",
+     "--seed"
+    ],
+    "help": "random seed",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "0",
+    "dest": "recreate_parameter",
+    "flags": [
+     "-rcp",
+     "--recreate-parameter"
+    ],
+    "help": "recreate parameter for randomized queries",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "copy_subfolder",
+    "flags": [
+     "-cs",
+     "--copy-subfolder"
+    ],
+    "help": "copy subfolder of result folder",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "max_subfolders",
+    "flags": [
+     "-ms",
+     "--max-subfolders"
+    ],
+    "help": "maximum number of subfolders of result folder",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "0",
+    "dest": "sleep",
+    "flags": [
+     "-sl",
+     "--sleep"
+    ],
+    "help": "sleep SLEEP seconds before going to work",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "start_time",
+    "flags": [
+     "-st",
+     "--start-time"
+    ],
+    "help": "sleep until START-TIME before beginning benchmarking",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "subfolder",
+    "flags": [
+     "-sf",
+     "--subfolder"
+    ],
+    "help": "stores results in a SUBFOLDER of the result folder",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "None",
+     "'csv'",
+     "'pandas'"
+    ],
+    "default": "None",
+    "dest": "store_data",
+    "flags": [
+     "-sd",
+     "--store-data"
+    ],
+    "help": "store result of first execution of each query",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "discard_data",
+    "flags": [
+     "-dd",
+     "--discard-data"
+    ],
+    "help": "result sets of all queries are discarded (not fetched at all)",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_queries",
+    "flags": [
+     "-vq",
+     "--verbose-queries"
+    ],
+    "help": "print every query that is sent",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_statistics",
+    "flags": [
+     "-vs",
+     "--verbose-statistics"
+    ],
+    "help": "print statistics about queries that have been sent",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_results",
+    "flags": [
+     "-vr",
+     "--verbose-results"
+    ],
+    "help": "print result sets of every query that has been sent",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_process",
+    "flags": [
+     "-vp",
+     "--verbose-process"
+    ],
+    "help": "print infos about the workflow steps",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_none",
+    "flags": [
+     "-vn",
+     "--verbose-none"
+    ],
+    "help": "stay completely silent",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_explain",
+    "flags": [
+     "-ve",
+     "--verbose-explain"
+    ],
+    "help": "run and print configured EXPLAIN statements after each benchmark query",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "store_explain",
+    "flags": [
+     "-se",
+     "--store-explain"
+    ],
+    "help": "run configured EXPLAIN statements after the first run of each benchmark query and store the result in the protocol",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "0",
+    "dest": "num_run",
+    "flags": [
+     "-pn",
+     "--num-run"
+    ],
+    "help": "Parameter: Number of executions per query",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "metrics",
+    "flags": [
+     "-m",
+     "--metrics"
+    ],
+    "help": "collect hardware metrics per query",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "metrics_per_stream",
+    "flags": [
+     "-mps",
+     "--metrics-per-stream"
+    ],
+    "help": "collect hardware metrics per stream",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "stream_id",
+    "flags": [
+     "-sid",
+     "--stream-id"
+    ],
+    "help": "id of a stream in parallel execution of streams",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "stream_shuffle",
+    "flags": [
+     "-ssh",
+     "--stream-shuffle"
+    ],
+    "help": "shuffle query execution based on id of stream",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "workload_intro",
+    "flags": [
+     "-wli",
+     "--workload-intro"
+    ],
+    "help": "meta data: intro text for workload description",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "workload_name",
+    "flags": [
+     "-wln",
+     "--workload-name"
+    ],
+    "help": "meta data: name of workload",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "fix_database",
+    "flags": [
+     "-fixdb",
+     "--fix-database"
+    ],
+    "help": "replace database template with fixed name",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "fix_schema",
+    "flags": [
+     "-fixs",
+     "--fix-schema"
+    ],
+    "help": "replace schema template with fixed name",
+    "nargs": null
+   }
+  ]
+ },
+ "dbmsdashboard": {
+  "description": "Dashboard for interactive inspection of dbmsbenchmarker results.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'./'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "Folder storing benchmark result files.",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "anonymize",
+    "flags": [
+     "-a",
+     "--anonymize"
+    ],
+    "help": "Anonymize all dbms.",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "user",
+    "flags": [
+     "-u",
+     "--user"
+    ],
+    "help": "User name for auth protected access.",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "password",
+    "flags": [
+     "-p",
+     "--password"
+    ],
+    "help": "Password for auth protected access.",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "Show debug information.",
+    "nargs": 0
+   }
+  ]
+ },
+ "dbmsinspect": {
+  "description": "A benchmark tool for RDBMS. It connects to a given list of RDBMS via JDBC and runs a given list benchmark queries. Optionally some reports are generated.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'./'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder for storing benchmark result files, default is given by timestamp",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "code",
+    "flags": [
+     "-c",
+     "--code"
+    ],
+    "help": "code of experiment",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "query",
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "help": "number of query to inspect",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "num_run",
+    "flags": [
+     "-n",
+     "--num-run"
+    ],
+    "help": "number of run to inspect",
+    "nargs": null
+   }
+  ]
+ }
+}

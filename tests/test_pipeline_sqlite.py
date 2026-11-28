@@ -244,6 +244,7 @@ class PipelineSQLiteTest(unittest.TestCase):
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             layout = None
+            stylesheet = None
             deadline = time.time() + 120
             while layout is None and time.time() < deadline and dashboard.poll() is None:
                 try:
@@ -251,12 +252,17 @@ class PipelineSQLiteTest(unittest.TestCase):
                         layout = response.read().decode()
                 except OSError:
                     time.sleep(1)
+            if layout is not None:
+                # the assets of the package: styles and icons
+                with urllib.request.urlopen(f'http://127.0.0.1:{port}/assets/styles.css', timeout=5) as response:
+                    stylesheet = response.read().decode()
         finally:
             dashboard.terminate()
             output = dashboard.communicate(timeout=30)[0]
         self.assertIsNotNone(layout, msg=output[-3000:])
         # the experiment is offered for selection
         self.assertIn(CODE, layout)
+        self.assertTrue(stylesheet, msg=output[-3000:])
 
     def test_merge_without_stream_id(self):
         # a run without -sid stores its query ordering as a list instead of a dict
