@@ -21,7 +21,7 @@ dash-renderer
 dash-table
 Flask==3.1.3
 Flask-Caching
-future>=0.18.2
+future>=1.0.0
 idna>=2.9
 itsdangerous>=1.1.0
 kiwisolver>=1.2.0
