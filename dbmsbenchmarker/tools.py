@@ -1713,8 +1713,9 @@ def merge_partial_results(result_path, code):
     logger = logging.getLogger('dbmsbenchmarker')
     # result folder
     folder = result_path+code
-    # connection subfolders 
-    list_connections = [f for f in listdir(folder) if isdir(join(folder, f))]
+    # connection subfolders, in a fixed order: listdir() has none on Linux, and the
+    # merged connections and protocol depend on the order
+    list_connections = natural_sort([f for f in listdir(folder) if isdir(join(folder, f))])
     def joinDicts(d1, d2):
         result = d1.copy()
         for k, v in d2.items():

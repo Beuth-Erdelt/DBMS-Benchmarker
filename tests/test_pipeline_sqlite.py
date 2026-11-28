@@ -67,6 +67,69 @@ def free_port():
         return s.getsockname()[1]
 
 
+def write(filename, text):
+    with open(filename, 'w') as file:
+        file.write(text)
+
+
+def run_benchmarker_pods(results, database, jar):
+    """
+    Steps 1 and 2, and the monitoring files of the pods: the result folder as the
+    benchmarker pods leave it. Needs Java.
+
+    :param results: folder of the result folders; the experiment is ``results/CODE``
+    :param database: path of the SQLite database, created here
+    :param jar: path of the SQLite JDBC driver
+    :return: the processes of the steps by name
+    """
+    folder = results + '/' + CODE
+    os.makedirs(folder)
+    create_database(database)
+    connections = [{
+        'name': name,
+        'active': True,
+        'JDBC': {
+            'driver': 'org.sqlite.JDBC',
+            'url': 'jdbc:sqlite:' + database,
+            'auth': ['', ''],
+            'jar': [jar.replace('\\', '/')],
+        },
+        'monitoring': {'metrics': {METRIC: {'query': 'not fetched in this test', 'title': 'CPU'}}},
+    } for name in CONNECTIONS]
+    write(folder + '/connections.config', pformat(connections))
+    write(folder + '/queries.config', pformat(QUERIES))
+    # the per-connection files as JSON: the pods rename their connection in the copy
+    for connection in connections:
+        write(folder + '/' + connection['name'] + '.config', json.dumps([connection], indent=2))
+    steps = {}
+    steps['parameters'] = run('-c', PREPARE_PARAMETERS, results, CODE, folder)
+    for name in CONNECTIONS:
+        steps['benchmark ' + name] = run(
+            'benchmark.py', 'run', '-b', '-w', 'connection', '-f', folder, '-r', folder,
+            '-cs', '-sf', name, '-ms', '1', '-c', name, '-ca', name, '-cf', name + '.config',
+            '-rcp', '0', '-sid', '1')
+    # monitoring files as metrics.py writes them: one column per connection
+    for name, values in METRIC_VALUES.items():
+        write('{}/query_stream_metric_{}_{}.csv'.format(folder, METRIC, name),
+              name + '\n' + ''.join('{}\n'.format(v) for v in values))
+    return steps
+
+
+def evaluate_result_folder(results):
+    """
+    Steps 3 and 4, the part of the chain after the benchmarker pods. Needs no Java.
+
+    :param results: folder of the result folders; the experiment is ``results/CODE``
+    :return: the processes of the steps by name
+    """
+    folder = results + '/' + CODE
+    steps = {}
+    steps['metrics.evaluation'] = run('metrics.evaluation.py', '-r', results, '-ct', 'stream', '-e', CODE)
+    steps['merge'] = run('merge.py', '-r', results + '/', '-c', CODE)
+    steps['read'] = run('benchmark.py', 'read', '-e', 'yes', '-scm', '-r', folder)
+    return steps
+
+
 class PipelineSQLiteTest(unittest.TestCase):
     """Runs the chain once, then checks each step's outcome."""
 
@@ -83,38 +146,8 @@ class PipelineSQLiteTest(unittest.TestCase):
         cls.database = cls.base + '/shop.db'
         cls.results = cls.base + '/results'
         cls.folder = cls.results + '/' + CODE
-        os.makedirs(cls.folder)
-        create_database(cls.database)
-        connections = [{
-            'name': name,
-            'active': True,
-            'JDBC': {
-                'driver': 'org.sqlite.JDBC',
-                'url': 'jdbc:sqlite:' + cls.database,
-                'auth': ['', ''],
-                'jar': [jar.replace('\\', '/')],
-            },
-            'monitoring': {'metrics': {METRIC: {'query': 'not fetched in this test', 'title': 'CPU'}}},
-        } for name in CONNECTIONS]
-        cls.write(cls.folder + '/connections.config', pformat(connections))
-        cls.write(cls.folder + '/queries.config', pformat(QUERIES))
-        # the per-connection files as JSON: the pods rename their connection in the copy
-        for connection in connections:
-            cls.write(cls.folder + '/' + connection['name'] + '.config', json.dumps([connection], indent=2))
-        cls.steps = {}
-        cls.steps['parameters'] = run('-c', PREPARE_PARAMETERS, cls.results, CODE, cls.folder)
-        for name in CONNECTIONS:
-            cls.steps['benchmark ' + name] = run(
-                'benchmark.py', 'run', '-b', '-w', 'connection', '-f', cls.folder, '-r', cls.folder,
-                '-cs', '-sf', name, '-ms', '1', '-c', name, '-ca', name, '-cf', name + '.config',
-                '-rcp', '0', '-sid', '1')
-        # monitoring files as metrics.py writes them: one column per connection
-        for name, values in METRIC_VALUES.items():
-            cls.write('{}/query_stream_metric_{}_{}.csv'.format(cls.folder, METRIC, name),
-                      name + '\n' + ''.join('{}\n'.format(v) for v in values))
-        cls.steps['metrics.evaluation'] = run('metrics.evaluation.py', '-r', cls.results, '-ct', 'stream', '-e', CODE)
-        cls.steps['merge'] = run('merge.py', '-r', cls.results + '/', '-c', CODE)
-        cls.steps['read'] = run('benchmark.py', 'read', '-e', 'yes', '-scm', '-r', cls.folder)
+        cls.steps = run_benchmarker_pods(cls.results, cls.database, jar)
+        cls.steps.update(evaluate_result_folder(cls.results))
         cls.evaluate = None
         if all(p.returncode == 0 for p in cls.steps.values()):
             from dbmsbenchmarker import inspector
@@ -124,11 +157,6 @@ class PipelineSQLiteTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.base, ignore_errors=True)
-
-    @staticmethod
-    def write(filename, text):
-        with open(filename, 'w') as file:
-            file.write(text)
 
     def setUp(self):
         for step, process in self.steps.items():
