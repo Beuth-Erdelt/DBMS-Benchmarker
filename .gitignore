@@ -20,3 +20,5 @@ jars/*
 .coverage
 .coverage.*
 coverage.txt
+coverage.xml
+diff-cover.txt

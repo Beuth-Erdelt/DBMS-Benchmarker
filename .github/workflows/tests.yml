@@ -26,6 +26,9 @@ jobs:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
+        with:
+          # diff-cover compares against the base branch
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
@@ -66,3 +69,18 @@ jobs:
           python -m coverage combine -q
           python -m coverage report | tee coverage.txt
           tail -1 coverage.txt | awk '{print "Coverage: " $NF}' >> "$GITHUB_STEP_SUMMARY"
+      # The floor above only stops the total from falling; a pull request into
+      # dev should also cover the lines it adds or changes. Reported, not yet
+      # blocking: the ruff clean-ups change many untested lines without
+      # changing logic. Remove continue-on-error once they are done.
+      - name: Diff coverage
+        if: matrix.python-version == '3.12' && github.event_name == 'pull_request' && github.base_ref == 'dev'
+        continue-on-error: true
+        run: |
+          pip install diff-cover==11.0.4
+          python -m coverage xml -q
+          status=0
+          diff-cover coverage.xml --compare-branch=origin/dev --fail-under=80 > diff-cover.txt || status=$?
+          cat diff-cover.txt
+          { echo '```'; cat diff-cover.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
