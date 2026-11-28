@@ -85,7 +85,7 @@ def completeSort(df):
     :param df: Dataframe
     :return: Sorted dataframe
     """
-    return df.sort_values(by=[df_union_all.columns[i] for i in range(0,len(df.columns))], ascending=True)
+    return df.sort_values(by=list(df.columns), ascending=True)
 def list_intersection(lst1, lst2): 
     """
     Intersection of two lists.
@@ -651,7 +651,9 @@ class inspector():
         print(evaluator.addStatistics(dataframe)['Mean'])            # little affected by window
         print(evaluator.addStatistics(dataframe)['Median'])          # much affected by window
         print(evaluator.addStatistics(dataframe,drop_measures=True)) # variation and max drops
-        df_nums = df_get_number_of_measures(dataframe)
+        # plotly is a requirement, but only this notebook helper of the inspector draws with it
+        import plotly.graph_objects as go
+        df_nums = self.get_number_of_measures(dataframe)
         # total CPU in unit CPU-seconds
         print(dataframe.mean(axis=1)*df_nums)
         fig = go.Figure()
