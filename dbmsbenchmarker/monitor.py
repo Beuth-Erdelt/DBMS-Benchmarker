@@ -107,6 +107,8 @@ class metrics():
         },
     }
     m_avg = None
+    # the benchmarker (experiment) the averages in m_avg belong to
+    m_avg_of = None
     # url -> semaphore: at most this many queries at the same time against that endpoint
     url_limits = {}
     def __init__(self, benchmarks):
@@ -499,12 +501,12 @@ class metrics():
         Mean of each metric per connection over the queries all connections ran successfully.
 
         The extension interval (``monitoring.extend``) is left out at the start. The result is kept in the class
-        attribute ``metrics.m_avg`` and returned again on the next call, also for another experiment in the same process;
-        benchmarker.generateReportsAll() resets it.
+        attribute ``metrics.m_avg`` and returned again on the next call for the same experiment (benchmarker);
+        another experiment gets its own. benchmarker.generateReportsAll() resets it.
 
         :return: Dict, connection name to dict, metric name to mean
         """
-        if metrics.m_avg is not None:
+        if metrics.m_avg is not None and metrics.m_avg_of is self.benchmarker:
             return metrics.m_avg
         m_n = {}
         m_sum = {}
@@ -547,6 +549,7 @@ class metrics():
                                     m_sum[c][m] += float(df.iloc[add_interval:m_n[c][m]+add_interval].sum())
                                     #print(m_n)
         metrics.m_avg = {c:{m:float(m_sum[c][m]/v) if v > 0 else 0 for m,v in a.items()} for c,a in m_n.items()}
+        metrics.m_avg_of = self.benchmarker
         #print(m_n)
         #print(m_sum)
         #print(metrics.m_avg)
