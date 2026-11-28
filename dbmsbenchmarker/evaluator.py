@@ -121,9 +121,6 @@ class evaluator():
         def findTimesOfSuccessfulQueries():
             """
             Sum of the durations per connection over the queries all connections ran successfully.
-
-            The (connection, duration) pairs are collected in a set, so two queries with exactly the same duration
-            for a connection count once.
             """
             # find position of execution timer
             e = [i for i,t in enumerate(self.benchmarker.timers) if t.name=="execution"]
@@ -764,9 +761,6 @@ def dfTPSQ(query, numClients):
 def dfHardware():
     """
     Hardware averages and host system of each connection. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
-
-    Uses ``DataFrame.applymap()``, which pandas 3 removed, so it raises AttributeError with pandas 3. Not used in
-    the package.
 
     :return: DataFrame, one row per connection, one column per metric and host property
     """
