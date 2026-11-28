@@ -511,7 +511,7 @@ def pretty(d, indent=0):
 def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
     #print("{}:{}".format(query, timer))
     if 'hardwaremetrics' not in evaluator.evaluation['query'][str(query)]:
-        print('No hardware metrics for query {}'.format(str(query)))
+        print(f'No hardware metrics for query {str(query)}')
         return pd.DataFrame()
     l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
     df = pd.DataFrame(l)

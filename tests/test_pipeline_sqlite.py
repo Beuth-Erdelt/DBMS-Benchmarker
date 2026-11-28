@@ -110,8 +110,8 @@ def run_benchmarker_pods(results, database, jar):
             '-rcp', '0', '-sid', '1')
     # monitoring files as metrics.py writes them: one column per connection
     for name, values in METRIC_VALUES.items():
-        write('{}/query_stream_metric_{}_{}.csv'.format(folder, METRIC, name),
-              name + '\n' + ''.join('{}\n'.format(v) for v in values))
+        write(f'{folder}/query_stream_metric_{METRIC}_{name}.csv',
+              name + '\n' + ''.join(f'{v}\n' for v in values))
     return steps
 
 
@@ -161,8 +161,7 @@ class PipelineSQLiteTest(unittest.TestCase):
     def setUp(self):
         for step, process in self.steps.items():
             if process.returncode != 0:
-                self.fail('step "{}" failed (exit code {}):\n{}\n{}'.format(
-                    step, process.returncode, process.stdout[-3000:], process.stderr[-3000:]))
+                self.fail(f'step "{step}" failed (exit code {process.returncode}):\n{process.stdout[-3000:]}\n{process.stderr[-3000:]}')
 
     def protocol(self, subfolder=''):
         with open(os.path.join(self.folder, subfolder, 'protocol.json')) as file:
@@ -171,11 +170,11 @@ class PipelineSQLiteTest(unittest.TestCase):
     def test_each_pod_wrote_its_subfolder(self):
         for name, pod in zip(CONNECTIONS, PODS):
             with self.subTest(pod=pod):
-                self.assertIn('Experiment {} stream 1 for {} has been finished'.format(CODE, name),
+                self.assertIn(f'Experiment {CODE} stream 1 for {name} has been finished',
                               self.steps['benchmark ' + name].stdout)
                 files = os.listdir(os.path.join(self.folder, pod))
                 for query in NUM_RUN:
-                    self.assertIn('query_{}_resultset_complete_{}.pickle'.format(query, pod), files)
+                    self.assertIn(f'query_{query}_resultset_complete_{pod}.pickle', files)
 
     def test_pods_used_the_same_parameters(self):
         expected = self.protocol()['query']['3']['parameter']
@@ -198,10 +197,10 @@ class PipelineSQLiteTest(unittest.TestCase):
 
     def test_no_errors_and_result_sets_agree(self):
         errors = self.evaluate.get_total_errors()
-        self.assertFalse(errors.values.any(), msg='\n{}'.format(errors))
+        self.assertFalse(errors.values.any(), msg=f'\n{errors}')
         # merge.py compares the result sets of the pods
         warnings = self.evaluate.get_total_warnings()
-        self.assertFalse(warnings.values.any(), msg='\n{}'.format(warnings))
+        self.assertFalse(warnings.values.any(), msg=f'\n{warnings}')
 
     def test_one_measurement_per_run(self):
         for query, num_run in NUM_RUN.items():
@@ -209,7 +208,7 @@ class PipelineSQLiteTest(unittest.TestCase):
                 df = self.evaluate.get_timer(query, 'execution')
                 self.assertEqual(sorted(df.index), PODS)
                 self.assertEqual(df.shape[1], num_run)
-                self.assertTrue((df.values > 0).all(), msg='\n{}'.format(df))
+                self.assertTrue((df.values > 0).all(), msg=f'\n{df}')
 
     def test_results_match_database(self):
         self.assertEqual(self.evaluate.get_datastorage_df(1).values.tolist(), [[NUM_ORDERS]])
@@ -222,7 +221,7 @@ class PipelineSQLiteTest(unittest.TestCase):
                 self.assertEqual(self.evaluate.get_datastorage_df(3, run_number).values.tolist(), [[expected[segment]]])
 
     def test_monitoring_metrics_combined(self):
-        with open('{}/query_stream_metric_{}.csv'.format(self.folder, METRIC)) as file:
+        with open(f'{self.folder}/query_stream_metric_{METRIC}.csv') as file:
             lines = file.read().split()
         self.assertEqual(lines[0], ','.join(CONNECTIONS))
         self.assertEqual([[int(v) for v in line.split(',')] for line in lines[1:]],
@@ -248,7 +247,7 @@ class PipelineSQLiteTest(unittest.TestCase):
             deadline = time.time() + 120
             while layout is None and time.time() < deadline and dashboard.poll() is None:
                 try:
-                    with urllib.request.urlopen('http://127.0.0.1:{}/_dash-layout'.format(port), timeout=5) as response:
+                    with urllib.request.urlopen(f'http://127.0.0.1:{port}/_dash-layout', timeout=5) as response:
                         layout = response.read().decode()
                 except OSError:
                     time.sleep(1)

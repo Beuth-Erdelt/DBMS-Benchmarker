@@ -536,7 +536,7 @@ def formatDuration(ms):
     seconds = int(math.ceil(ms/1000)%60)
     minutes = int(math.ceil((ms-1000*seconds)/(1000*60))%60)
     hours = int(math.ceil((ms-1000*seconds-1000*60*minutes)/(1000*60*60)))#%24)
-    s = "{:,.2f}ms = {:0>2d}:{:0>2d}:{:0>2d}".format(ms,hours,minutes,seconds)
+    s = f"{ms:,.2f}ms = {hours:0>2d}:{minutes:0>2d}:{seconds:0>2d}"
     return s
 
 
@@ -662,7 +662,7 @@ class dbms():
                 self.connectiondata['driver'] = self.driver
                 self.connectiondata['driverversion'] = self.driverversion
                 if not benchmarker.BENCHMARKER_VERBOSE_NONE:
-                    print("Connected to {} version {} using {} version {}".format(self.product, self.version, self.driver, self.driverversion))
+                    print(f"Connected to {self.product} version {self.version} using {self.driver} version {self.driverversion}")
             except Exception as e:  # noqa: F841
                 print("Product and version not implemented in JDBC driver {}".format(self.connectiondata['JDBC']['jar']))
             else:
@@ -1498,7 +1498,7 @@ def findSuccessfulQueriesAllDBMS(benchmarker, numQuery, timer, dbms_filter=[]): 
                 if not bIgnoreQuery:
                     # no active dbms missing for this timer and query
                     validQueries[numTimer].append(i)
-                    logging.debug("Query is successful: {}".format(i))
+                    logging.debug(f"Query is successful: {i}")
     return validQueries
 
 
@@ -1726,7 +1726,7 @@ def merge_partial_results(result_path, code):
     # list of content of connection config files
     connections = []
     for connection in list_connections:
-        filename = '{folder}/{connection}/connections.config'.format(folder=folder, connection=connection)
+        filename = f'{folder}/{connection}/connections.config'
         #print(filename)
         try:
             if isfile(filename):
@@ -1741,10 +1741,10 @@ def merge_partial_results(result_path, code):
             # monitoring_components, appended to as each phase's metrics are registered)
             # with a per-connection snapshot frozen at whatever point that pod started.
             if not isfile(folder+'/queries.config'):
-                filename = '{folder}/{connection}/queries.config'.format(folder=folder, connection=connection)
+                filename = f'{folder}/{connection}/queries.config'
                 copyfile(filename, folder+'/queries.config')
         except Exception as e:
-            print("Exception when merging connections: {}".format(e))
+            print(f"Exception when merging connections: {e}")
     # join to single list
     # no connection name must be doubled
     connection_config = []
@@ -1769,7 +1769,7 @@ def merge_partial_results(result_path, code):
     # load partial protocols
     protocols = []
     for connection in list_connections:
-        filename = '{folder}/{connection}/protocol.json'.format(folder=folder, connection=connection)
+        filename = f'{folder}/{connection}/protocol.json'
         with open(filename, 'r') as f:
             protocols.append(json.load(f))
     # merged protocol
@@ -1792,7 +1792,7 @@ def merge_partial_results(result_path, code):
                 # a run without stream id (-sid) stores its ordering as a plain list
                 ordering = {connection: ordering}
             protocol['ordering'] = joinDicts(protocol['ordering'], ordering)
-    filename_protocol = '{folder}/protocol.json'.format(folder=folder)
+    filename_protocol = f'{folder}/protocol.json'
     with open(filename_protocol, 'w') as f:
         json.dump(protocol, f)
     # compare result sets
@@ -1808,8 +1808,8 @@ def merge_partial_results(result_path, code):
         titles_result = []
         for connection in list_connections:
             try:
-                filename = '{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.pickle'.format(folder=folder, connection=connection, numQuery=numQuery)
-                logger.debug("Looking for {}".format(filename))
+                filename = f'{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.pickle'
+                logger.debug(f"Looking for {filename}")
                 if isfile(filename):
                     # result set of all runs
                     #print(connection+": ", end='')#, df)
@@ -1881,7 +1881,7 @@ def merge_partial_results(result_path, code):
                                 # Check for duplicate column names
                                 duplicates = df.columns[df.columns.duplicated()]
                                 if not duplicates.empty:
-                                    logger.debug("Duplicate column names found in Q{} (cannot compare results uniquely): {}".format(numQuery, duplicates.tolist()))
+                                    logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely): {duplicates.tolist()}")
                                     #print("Duplicate column names found in Q{} (cannot compare results uniquely): {}".format(numQuery, duplicates.tolist()))
                                     protocol['query'][numQuery]['warnings'][connection] = 'Not sortable at run #'+str(numRun+1)
                                     protocol['query'][numQuery]['resultSets'][connection] = data
@@ -1891,7 +1891,7 @@ def merge_partial_results(result_path, code):
                                 else:
                                     duplicates = df_first.columns[df_first.columns.duplicated()]
                                     if not duplicates.empty:
-                                        logger.debug("Duplicate column names found in Q{} (cannot compare results uniquely): {}".format(numQuery, duplicates.tolist()))
+                                        logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely): {duplicates.tolist()}")
                                         #print("Duplicate column names found in Q{} (cannot compare results uniquely): {}".format(numQuery, duplicates.tolist()))
                                         protocol['query'][numQuery]['warnings'][connection] = 'Not sortable at run #'+str(numRun+1)
                                         protocol['query'][numQuery]['resultSets'][connection] = data
@@ -1929,7 +1929,7 @@ def merge_partial_results(result_path, code):
                                 protocol['query'][numQuery]['warnings'][connection] = ""
                 else:
                     # result set of first run only
-                    filename = '{folder}/{connection}/query_{numQuery}_resultset_{connection}.pickle'.format(folder=folder, connection=connection, numQuery=numQuery)
+                    filename = f'{folder}/{connection}/query_{numQuery}_resultset_{connection}.pickle'
                     #print(connection+": ", end='')#, df)
                     if isfile(filename):
                         with open(filename, 'r') as f:
@@ -1956,7 +1956,7 @@ def merge_partial_results(result_path, code):
                                     protocol['query'][numQuery]['resultSets'][connection] = []
                                     protocol['query'][numQuery]['warnings'][connection] = ""
             except Exception as e:
-                print("Exception when merging result sets: {}".format(e))
+                print(f"Exception when merging result sets: {e}")
                 #print("missing")
                 protocol['query'][numQuery]['warnings'][connection] = 'Missing'
                 traceback.print_exc()
@@ -1980,7 +1980,7 @@ def merge_partial_results(result_path, code):
             d = {}
             for connection in list_connections:
                 # load execution benchmarks
-                filename = '{folder}/{connection}/query_{numQuery}_{timer}.csv'.format(folder=folder, connection=connection, numQuery=numQuery, timer=t)
+                filename = f'{folder}/{connection}/query_{numQuery}_{t}.csv'
                 if isfile(filename):
                     df1 = pd.read_csv(filename)
                     df1_t = df1.transpose()  # noqa: F841
@@ -1993,11 +1993,11 @@ def merge_partial_results(result_path, code):
                 # convert to csv
                 csv = df.to_csv(index_label=False,index=False,lineterminator='\n')
                 # save
-                filename = '{folder}/query_{numQuery}_{timer}.csv'.format(folder=folder, numQuery=numQuery, timer=t)
+                filename = f'{folder}/query_{numQuery}_{t}.csv'
                 csv_file = open(filename, "w")
                 csv_file.write(csv)
                 csv_file.close()
-                logger.debug("Merged timer {}".format(filename))
+                logger.debug(f"Merged timer {filename}")
     # merge metrics
     # copy partial metrics
     for connection in list_connections:

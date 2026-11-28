@@ -127,7 +127,7 @@ class metrics():
         logging.debug("getMetrics from "+url)
         metric_label = "{title} ({code})".format(title=metric.get('title', ''), code=metric.get('query', ''))
         if connection:
-            metric_label = "{label} for connection {connection}".format(label=metric_label, connection=connection)
+            metric_label = f"{metric_label} for connection {connection}"
         def fetch_interval(time_start, time_end, step):
             query = 'query_range'#?query='+metric['query']+'&start='+str(time_start)+'&end='+str(time_end)+'&step='+str(self.step)
             params = {
@@ -155,10 +155,10 @@ class metrics():
                 else:
                     #print(metric, url+query, r.json())
                     l = [(t,0) for t in range(time_start, time_end+1)]#[(time_start,0)]  # noqa: E741
-                    logging.error('Metrics missing for {label}: {url}{query}'.format(label=metric_label, url=url, query=query))
+                    logging.error(f'Metrics missing for {metric_label}: {url}{query}')
                     logging.error(r.text)
             except Exception as e:
-                logging.exception('Caught an error fetching {label}: {error}'.format(label=metric_label, error=str(e)))
+                logging.exception(f'Caught an error fetching {metric_label}: {str(e)}')
             return l
         # split the time span into max 9000s intervals
         list_values = []
@@ -168,7 +168,7 @@ class metrics():
         for i in range(0, intervals):
             time_interval_start = i*9000 + time_start
             time_interval_end = min((i+1)*9000-1, span) + time_start
-            print("Fetch metric interval {} to {} = {} s span".format(time_interval_start, time_interval_end, time_interval_end - time_interval_start))
+            print(f"Fetch metric interval {time_interval_start} to {time_interval_end} = {time_interval_end - time_interval_start} s span")
             list_values_interval = fetch_interval(time_interval_start, time_interval_end, step)
             list_values = list_values + list_values_interval
         return list_values
@@ -290,10 +290,10 @@ class metrics():
                     return df
                 #print(metric)
                 if container is not None:
-                    metric['query'] = metric['query'].replace('container_label_io_kubernetes_container_name="dbms"', 'container_label_io_kubernetes_container_name="{}"'.format(container))
-                    metric['query'] = metric['query'].replace('container_label_io_kubernetes_container_name!="dbms"', 'container_label_io_kubernetes_container_name!="{}"'.format(container))
-                    metric['query'] = metric['query'].replace('container="dbms"', 'container="{}"'.format(container))
-                    metric['query'] = metric['query'].replace('container!="dbms"', 'container!="{}"'.format(container))
+                    metric['query'] = metric['query'].replace('container_label_io_kubernetes_container_name="dbms"', f'container_label_io_kubernetes_container_name="{container}"')
+                    metric['query'] = metric['query'].replace('container_label_io_kubernetes_container_name!="dbms"', f'container_label_io_kubernetes_container_name!="{container}"')
+                    metric['query'] = metric['query'].replace('container="dbms"', f'container="{container}"')
+                    metric['query'] = metric['query'].replace('container!="dbms"', f'container!="{container}"')
                     # open TODO:
                     # container_label_component="worker"
                     # container_label_component="sut"
@@ -354,7 +354,7 @@ class metrics():
                 #else:
                 #    add_interval = 0
                 #intervals[c] = time_end-time_start #+1# because of ceil()
-                logging.debug("Start={} End={}".format(time_start, time_end))
+                logging.debug(f"Start={time_start} End={time_end}")
                 df = self.fetchMetric(query, m, c, self.benchmarker.dbms[c].connectiondata, time_start, time_end, self.benchmarker.path)
                 print(df)
     def DEPRECATED_generatePlotForQuery(self, query):
@@ -522,7 +522,7 @@ class metrics():
         return self.dfHardwareMetricsComponentOriginal(metric, component="loading")
     def dfHardwareMetricsComponentOriginal(self, metric, component="loading"):
         #filename = self.benchmarker.path+'/query_loading_metric_'+str(metric)+'.csv'
-        filename = "{path}/query_{component}_metric_{metric}.csv".format(path=self.benchmarker.path, component=component, metric=metric)
+        filename = f"{self.benchmarker.path}/query_{component}_metric_{metric}.csv"
         #print(filename)
         if os.path.isfile(filename) and not self.benchmarker.overwrite:
             df_all = metrics.loadMetricsDataframe(filename)
@@ -538,9 +538,9 @@ class metrics():
                     connectionname = c
                 #print(connectionname, df_all)
                 if df_all is not None and connectionname in df_all.columns:
-                    print("We already have the metrics of this instance {c} as {connectionname}".format(c=c, connectionname=connectionname))
+                    print(f"We already have the metrics of this instance {c} as {connectionname}")
                     continue
-                filename_component = "{path}/query_{component}_metric_{metric}_{connectionname}.csv".format(path=self.benchmarker.path, component=component, metric=metric, connectionname=connectionname)
+                filename_component = f"{self.benchmarker.path}/query_{component}_metric_{metric}_{connectionname}.csv"
                 #filename = self.benchmarker.path+'/query_loading_metric_'+str(metric)+'_'+connectionname+'.csv'
                 df = metrics.loadMetricsDataframe(filename_component)
                 if df is None:
@@ -574,7 +574,7 @@ class metrics():
     def dfHardwareMetricsBenchmarking(self, metric):
         return self.dfHardwareMetricsComponentOriginal(metric, component="benchmarking")
     def dfHardwareMetricsComponent(self, metric, component="benchmarking"):
-        filename = "{path}/query_{component}_metric_{metric}.csv".format(path=self.benchmarker.path, component=component, metric=metric)
+        filename = f"{self.benchmarker.path}/query_{component}_metric_{metric}.csv"
         if os.path.isfile(filename) and not self.benchmarker.overwrite:
             df_all = metrics.loadMetricsDataframe(filename)
         else:
@@ -584,7 +584,7 @@ class metrics():
             for c in dbms_filter:
                 connectionname = c
                 #print(connectionname, df_all)
-                filename_component = "{path}/query_{component}_metric_{metric}_{connectionname}.csv".format(path=self.benchmarker.path, component=component, metric=metric, connectionname=connectionname)
+                filename_component = f"{self.benchmarker.path}/query_{component}_metric_{metric}_{connectionname}.csv"
                 df = metrics.loadMetricsDataframe(filename_component)
                 if df is None:
                     continue

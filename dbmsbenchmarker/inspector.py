@@ -375,7 +375,7 @@ class inspector():
         column = query_aggregate
         df_aggregated = None
         for q in queries:
-            column_new = 'Q{}'.format(q+1)
+            column_new = f'Q{q+1}'
             df_measures, df_statistics = self.get_measures_and_statistics(q+1, type, name, dbms_filter, warmup, cooldown, factor_base)
             #print(df_measures, df_statistics)
             if df_statistics.empty:
@@ -504,7 +504,7 @@ class inspector():
 
         :return: List of monitoring metrics
         """
-        filename = '/query_{component}_metric_{metric}.csv'.format(component=component, metric=metric)
+        filename = f'/query_{component}_metric_{metric}.csv'
         if isfile(self.benchmarks.path+"/"+filename):
             df = pd.read_csv(self.benchmarks.path+"/"+filename).T
             #print(df)

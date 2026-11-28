@@ -163,20 +163,19 @@ class BenchmarkSQLiteTest(unittest.TestCase):
 
     def setUp(self):
         if self.evaluate is None:
-            self.fail('benchmark run failed (exit code {}), result folders {}:\n{}\n{}'.format(
-                self.process.returncode, os.listdir(self.result_folder), self.process.stdout[-3000:], self.process.stderr[-3000:]))
+            self.fail(f'benchmark run failed (exit code {self.process.returncode}), result folders {os.listdir(self.result_folder)}:\n{self.process.stdout[-3000:]}\n{self.process.stderr[-3000:]}')
 
     def test_database_is_not_empty(self):
         self.assertEqual(query_database(self.database, 'SELECT COUNT(*) FROM customer'), [(NUM_CUSTOMERS,)])
         self.assertEqual(query_database(self.database, 'SELECT COUNT(*) FROM orders'), [(NUM_ORDERS,)])
 
     def test_run_finished_and_wrote_results(self):
-        self.assertIn('Experiment {} has been finished'.format(self.code), self.process.stdout)
+        self.assertIn(f'Experiment {self.code} has been finished', self.process.stdout)
         files = os.listdir(os.path.join(self.result_folder, self.code))
         for name in ['protocol.json', 'evaluation.json', 'connections.config', 'queries.config']:
             self.assertIn(name, files)
         for query in NUM_RUN:
-            self.assertIn('query_{}_execution.csv'.format(query), files)
+            self.assertIn(f'query_{query}_execution.csv', files)
 
     def test_json_query_file_stored_as_python_literal(self):
         # the result folder keeps its format, whatever format the config files were given in
@@ -199,10 +198,10 @@ class BenchmarkSQLiteTest(unittest.TestCase):
 
     def test_no_errors_and_result_sets_agree(self):
         errors = self.evaluate.get_total_errors()
-        self.assertFalse(errors.values.any(), msg='\n{}'.format(errors))
+        self.assertFalse(errors.values.any(), msg=f'\n{errors}')
         # a warning means the result sets of the two connections differ
         warnings = self.evaluate.get_total_warnings()
-        self.assertFalse(warnings.values.any(), msg='\n{}'.format(warnings))
+        self.assertFalse(warnings.values.any(), msg=f'\n{warnings}')
 
     def test_one_measurement_per_run(self):
         for query, num_run in NUM_RUN.items():
@@ -212,20 +211,20 @@ class BenchmarkSQLiteTest(unittest.TestCase):
                     self.assertEqual(sorted(df.index), CONNECTIONS)
                     self.assertEqual(df.shape[1], num_run)
                     for value in df.values.flatten():
-                        self.assertTrue(math.isfinite(value) and value >= 0, msg='\n{}'.format(df))
+                        self.assertTrue(math.isfinite(value) and value >= 0, msg=f'\n{df}')
                     if timer == 'execution':
-                        self.assertTrue((df.values > 0).all(), msg='\n{}'.format(df))
+                        self.assertTrue((df.values > 0).all(), msg=f'\n{df}')
                     if timer == 'connection':
                         # each query opens one connection per DBMS, timed in its first run
-                        self.assertTrue((df[0] > 0).all(), msg='\n{}'.format(df))
+                        self.assertTrue((df[0] > 0).all(), msg=f'\n{df}')
 
     def test_statistics(self):
         statistics = self.evaluate.get_aggregated_query_statistics(type='timer', name='execution')
         self.assertEqual(sorted(statistics.index), CONNECTIONS)
         self.assertEqual(statistics.shape[1], len(NUM_RUN))
-        self.assertTrue((statistics.values > 0).all(), msg='\n{}'.format(statistics))
+        self.assertTrue((statistics.values > 0).all(), msg=f'\n{statistics}')
         totals = self.evaluate.get_total_times()
-        self.assertTrue((totals.values > 0).all(), msg='\n{}'.format(totals))
+        self.assertTrue((totals.values > 0).all(), msg=f'\n{totals}')
 
     def test_count_matches_database(self):
         result = self.evaluate.get_datastorage_df(1)
@@ -253,7 +252,7 @@ class BenchmarkSQLiteTest(unittest.TestCase):
             with self.subTest(run=run, segment=segment):
                 self.assertIn(segment, SEGMENTS)
                 for connection in CONNECTIONS:
-                    self.assertIn("'{}'".format(segment), self.evaluate.get_querystring(3, connection, run))
+                    self.assertIn(f"'{segment}'", self.evaluate.get_querystring(3, connection, run))
                 result = self.evaluate.get_datastorage_df(3, run)
                 self.assertEqual(result.values.tolist(), [[expected[segment]]])
 

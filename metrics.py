@@ -59,12 +59,12 @@ if __name__ == '__main__':
     container_name = args.container_name
     time_start = int(args.time_start)#1616083225
     time_end = int(args.time_end)#1616083310
-    print("Interval length {}s".format(time_end-time_start))
+    print(f"Interval length {time_end-time_start}s")
     #url = 'http://bexhoma-monitoring-omnisci-{code}.perdelt.svc.cluster.local:9090/api/v1/'.format(code=code)
     #metric = {'query': 'container_memory_working_set_bytes{job="monitor-node", container_label_io_kubernetes_container_name="dbms"}/1024/1024', 'title': 'CPU Memory [MiB]'}
     #monitor.metrics.getMetrics(url, metric, time_start, time_end, 1)
     experiments = benchmarker.benchmarker(  # noqa: F405
-            result_path='{result_path}/{code}/'.format(result_path=result_path, code=code))#args.result_folder,
+            result_path=f'{result_path}/{code}/')#args.result_folder,
             #working=args.working,
             #batch=bBatch,
             #subfolder=subfolder,#args.subfolder,
@@ -82,7 +82,7 @@ if __name__ == '__main__':
     for connection_name, connection_data in experiments.dbms.items():
         if connection is not None:
             if connection_name != connection:
-                print("Found {}, but we only query for {}".format(connection_name, connection))
+                print(f"Found {connection_name}, but we only query for {connection}")
                 continue
         print("URL", connection_data.connectiondata['monitoring']['prometheus_url'])
         # a small application exporter must not get all parallel queries at once
@@ -93,10 +93,10 @@ if __name__ == '__main__':
         #if 'metrics_special' in connection_data.connectiondata['monitoring'] and (container_name is None or container_name == 'dbms') and (query == 'loading' or query == 'stream'):
         #if metrics_type == 'metrics_custom' and 'metrics_custom' in connection_data.connectiondata['monitoring'] and component in connection_data.connectiondata['monitoring']['metrics_custom']:
         if len(metrics_type) > 0 and metrics_type in connection_data.connectiondata['monitoring']:
-            print("Use custom metrics: metrics type = {}".format(metrics_type))
+            print(f"Use custom metrics: metrics type = {metrics_type}")
             for m, metric in connection_data.connectiondata['monitoring'][metrics_type].items():
                 print("Metric", m)
-                path = '{result_path}/{code}/'.format(result_path=result_path, code=code)
+                path = f'{result_path}/{code}/'
                 jobs.append(dict(query=query, metric_code=m, connection=connection_name, connectiondata=connection_data.connectiondata, time_start=time_start, time_end=time_end, path=path, container=container_name, metrics_query_path=metrics_type, component=component))
         # do not use replacement anymore (SUT deployment replaced by SUT worker)
         #elif 'metrics_special' in connection_data.connectiondata['monitoring'] and (query == 'loading' or query == 'stream'):
@@ -106,10 +106,10 @@ if __name__ == '__main__':
         #        path = '{result_path}/{code}/'.format(result_path=result_path, code=code)
         #        monitor.metrics.fetchMetric(query, m, connection_name, connection_data.connectiondata, time_start, time_end, path, container=container_name, metrics_query_path='metrics_special')
         else:
-            print("Use default metrics for components managed by bexhoma: component type = {}".format(query))
+            print(f"Use default metrics for components managed by bexhoma: component type = {query}")
             for m, metric in connection_data.connectiondata['monitoring']['metrics'].items():
                 print("Metric", m)
-                path = '{result_path}/{code}/'.format(result_path=result_path, code=code)
+                path = f'{result_path}/{code}/'
                 jobs.append(dict(query=query, metric_code=m, connection=connection_name, connectiondata=connection_data.connectiondata, time_start=time_start, time_end=time_end, path=path, container=container_name, metrics_query_path='metrics', component=component))
                 #metrics = monitor.metrics(experiments)
                 #df = metrics.dfHardwareMetricsLoading(m)
@@ -118,5 +118,5 @@ if __name__ == '__main__':
     with ThreadPoolExecutor(max_workers=max(1, args.max_workers)) as pool:
         # list() re-raises an exception of any fetch here, as the loop did before
         list(pool.map(lambda job: monitor.metrics.fetchMetric(**job), jobs))  # noqa: F405
-    print("Fetched {} metrics in {:.1f}s ({} at once)".format(len(jobs), time.monotonic() - time_fetch_start, max(1, args.max_workers)))
+    print(f"Fetched {len(jobs)} metrics in {time.monotonic() - time_fetch_start:.1f}s ({max(1, args.max_workers)} at once)")
 

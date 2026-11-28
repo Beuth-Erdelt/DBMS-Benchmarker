@@ -85,7 +85,7 @@ skip_empty = true
 # Checks part of the style rules of docs/CONTRIBUTING.md; the rule set is that of
 # Bexhoma. Existing findings carry a "# noqa: <rule>" comment, so CI fails only on
 # new ones; clean-ups remove those comments rule by rule.
-# Not selected yet: UP032 .format() instead of f-string, E501 long lines.
+# Not selected yet: E501 long lines.
 
 [tool.ruff]
 line-length = 120
@@ -101,4 +101,3 @@ select = [
     "B006",                     # mutable default argument
     "UP031", "UP032",           # % formatting, .format() instead of f-string
 ]
-ignore = ["UP032"]
