@@ -33,6 +33,7 @@ import tempfile
 import unittest
 import warnings
 import zipfile
+from unittest import mock
 
 import pandas as pd
 
@@ -218,6 +219,27 @@ class ResultValidationTest(unittest.TestCase):
                 process = run('evaluate.py', '-r', self.results, '-e', CODE, *args, mode)
                 self.assertEqual(process.returncode, 0, msg=process.stderr[-3000:])
                 self.assertNotIn('Traceback', process.stdout + process.stderr)
+
+    def test_merge_does_not_depend_on_the_order_of_listdir(self):
+        """listdir() lists in no fixed order on Linux; the merged result must be the same."""
+        from dbmsbenchmarker import tools
+        merged = {}
+        for order in ['sorted', 'reversed']:
+            results = f'{self.base}/{order}/'
+            with zipfile.ZipFile(ZIP) as archive:
+                archive.extractall(results)
+
+            def listing(path, order=order):
+                return sorted(os.listdir(path), reverse=order == 'reversed')
+            with mock.patch.object(tools, 'listdir', listing), contextlib.redirect_stdout(io.StringIO()):
+                tools.merge_partial_results(results, CODE)
+            with open(results + CODE + '/connections.config') as file:
+                connections = ast.literal_eval(file.read())
+            with open(results + CODE + '/protocol.json') as file:
+                protocol = json.load(file)
+            merged[order] = {'connections': [c['name'] for c in connections], 'protocol': protocol}
+        self.assertEqual(merged['sorted']['connections'], PODS)
+        self.assertEqual(merged['reversed'], merged['sorted'])
 
     def test_recorded_results_hold_no_credentials_or_local_paths(self):
         """Result folders contain connection data; recorded ones are published with the repository."""
