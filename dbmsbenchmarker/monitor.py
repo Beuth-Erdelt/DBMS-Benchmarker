@@ -27,6 +27,15 @@ from numpy import nan
 # https://www.robustperception.io/productive-prometheus-python-parsing
 
 class metrics():
+    """
+    Fetches monitoring metrics from Prometheus and evaluates them per query and component.
+
+    ``metrics.metrics`` holds the default PromQL queries by metric name; a connection can override them in
+    ``monitoring.metrics`` of its configuration. Metrics are stored as CSV files in the result folder:
+    ``query_<query>_metric_<metric>_<connection>.csv``.
+
+    :param benchmarks: The benchmarker of the experiment
+    """
     metrics = {
         'total_cpu_memory': {
             'query': '(node_memory_MemTotal_bytes-node_memory_MemFree_bytes-node_memory_Buffers_bytes-node_memory_Cached_bytes)/1024/1024',
@@ -117,6 +126,17 @@ class metrics():
             metrics.url_limits[url] = threading.BoundedSemaphore(max(1, int(max_parallel)))
     @staticmethod
     def getMetrics(url, metric, time_start, time_end, step=1, connection=None):
+        """
+        Fetches a metric from Prometheus (``query_range``), within the limit of limit_url() for that URL.
+
+        :param url: Prometheus API URL, ending in ``/api/v1/``
+        :param metric: Dict with ``query`` (PromQL) and ``title``
+        :param time_start: Start, Unix time in seconds
+        :param time_end: End, Unix time in seconds
+        :param step: Seconds between two values
+        :param connection: Name of the connection, for log messages
+        :return: List of (time, value) pairs, one per second; 0 where Prometheus has no value or the request failed
+        """
         limit = metrics.url_limits.get(url)
         if limit is None:
             return metrics._getMetrics(url, metric, time_start, time_end, step, connection)
@@ -129,6 +149,7 @@ class metrics():
         if connection:
             metric_label = f"{metric_label} for connection {connection}"
         def fetch_interval(time_start, time_end, step):
+            """Values of one request, at most 9000 s; the missing end is filled with 0."""
             query = 'query_range'#?query='+metric['query']+'&start='+str(time_start)+'&end='+str(time_end)+'&step='+str(self.step)
             params = {
                 'query': metric['query'],
@@ -225,6 +246,12 @@ class metrics():
         return df
     @staticmethod
     def saveMetricsDataframe(filename, df):
+        """
+        Writes a metrics DataFrame as CSV, without index; nothing if it is None.
+
+        :param filename: Path of the file
+        :param df: DataFrame or None
+        """
         if df is not None:
             logging.debug("saveMetricsDataframe "+filename)
             csv = df.to_csv(index_label=False,index=False)
@@ -234,6 +261,12 @@ class metrics():
             csv_file.close()
     @staticmethod
     def loadMetricsDataframe(filename):
+        """
+        Reads a metrics CSV file.
+
+        :param filename: Path of the file
+        :return: DataFrame, or None if the file does not exist
+        """
         if os.path.isfile(filename):
             logging.debug("loadMetricsDataframe "+filename)
             df = pd.read_csv(filename)
@@ -241,10 +274,20 @@ class metrics():
         else:
             return None
     def generatePlots(self):
+        """
+        Meant to plot the metrics of every query; calls ``generatePlotForQuery()``, which no longer exists
+        (see DEPRECATED_generatePlotForQuery()), so it raises AttributeError. Not used in the package.
+        """
         for q,d in self.benchmarker.protocol['query'].items():
             logging.debug("Hardware metrics for Q"+str(q))
             self.generatePlotForQuery(q)
     def generateLatexForQuery(self, parameter):
+        """
+        LaTeX figure with the plots of the metrics of a query that exist as PNG files.
+
+        :param parameter: Dict with ``queryNumber``; used to fill the template
+        :return: LaTeX code, '' if there is no plot
+        """
         latex = "\\subsubsection{{Hardware Metrics}}\n\\begin{{figure}}[ht]\n\\centering\n"
         query = parameter['queryNumber']
         numPlots = 0
@@ -262,6 +305,25 @@ class metrics():
             return ""
     @staticmethod
     def fetchMetric(query, metric_code, connection, connectiondata, time_start, time_end, path, container=None, metrics_query_path='metrics', component=''):
+        """
+        Monitoring metric of a connection for a time span, from its CSV file or else from Prometheus.
+
+        The span is shifted by ``monitoring.shift`` (or ``grafanashift``) and extended by ``monitoring.extend`` seconds on
+        both sides. Fetched values are stored in ``query_<query>_metric_<metric_code>_<connection>.csv``.
+
+        :param query: Number of a query, or the name of a phase such as ``loading``
+        :param metric_code: Name of the metric
+        :param connection: Name of the connection
+        :param connectiondata: Configuration of the connection; needs ``monitoring.prometheus_url``
+        :param time_start: Start, Unix time in seconds
+        :param time_end: End, Unix time in seconds
+        :param path: Result folder
+        :param container: Container to measure instead of ``dbms`` in the PromQL query
+        :param metrics_query_path: Key in ``monitoring`` holding PromQL queries that override the defaults
+        :param component: Only metrics of this component (key ``component`` of a metric); '' for all
+        :return: DataFrame, one column named after the connection, one row per second; empty if the connection has no
+            monitoring, is inactive, or the metric is inactive or of another component
+        """
         # metrics_query_path = where to find the promql paths in connectiondata (metrics for components managed by bexhoma, metrics_special otherwise)
         #for m, metric in metrics.metrics.items():
         logging.debug("Metric "+metric_code)
@@ -341,6 +403,11 @@ class metrics():
         df = pd.DataFrame()
         return df
     def fetchMetricPerQuery(self, query):
+        """
+        Fetches every default metric of a query for every connection (see fetchMetric()) and prints it.
+
+        :param query: Number of the query, starting at 1
+        """
         times = self.benchmarker.protocol['query'][str(query)]
         for m, metric in metrics.metrics.items():
             logging.debug("Metric "+m)
@@ -356,6 +423,11 @@ class metrics():
                 df = self.fetchMetric(query, m, c, self.benchmarker.dbms[c].connectiondata, time_start, time_end, self.benchmarker.path)
                 print(df)
     def DEPRECATED_generatePlotForQuery(self, query):
+        """
+        Plots the metrics of a query as PNG files ``query_<query>_metric_<metric>.png``. Deprecated.
+
+        :param query: Number of the query, starting at 1
+        """
         times = self.benchmarker.protocol['query'][str(query)]
         for m, metric in metrics.metrics.items():
             intervals = {}
@@ -423,6 +495,15 @@ class metrics():
             plt.savefig(self.benchmarker.path+'/query_'+str(query)+'_metric_'+str(m)+'.png', bbox_inches='tight')
             plt.close()
     def computeAverages(self):
+        """
+        Mean of each metric per connection over the queries all connections ran successfully.
+
+        The extension interval (``monitoring.extend``) is left out at the start. The result is kept in the class
+        attribute ``metrics.m_avg`` and returned again on the next call, also for another experiment in the same process;
+        benchmarker.generateReportsAll() resets it.
+
+        :return: Dict, connection name to dict, metric name to mean
+        """
         if metrics.m_avg is not None:
             return metrics.m_avg
         m_n = {}
@@ -472,6 +553,16 @@ class metrics():
         #print(numContribute)
         return metrics.m_avg
     def dfHardwareMetrics(self, numQuery, metric):
+        """
+        Monitoring metric of a query for all connections.
+
+        Reads ``query_<query>_metric_<metric>.csv``, or joins the files per connection and writes it. The first seconds
+        before the query connects (``delay_connect``) are left out.
+
+        :param numQuery: Number of the query, starting at 1
+        :param metric: Name of the metric
+        :return: DataFrame, one row per connection, one column per second; empty if there are no files
+        """
         filename = self.benchmarker.path+'/query_'+str(numQuery)+'_metric_'+str(metric)+'.csv'
         #print(filename)
         if os.path.isfile(filename) and not self.benchmarker.overwrite:
@@ -510,14 +601,49 @@ class metrics():
         #print(df_all)
         return df_all.T
     def dfHardwareMetricsLoader(self, metric):
+        """
+        Monitoring metric of the loader components, see dfHardwareMetricsComponentOriginal().
+
+        :param metric: Name of the metric
+        :return: DataFrame, one row per connection, one column per second
+        """
         return self.dfHardwareMetricsComponentOriginal(metric, component="loader")
     def dfHardwareMetricsBenchmarker(self, metric):
+        """
+        Monitoring metric of the benchmarker components, see dfHardwareMetricsComponentOriginal().
+
+        :param metric: Name of the metric
+        :return: DataFrame, one row per connection, one column per second
+        """
         return self.dfHardwareMetricsComponentOriginal(metric, component="benchmarker")
     def dfHardwareMetricsDatagenerator(self, metric):
+        """
+        Monitoring metric of the data generator components, see dfHardwareMetricsComponentOriginal().
+
+        :param metric: Name of the metric
+        :return: DataFrame, one row per connection, one column per second
+        """
         return self.dfHardwareMetricsComponentOriginal(metric, component="datagenerator")
     def dfHardwareMetricsLoading(self, metric):
+        """
+        Monitoring metric of the SUT during loading, see dfHardwareMetricsComponentOriginal().
+
+        :param metric: Name of the metric
+        :return: DataFrame, one row per connection, one column per second
+        """
         return self.dfHardwareMetricsComponentOriginal(metric, component="loading")
     def dfHardwareMetricsComponentOriginal(self, metric, component="loading"):
+        """
+        Monitoring metric of a component for all connections, by their original names.
+
+        Reads ``query_<component>_metric_<metric>.csv``, or joins the files per connection and writes it. Metrics of a
+        component are fetched before Bexhoma renames a connection, so the files are named after ``orig_name``;
+        connections of the same origin appear once.
+
+        :param metric: Name of the metric
+        :param component: ``loading``, ``benchmarking``, ``loader``, ``benchmarker`` or ``datagenerator``
+        :return: DataFrame, one row per original connection, one column per second; empty if there are no files
+        """
         #filename = self.benchmarker.path+'/query_loading_metric_'+str(metric)+'.csv'
         filename = f"{self.benchmarker.path}/query_{component}_metric_{metric}.csv"
         #print(filename)
@@ -569,8 +695,23 @@ class metrics():
         #print(df_all)
         return df_all.T
     def dfHardwareMetricsBenchmarking(self, metric):
+        """
+        Monitoring metric of the SUT during benchmarking, see dfHardwareMetricsComponentOriginal().
+
+        :param metric: Name of the metric
+        :return: DataFrame, one row per connection, one column per second
+        """
         return self.dfHardwareMetricsComponentOriginal(metric, component="benchmarking")
     def dfHardwareMetricsComponent(self, metric, component="benchmarking"):
+        """
+        Monitoring metric of a component for all connections, by their current names.
+
+        Like dfHardwareMetricsComponentOriginal(), but the files per connection are named after the connection.
+
+        :param metric: Name of the metric
+        :param component: Name of the component, e.g. ``benchmarking``
+        :return: DataFrame, one row per connection, one column per second; empty if there are no files
+        """
         filename = f"{self.benchmarker.path}/query_{component}_metric_{metric}.csv"
         if os.path.isfile(filename) and not self.benchmarker.overwrite:
             df_all = metrics.loadMetricsDataframe(filename)
@@ -596,6 +737,13 @@ class metrics():
         return df_all.T
 
 def clean_dataframe(dataframe):
+    """
+    Moves the values of each row behind its leading zeros to the start and replaces 0 by NaN, e.g. for GPU
+    utilization. Uses ``Series.append()``, which pandas 2 removed, so it raises AttributeError. Not used in the package.
+
+    :param dataframe: DataFrame, one row per connection
+    :return: DataFrame
+    """
     # helps evaluating GPU util
     # removes leading zeros in each row
     # shifts values > 0 to the beginning
