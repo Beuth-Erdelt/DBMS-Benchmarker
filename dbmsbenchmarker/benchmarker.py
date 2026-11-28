@@ -213,7 +213,7 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         end = default_timer()
         durationConnect = 1000.0*(end - start)
     if BENCHMARKER_VERBOSE_PROCESS:
-        print(("singleRun batch size %i: " % len(numRuns)))  # noqa: UP031
+        print(f"singleRun batch size {len(numRuns):d}: ")
     if durationConnect > 0:
         if not BENCHMARKER_VERBOSE_NONE:
             print(f"numRun {'/'.join([str(i+1) for i in numRuns])}: connection [ms]: {durationConnect}")
@@ -239,7 +239,7 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         return str(value)
     # perform runs for this connection
     for numRun in numRuns:
-        workername = "numRun %i: " % (numRun+1)  # noqa: UP031
+        workername = f"numRun {numRun+1:d}: "
         queryString = inputConfig[numRun].queryString
         #print(workername+queryString)
         query = tools.query(inputConfig[numRun].queryConfig)
@@ -442,7 +442,7 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
     tools.dbms(connectiondata)
     # perform runs for this connection
     for numRun in numRuns:
-        workername = "numRun %i: " % (numRun+1)  # noqa: UP031
+        workername = f"numRun {numRun+1:d}: "
         query = tools.query(inputConfig[numRun].queryConfig)
         error = ""
         try:
