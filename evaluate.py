@@ -21,7 +21,6 @@ import pandas as pd
 from operator import itemgetter
 import argparse
 
-import ast
 def convertToInt(var):
     """
     Converts variable to float.
@@ -33,7 +32,7 @@ def convertToInt(var):
     #print(type(var))
     try:
         return int(var)
-    except Exception as e:  # noqa: F841
+    except Exception:
         #print(str(e))
         #print("Not convertible")
         #print(var)
@@ -83,7 +82,7 @@ if __name__ == '__main__':
             data = df.values
             if len(data) > 0:
                 # there are warnings: and sum([len(v) for k,v in list_warnings.items()]) > 0:
-                print("\n===Q{}: {}===".format(numQuery, query.title))
+                print(f"\n===Q{numQuery}: {query.title}===")
                 print(list_warnings)
                 pd.set_option('display.max_colwidth', None)
                 pd.set_option('display.max_rows', None)
@@ -159,11 +158,11 @@ if __name__ == '__main__':
                             diff = False
                             for c,d in df2.items():
                                 if not inspector.getDifference12(df,d).empty:  # noqa: F405
-                                    print("Storage has more than {}:".format(c))
+                                    print(f"Storage has more than {c}:")
                                     print(inspector.getDifference12(df,d))  # noqa: F405
                                     diff = True
                                 if not inspector.getDifference12(d,df).empty:  # noqa: F405
-                                    print("{} has more than storage".format(c))
+                                    print(f"{c} has more than storage")
                                     print(inspector.getDifference12(d,df))  # noqa: F405
                                     diff = True
                             #print("data", df,df2)
@@ -186,7 +185,7 @@ if __name__ == '__main__':
             df2_errors = df2_errors.T.sort_index()
             pd.set_option('display.max_colwidth', None)
             if not df2_errors.empty:
-                print("===Q{}: {}===".format(numQuery, query.title))
+                print(f"===Q{numQuery}: {query.title}===")
                 print(df2_errors)
     elif args.mode == 'warnings':
         print(evaluate.get_total_errors())
@@ -201,7 +200,7 @@ if __name__ == '__main__':
             df2_warnings = df2_warnings.T.sort_index()
             pd.set_option('display.max_colwidth', None)
             if not df2_warnings.empty:
-                print("===Q{}: {}===".format(numQuery, query.title))
+                print(f"===Q{numQuery}: {query.title}===")
                 print(df2_warnings)
     elif args.mode == 'query':
         query = evaluate.get_querystring(int(args.query), args.connection, int(args.num_run))

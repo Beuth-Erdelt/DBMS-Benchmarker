@@ -57,7 +57,6 @@ def result():
     # load it
     evaluate.load_experiment(code)
 
-    from operator import itemgetter
 
     list_connections = evaluate.get_experiment_list_connections()
     list_queries = evaluate.get_experiment_list_queries()
@@ -81,7 +80,7 @@ def result():
         #data = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data]
         #print(data)
         if len(data) > 0 and sum([len(v) for k,v in list_warnings.items()]) > 0:
-            print("===Q{}===".format(numQuery))
+            print(f"===Q{numQuery}===")
             print(list_warnings)
             data_sorted = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]  # noqa: F405
             df = pd.DataFrame(data_sorted, columns=df.columns)
@@ -126,9 +125,9 @@ def result():
                             else:
                                 df2[c] = pd.DataFrame()
                         for c,d in df2.items():
-                            print("Storage has more than {}:".format(c))
+                            print(f"Storage has more than {c}:")
                             print(inspector.getDifference12(df,d))  # noqa: F405
-                            print("{} has more than storage".format(c))
+                            print(f"{c} has more than storage")
                             print(inspector.getDifference12(d,df))  # noqa: F405
                         if len(df2) > 0:
                             break

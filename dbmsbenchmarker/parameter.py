@@ -61,7 +61,7 @@ def generateParameters(parameters, number):
         #print(k)
         result.append({})
         for k, v in parameters.items():
-            if not 'size' in v:  # noqa: E713
+            if 'size' not in v:
                 v['size'] = 1
             #print(i)
             w = randomizer(v).value

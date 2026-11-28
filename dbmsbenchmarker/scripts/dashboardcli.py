@@ -33,7 +33,6 @@ import pandas as pd
 #import layout
 from dbmsbenchmarker import *  # noqa: F403
 
-from flask_caching import Cache
 import argparse
 import json
 import time
@@ -92,7 +91,7 @@ def load_experiment(code: str) -> inspector.inspector:  # noqa: F405
     try:
         if evaluate.get_experiment_workload_properties()['code'] != code:
             evaluate.load_experiment(code)
-    except:  # noqa: E722
+    except Exception:
         evaluate.load_experiment(code)
     return evaluate
 
@@ -798,7 +797,6 @@ class Graph:
                                      hoverinfo='x+y+text',
                                      hovertext=index))
 
-            legend_title_text = self.colorby  # noqa: F841
 
         else:
             color, df = self.color_switch('Connection', df, e)
@@ -934,7 +932,7 @@ class Graph:
                                 try:
                                     numQuery = int(column.replace('Q', ''))
                                     error = e.get_error(numQuery=numQuery, connection=index)
-                                except:  # noqa: E722
+                                except Exception:
                                     error = 'ERROR'
 
                                 df_text.at[index, column] = error
@@ -958,7 +956,7 @@ class Graph:
                                 try:
                                     numQuery = int(column.replace('Q', ''))
                                     warning = e.get_warning(numQuery=numQuery, connection=index)
-                                except:  # noqa: E722
+                                except Exception:
                                     warning = 'WARNING'
 
                                 df_text.at[index, column] = warning
@@ -1343,7 +1341,7 @@ def load_selected_experiment(selected_rows, table_data, session_id):
 
     code = table_data[selected_rows[0]]['id']
 
-    e = load_experiment(code)  # noqa: F841
+    load_experiment(code)
     return code
 
 
@@ -2511,7 +2509,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
                 style_cell={'textAlign': 'left'},
                 page_action='none',
                 style_table={
-                    'maxHeight': f'100%',  # noqa: F541
+                    'maxHeight': '100%',
                     'overflowY': 'scroll'
                 },
                 columns=[{'name': i, 'id': i} for i in datastorage_df.reset_index().columns],
@@ -2536,7 +2534,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
                 style_cell={'textAlign': 'left'},
                 page_action='none',
                 style_table={
-                    'maxHeight': f'100%',  # noqa: F541
+                    'maxHeight': '100%',
                     'overflowY': 'scroll'
                 },
                 columns=[{'name': i.capitalize(), 'id': i} for i in
@@ -2576,7 +2574,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
                 style_cell={'textAlign': 'left'},
                 page_action='none',
                 style_table={
-                    'maxHeight': f'100%',  # noqa: F541
+                    'maxHeight': '100%',
                     'overflowY': 'scroll'
                 },
                 columns=resultset_dict_table_columns,
@@ -3166,12 +3164,11 @@ def render_favorites_table(code, favorites):
         return no_update, {'display': 'none'}
 
     data = []
-    tooltip_data = []  # noqa: F841
     for key, value in favorites[code].items():
 
         try:
             t_create = time.strftime("%H:%M:%S, %d.%m.%Y", tuple(value.get('t_create')))
-        except:  # noqa: E722
+        except Exception:
             t_create = 'None'
 
         d = dict(fav_id=key,
@@ -3367,7 +3364,7 @@ def startup():
         VALID_USERNAME_PASSWORD_PAIRS = { # Keep this out of source code repository - save in a file or a database
             args.user: args.password
         }
-        auth = dash_auth.BasicAuth(  # noqa: F841
+        dash_auth.BasicAuth(
             app,
             VALID_USERNAME_PASSWORD_PAIRS
         )

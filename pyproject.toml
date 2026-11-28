@@ -75,9 +75,10 @@ patch = ["subprocess"]
 sigterm = true
 
 [tool.coverage.report]
-# Floor just below the coverage reached (47.0% on 2026-11-28, after the root scripts became
-# wrappers of the package's commands); raise it when tests are added.
-fail_under = 46
+# Floor just below the coverage in CI (45.4% on 2026-11-28, after the ruff clean-ups removed
+# covered lines); measure it in CI, local runs on Windows cover more. Raise it when tests
+# are added.
+fail_under = 45
 show_missing = false
 skip_empty = true
 
@@ -85,8 +86,8 @@ skip_empty = true
 # Checks part of the style rules of docs/CONTRIBUTING.md; the rule set is that of
 # Bexhoma. Existing findings carry a "# noqa: <rule>" comment, so CI fails only on
 # new ones; clean-ups remove those comments rule by rule.
-# Not selected yet, to be fixed in bulk first: F401 unused imports, UP032
-# .format() instead of f-string, E501 long lines.
+# Not selected yet: E501 long lines.
+
 [tool.ruff]
 line-length = 120
 target-version = "py310"
@@ -101,4 +102,3 @@ select = [
     "B006",                     # mutable default argument
     "UP031", "UP032",           # % formatting, .format() instead of f-string
 ]
-ignore = ["F401", "UP032"]

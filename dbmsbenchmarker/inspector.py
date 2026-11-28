@@ -15,20 +15,17 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-import pickle
-from tabulate import tabulate
 import pandas as pd
 from os import listdir, stat
 from os.path import isdir, isfile, join
 import sys
-import ast
 from colour import Color
 from numpy import nan
-from datetime import datetime, timezone
+from datetime import datetime
 import copy
 import re
 
-from dbmsbenchmarker import benchmarker, tools, evaluator, monitor
+from dbmsbenchmarker import benchmarker, tools, evaluator, monitor  # noqa: F401
 
 color_ranges = [
     ["#ff0000", "#ffcccc"],
@@ -177,7 +174,7 @@ class inspector():
                 dbms_name = d['docker_alias']
             else:
                 dbms_name = d['docker']
-            if not dbms_name in dbms_list:  # noqa: E713
+            if dbms_name not in dbms_list:
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
         return dbms_list
@@ -186,7 +183,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             dbms_name = d['script'] if 'script' in d else ''
-            if not dbms_name in dbms_list:  # noqa: E713
+            if dbms_name not in dbms_list:
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
         return dbms_list
@@ -200,7 +197,7 @@ class inspector():
         # dict of lists of node
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
-            if not d['connectionmanagement'][property] in dbms_list:  # noqa: E713
+            if d['connectionmanagement'][property] not in dbms_list:
                 dbms_list[d['connectionmanagement'][property]] = []
             dbms_list[d['connectionmanagement'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -211,7 +208,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'parameter' in d and property in d['parameter']:
-                if not d['parameter'][property] in dbms_list:  # noqa: E713
+                if d['parameter'][property] not in dbms_list:
                     dbms_list[d['parameter'][property]] = []
                 dbms_list[d['parameter'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -222,7 +219,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and property in d['hostsystem']:
-                if not d['hostsystem'][property] in dbms_list:  # noqa: E713
+                if d['hostsystem'][property] not in dbms_list:
                     dbms_list[d['hostsystem'][property]] = []
                 dbms_list[d['hostsystem'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -233,7 +230,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and 'resources' in d['hostsystem'] and 'requests' in d['hostsystem']['resources'] and property in d['hostsystem']['resources']['requests']:
-                if not d['hostsystem']['resources']['requests'][property] in dbms_list:  # noqa: E713
+                if d['hostsystem']['resources']['requests'][property] not in dbms_list:
                     dbms_list[d['hostsystem']['resources']['requests'][property]] = []
                 dbms_list[d['hostsystem']['resources']['requests'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -244,7 +241,7 @@ class inspector():
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
             if 'hostsystem' in d and 'resources' in d['hostsystem'] and 'limits' in d['hostsystem']['resources'] and property in d['hostsystem']['resources']['limits']:
-                if not d['hostsystem']['resources']['limits'][property] in dbms_list:  # noqa: E713
+                if d['hostsystem']['resources']['limits'][property] not in dbms_list:
                     dbms_list[d['hostsystem']['resources']['limits'][property]] = []
                 dbms_list[d['hostsystem']['resources']['limits'][property]].append(str(c))
         if len(dbms_list) == 0:
@@ -258,7 +255,7 @@ class inspector():
         for i,j in list_connections.items():
             list_colors.append(list(Color(color_ranges[num_colorset][0]).range_to(Color(color_ranges[num_colorset][1]), len(j))))
             for k,c in enumerate(j):
-                dbms_colors[c] = '#%02x%02x%02x' % (int(255*list_colors[num_colorset][k].red), int(255*list_colors[num_colorset][k].green), int(255*list_colors[num_colorset][k].blue))  # noqa: UP031
+                dbms_colors[c] = f'#{int(255*list_colors[num_colorset][k].red):02x}{int(255*list_colors[num_colorset][k].green):02x}{int(255*list_colors[num_colorset][k].blue):02x}'
             num_colorset = num_colorset + 1
         return dbms_colors
     def get_experiment_connection_properties(self, connection=None):
@@ -331,7 +328,7 @@ class inspector():
                 orig_name = c['orig_name']
             else:
                 orig_name = c['name']
-            if not orig_name in dbms_list:  # noqa: E713
+            if orig_name not in dbms_list:
                 dbms_list[orig_name] = [c['name']]
             else:
                 dbms_list[orig_name].append(c['name'])
@@ -350,7 +347,6 @@ class inspector():
         df_results = pd.DataFrame()
         df_results_stats = pd.DataFrame()
         df_groups = df_melted.groupby('DBMS')
-        group_list = list(df_groups.groups.keys())  # noqa: F841
         for group in df_groups:
             df_dbms = pd.DataFrame(group[1]['value']).T
             df_dbms.index = [group[0]]
@@ -378,7 +374,7 @@ class inspector():
         column = query_aggregate
         df_aggregated = None
         for q in queries:
-            column_new = 'Q{}'.format(q+1)
+            column_new = f'Q{q+1}'
             df_measures, df_statistics = self.get_measures_and_statistics(q+1, type, name, dbms_filter, warmup, cooldown, factor_base)
             #print(df_measures, df_statistics)
             if df_statistics.empty:
@@ -507,7 +503,7 @@ class inspector():
 
         :return: List of monitoring metrics
         """
-        filename = '/query_{component}_metric_{metric}.csv'.format(component=component, metric=metric)
+        filename = f'/query_{component}_metric_{metric}.csv'
         if isfile(self.benchmarks.path+"/"+filename):
             df = pd.read_csv(self.benchmarks.path+"/"+filename).T
             #print(df)
@@ -592,7 +588,7 @@ class inspector():
         return self.queries_successful
     def get_survey_successful(self, timername=None, dbms_filter=[]):  # noqa: B006
         # list of active queries for timer e[0] = execution
-        if not timername is None:  # noqa: E714
+        if timername is not None:
             #print(self.benchmarks.timers)
             #timers = [(i, t.name) for i,t in enumerate(self.benchmarks.timers)]
             #print(timers)
@@ -658,7 +654,7 @@ class inspector():
         print(dataframe.mean(axis=1)*df_nums)
         fig = go.Figure()
         for i in range(len(dataframe.index)):
-            t = fig.add_trace(go.Scatter(x=dataframe.T.index, y=dataframe.iloc[i], name=dataframe.index[i], line=dict(color=connection_colors[dataframe.index[i]], width=1)))  # noqa: F841
-        n = fig.update_layout(yaxis=dict(range=[0,dataframe.max().max()]))  # noqa: F841
+            fig.add_trace(go.Scatter(x=dataframe.T.index, y=dataframe.iloc[i], name=dataframe.index[i], line=dict(color=connection_colors[dataframe.index[i]], width=1)))
+        fig.update_layout(yaxis=dict(range=[0,dataframe.max().max()]))
         fig.show()
 

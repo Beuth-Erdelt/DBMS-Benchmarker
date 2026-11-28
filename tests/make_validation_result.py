@@ -23,8 +23,8 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_benchmark_sqlite import REPO, find_jar, find_java  # noqa: E402
-from test_pipeline_sqlite import CODE, run_benchmarker_pods  # noqa: E402
+from test_benchmark_sqlite import REPO, find_jar, find_java
+from test_pipeline_sqlite import CODE, run_benchmarker_pods
 
 ZIP = os.path.join(REPO, 'tests', 'validations', 'sqlite_pipeline.zip')
 NEUTRAL_DATABASE = '/data/shop.db'
