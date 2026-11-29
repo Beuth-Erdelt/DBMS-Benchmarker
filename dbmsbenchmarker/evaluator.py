@@ -493,7 +493,8 @@ class evaluator():
             #pprint.pprint(evaluation, f)
         filename = self.benchmarker.path+'/evaluation.json'
         with open(filename, 'w') as f:
-            json.dump(evaluation, f)
+            # NaN is not valid JSON (JSON.parse, jq): a missing value is written as null
+            json.dump(finite_or_none(evaluation), f, allow_nan=False)
         return evaluation
     def load(self, silent=False):
         """
@@ -536,6 +537,23 @@ class evaluator():
             #else:
             #    print('  ' * indent + str(key) + ":" + str(value))
 
+def finite_or_none(obj):
+    """
+    A copy of obj in which every float that is NaN or infinite is None, in dicts, lists and tuples (as lists).
+
+    JSON has no NaN: evaluation.json writes a missing value as null. The readers of the evaluation (dfMonitoringQ(),
+    dfMeasuresQ(), dfLoadingMetric(), ...) read null as NaN again.
+
+    :param obj: Dict, list or value
+    :return: Same structure
+    """
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: finite_or_none(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [finite_or_none(v) for v in obj]
+    return obj
 def pretty(d, indent=0):
     """
     Prints a dict as an indented tree, keys and values.
@@ -565,7 +583,7 @@ def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
         print(f'No hardware metrics for query {str(query)}')
         return pd.DataFrame()
     l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
-    df = pd.DataFrame(l)
+    df = pd.DataFrame(l, dtype=float)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
     df = df[numRunBegin:numRunEnd].T
@@ -585,7 +603,7 @@ def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
     #print("{}:{}".format(query, timer))
     if 'benchmarks' in evaluator.evaluation['query'][str(query)]:
         l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks'][timer]['benchmarks'].items()}  # noqa: E741
-        df = pd.DataFrame(l)
+        df = pd.DataFrame(l, dtype=float)
         numRunBegin = warmup
         numRunEnd = len(df.index)-cooldown
         df = df[numRunBegin:numRunEnd].T
@@ -604,7 +622,7 @@ def dfLatQ(query, warmup=0, cooldown=0):
     :return: DataFrame in ms, one row per connection, one column per run
     """
     l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks']['run']['benchmarks'].items()}  # noqa: E741
-    df = pd.DataFrame(l)
+    df = pd.DataFrame(l, dtype=float)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
     df = df[numRunBegin:numRunEnd].T
@@ -799,7 +817,7 @@ def dfLoadingMetric(evaluation, metric):
     :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
     """
     if 'loadingmetrics' in evaluation['general'] and metric in evaluation['general']['loadingmetrics']:
-        df = pd.DataFrame.from_dict(evaluation['general']['loadingmetrics'][metric]).transpose()
+        df = pd.DataFrame.from_dict(evaluation['general']['loadingmetrics'][metric], dtype=float).transpose()
         df.index.name = 'DBMS'
     else:
         df = pd.DataFrame()
@@ -813,7 +831,7 @@ def dfStreamingMetric(evaluation, metric):
     :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
     """
     if 'streamingmetrics' in evaluation['general'] and metric in evaluation['general']['streamingmetrics']:
-        df = pd.DataFrame.from_dict(evaluation['general']['streamingmetrics'][metric]).transpose()
+        df = pd.DataFrame.from_dict(evaluation['general']['streamingmetrics'][metric], dtype=float).transpose()
         df.index.name = 'DBMS'
     else:
         df = pd.DataFrame()
@@ -827,7 +845,7 @@ def dfLoaderMetric(evaluation, metric):
     :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
     """
     if 'loadermetrics' in evaluation['general'] and metric in evaluation['general']['loadermetrics']:
-        df = pd.DataFrame.from_dict(evaluation['general']['loadermetrics'][metric]).transpose()
+        df = pd.DataFrame.from_dict(evaluation['general']['loadermetrics'][metric], dtype=float).transpose()
         df.index.name = 'DBMS'
     else:
         df = pd.DataFrame()
@@ -841,7 +859,7 @@ def dfBenchmarkerMetric(evaluation, metric):
     :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
     """
     if 'benchmarkermetrics' in evaluation['general'] and metric in evaluation['general']['benchmarkermetrics']:
-        df = pd.DataFrame.from_dict(evaluation['general']['benchmarkermetrics'][metric]).transpose()
+        df = pd.DataFrame.from_dict(evaluation['general']['benchmarkermetrics'][metric], dtype=float).transpose()
         df.index.name = 'DBMS'
     else:
         df = pd.DataFrame()
@@ -855,7 +873,7 @@ def dfDatageneratorMetric(evaluation, metric):
     :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
     """
     if 'datageneratormetrics' in evaluation['general'] and metric in evaluation['general']['datageneratormetrics']:
-        df = pd.DataFrame.from_dict(evaluation['general']['datageneratormetrics'][metric]).transpose()
+        df = pd.DataFrame.from_dict(evaluation['general']['datageneratormetrics'][metric], dtype=float).transpose()
         df.index.name = 'DBMS'
     else:
         df = pd.DataFrame()

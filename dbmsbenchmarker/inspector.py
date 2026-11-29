@@ -1037,29 +1037,34 @@ class inspector():
         """
         Leaves out the extension interval of the monitoring (``extend`` of a connection) before and after a query.
 
-        The columns of the first and last ``extend`` seconds are left out. A connection whose monitoring ends earlier
-        (it has missing values at the end) gets its own last ``extend`` values set to NaN.
+        Each connection uses its own ``extend``: its first ``extend`` values and the ``extend`` values up to its last
+        value are set to NaN. The end is the last value, because the monitoring of connections can have different
+        lengths. Columns that are then NaN for all connections are left out at both ends; a gap in the middle stays.
+        Without ``extend``, nothing is left out.
 
         :param dataframe: DataFrame of get_hardware_metrics(); it is not changed
-        :return: DataFrame without the columns of the extension interval
+        :return: DataFrame without the extension interval
         """
         dataframe = dataframe.copy()
-        # remove extend for statistics
+        masked = False
         for c, connection in self.benchmarks.dbms.items():
-            if 'monitoring' in connection.connectiondata and 'extend' in connection.connectiondata['monitoring']:
-                add_interval = int(connection.connectiondata['monitoring']['extend'])
-            else:
-                add_interval = 0
-            if c in dataframe.index and add_interval > 0:
-                x = dataframe.loc[c].last_valid_index()
-                if x is not None:
-                    # in one step: a row taken out of the dataframe is a copy with pandas 3 (copy-on-write)
-                    dataframe.loc[c, x-add_interval+1:x] = nan
-        dataframe = dataframe.loc[:,add_interval:len(dataframe.columns)-add_interval-1]
-        #df_all.columns = df_all.columns.map(mapper=(lambda i: i-add_interval))
-        #dataframe = dataframe.T.reset_index().T
-        #print(dataframe)
-        return dataframe
+            add_interval = int(connection.connectiondata.get('monitoring', {}).get('extend', 0))
+            if add_interval <= 0 or c not in dataframe.index:
+                continue
+            row = dataframe.index.get_loc(c)
+            valid = dataframe.iloc[row].notna().to_numpy().nonzero()[0]
+            if len(valid) == 0:
+                continue
+            # in one step each: a row taken out of the dataframe is a copy with pandas 3 (copy-on-write)
+            dataframe.iloc[row, 0:add_interval] = nan
+            dataframe.iloc[row, max(0, valid[-1]-add_interval+1):valid[-1]+1] = nan
+            masked = True
+        if not masked:
+            return dataframe
+        columns = dataframe.notna().any(axis=0).to_numpy().nonzero()[0]
+        if len(columns) == 0:
+            return dataframe.iloc[:, 0:0]
+        return dataframe.iloc[:, columns[0]:columns[-1]+1]
     def get_querystring(self, numQuery, connectionname, numRun):
         """
         Query text a connection sent in a run, with the parameters of the run.

@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 import requests
+from math import nan
 import pandas as pd
 from datetime import datetime
 import matplotlib.pyplot as plt
@@ -136,7 +137,9 @@ class metrics():
         :param time_end: End, Unix time in seconds
         :param step: Seconds between two values
         :param connection: Name of the connection, for log messages
-        :return: List of (time, value) pairs, one per second; 0 where Prometheus has no value or the request failed
+        :return: List of (time, value) pairs, one per step from time_start to time_end; NaN where Prometheus has no
+            value (also for all steps if there is no series); None if a request failed (HTTP error, no valid
+            ``query_range`` result, an exception)
         """
         limit = metrics.url_limits.get(url)
         if limit is None:
@@ -150,7 +153,8 @@ class metrics():
         if connection:
             metric_label = f"{metric_label} for connection {connection}"
         def fetch_interval(time_start, time_end, step):
-            """Values of one request, at most 9000 s; the missing end is filled with 0."""
+            """Values of one request (at most 9000 s) at time_start + k * step, NaN where Prometheus has no value;
+            None if the request failed."""
             query = 'query_range'#?query='+metric['query']+'&start='+str(time_start)+'&end='+str(time_end)+'&step='+str(self.step)
             params = {
                 'query': metric['query'],
@@ -160,38 +164,39 @@ class metrics():
             }
             logging.debug("Querying metrics: "+url+query, params)
             logging.debug(params)
-            #headers = {'Authorization': self.token}
-            l = [(t,0) for t in range(time_start, time_end+1)]#[(time_start,0)]  # noqa: E741
-            #return l
-            #print(self.url+query)
+            # Prometheus evaluates the query at exactly time_start + k * step
+            steps = range(time_start, time_end+1, step)
             try:
-                #r = requests.post(self.url+query)#, headers=headers)
-                r = requests.get(url+query, params=params)#, headers=headers)
-                #print(r.json())
-                if isinstance(r.json(), dict) and 'data' in r.json() and 'result' in r.json()['data'] and len(r.json()['data']['result']) > 0:
-                    l = r.json()['data']['result'][0]['values']  # noqa: E741
-                    # missing values due to end of monitoring?
-                    n = time_end-time_start-len(l)+1
-                    l2 = [(t+len(l)+time_start, 0) for t in range(n)]
-                    l = l + l2  # noqa: E741
-                else:
-                    #print(metric, url+query, r.json())
-                    l = [(t,0) for t in range(time_start, time_end+1)]#[(time_start,0)]  # noqa: E741
-                    logging.error(f'Metrics missing for {metric_label}: {url}{query}')
-                    logging.error(r.text)
+                r = requests.get(url+query, params=params)
+                body = r.json()
             except Exception as e:
                 logging.exception(f'Caught an error fetching {metric_label}: {str(e)}')
-            return l
-        # split the time span into max 9000s intervals
+                return None
+            valid = r.status_code == 200 and isinstance(body, dict) and body.get('status') == 'success' \
+                and isinstance(body.get('data'), dict) and isinstance(body['data'].get('result'), list)
+            if valid and len(body['data']['result']) > 0:
+                # a point exists only at the steps where the series exists, e.g. not while a container restarts
+                values = {int(float(t)): v for t, v in body['data']['result'][0]['values']}
+                return [(t, values.get(t, nan)) for t in steps]
+            logging.error(f'Metrics missing for {metric_label}: {url}{query}')
+            logging.error(r.text)
+            if valid:
+                # no series in the window: no value, which is not a measured 0
+                return [(t, nan) for t in steps]
+            return None
+        # split the time span into requests of at most 9000 s, each starting on a step
         list_values = []
-        max_span_len = 9000
+        max_span_len = 9000//step*step if step <= 9000 else step
         span = time_end - time_start
         intervals = span//max_span_len+1
         for i in range(0, intervals):
-            time_interval_start = i*9000 + time_start
-            time_interval_end = min((i+1)*9000-1, span) + time_start
+            time_interval_start = i*max_span_len + time_start
+            time_interval_end = min((i+1)*max_span_len-1, span) + time_start
             print(f"Fetch metric interval {time_interval_start} to {time_interval_end} = {time_interval_end - time_interval_start} s span")
             list_values_interval = fetch_interval(time_interval_start, time_interval_end, step)
+            if list_values_interval is None:
+                # one failed request: the window is incomplete, so nothing is returned for it
+                return None
             list_values = list_values + list_values_interval
         return list_values
     @staticmethod
@@ -302,7 +307,9 @@ class metrics():
         Monitoring metric of a connection for a time span, from its CSV file or else from Prometheus.
 
         The span is shifted by ``monitoring.shift`` (or ``grafanashift``) and extended by ``monitoring.extend`` seconds on
-        both sides. Fetched values are stored in ``query_<query>_metric_<metric_code>_<connection>.csv``.
+        both sides. Fetched values are stored in ``query_<query>_metric_<metric_code>_<connection>.csv``, one row per
+        second of the window; a second without a value is empty (NaN), see getMetrics(). If the request failed, no file
+        is written and the metric is fetched again next time.
 
         :param query: Number of a query, or the name of a phase such as ``loading``
         :param metric_code: Name of the metric
@@ -315,7 +322,7 @@ class metrics():
         :param metrics_query_path: Key in ``monitoring`` holding PromQL queries that override the defaults
         :param component: Only metrics of this component (key ``component`` of a metric); '' for all
         :return: DataFrame, one column named after the connection, one row per second; empty if the connection has no
-            monitoring, is inactive, or the metric is inactive or of another component
+            monitoring, is inactive, the metric is inactive or of another component, or the request failed
         """
         # metrics_query_path = where to find the promql paths in connectiondata (metrics for components managed by bexhoma, metrics_special otherwise)
         #for m, metric in metrics.metrics.items():
@@ -388,6 +395,9 @@ class metrics():
                     else:
                         url_to_query = url
                     values = metrics.getMetrics(url_to_query, metric, time_start, time_end, connection=connection)
+                    if values is None:
+                        # the request failed: no file, so that a later run fetches the metric again
+                        return pd.DataFrame()
                     df = metrics.metricsToDataframe(metric, values)
                     df.columns=[connection]
                     metrics.saveMetricsDataframe(csvfile, df)
@@ -490,7 +500,8 @@ class metrics():
         """
         Mean of each metric per connection over the queries all connections ran successfully.
 
-        The extension interval (``monitoring.extend``) is left out at the start. The result is kept in the class
+        The mean is taken over the values of all these queries; a second without a value (NaN) does not count. The
+        extension interval (``monitoring.extend``) is left out at both ends of each query. The result is kept in the class
         attribute ``metrics.m_avg`` and returned again on the next call for the same experiment (benchmarker);
         another experiment gets its own. benchmarker.generateReportsAll() resets it.
 
@@ -535,9 +546,11 @@ class metrics():
                                     df = self.loadMetricsDataframe(csvfile)
                                     #df = pd.read_csv(csvfile)
                                     #print(df)
-                                    m_n[c][m] += len(df.index)-add_interval
-                                    # one column, the connection; float() of a Series fails with pandas 3
-                                    m_sum[c][m] += float(df.iloc[add_interval:m_n[c][m]+add_interval].sum().iloc[0])
+                                    # without the extension interval at both ends; one column, the connection
+                                    values = df.iloc[add_interval:max(add_interval, len(df.index)-add_interval), 0]
+                                    # a second without a value (NaN, a gap) counts neither in the sum nor in the number
+                                    m_n[c][m] += int(values.count())
+                                    m_sum[c][m] += float(values.sum())
                                     #print(m_n)
         metrics.m_avg = {c:{m:float(m_sum[c][m]/v) if v > 0 else 0 for m,v in a.items()} for c,a in m_n.items()}
         metrics.m_avg_of = self.benchmarker
