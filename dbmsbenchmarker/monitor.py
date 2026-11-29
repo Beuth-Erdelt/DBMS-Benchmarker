@@ -500,7 +500,8 @@ class metrics():
         """
         Mean of each metric per connection over the queries all connections ran successfully.
 
-        The extension interval (``monitoring.extend``) is left out at the start. The result is kept in the class
+        The mean is taken over the values of all these queries; a second without a value (NaN) does not count. The
+        extension interval (``monitoring.extend``) is left out at both ends of each query. The result is kept in the class
         attribute ``metrics.m_avg`` and returned again on the next call for the same experiment (benchmarker);
         another experiment gets its own. benchmarker.generateReportsAll() resets it.
 
@@ -545,9 +546,11 @@ class metrics():
                                     df = self.loadMetricsDataframe(csvfile)
                                     #df = pd.read_csv(csvfile)
                                     #print(df)
-                                    m_n[c][m] += len(df.index)-add_interval
-                                    # one column, the connection; float() of a Series fails with pandas 3
-                                    m_sum[c][m] += float(df.iloc[add_interval:m_n[c][m]+add_interval].sum().iloc[0])
+                                    # without the extension interval at both ends; one column, the connection
+                                    values = df.iloc[add_interval:max(add_interval, len(df.index)-add_interval), 0]
+                                    # a second without a value (NaN, a gap) counts neither in the sum nor in the number
+                                    m_n[c][m] += int(values.count())
+                                    m_sum[c][m] += float(values.sum())
                                     #print(m_n)
         metrics.m_avg = {c:{m:float(m_sum[c][m]/v) if v > 0 else 0 for m,v in a.items()} for c,a in m_n.items()}
         metrics.m_avg_of = self.benchmarker
