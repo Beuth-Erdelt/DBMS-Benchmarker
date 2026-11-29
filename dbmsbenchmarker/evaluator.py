@@ -635,7 +635,7 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
 
     A value 0 counts as missing. With ``drop_nan``, a column (run) in which a value is missing is left out for all
     rows. The statistics are n, Mean, Std Dev (population), cv [%], Median, iqr, qcod [%], Min, Max, Range, Geo
-    (geometric mean of the values > 0), 1st, Last, Sum, P25, P75, P90, P95.
+    (geometric mean of the values > 0), 1st, Last (the first and last value), Sum, P25, P75, P90, P95.
 
     :param dataframe: DataFrame, one row per connection, one column per measure
     :param drop_nan: Leave out the columns with missing values
@@ -660,8 +660,9 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     stat_95 = df.quantile(0.95)
     stat_min = df.min()
     stat_max = df.max()
-    stat_first = df.iloc[0]
-    stat_last = df.iloc[len(df.dropna().index)-1]
+    # first and last value of each connection; a run without a value (NaN) is skipped
+    stat_first = df.bfill().iloc[0]
+    stat_last = df.ffill().iloc[-1]
     stat_sum = df.sum()
     #stat_geo = np.exp(np.log(df.prod(axis=0))/df.notna().sum(1))
     #print("Geo", df)

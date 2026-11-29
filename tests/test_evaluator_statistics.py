@@ -45,6 +45,32 @@ class AddStatisticsTest(unittest.TestCase):
         self.assertTrue(evaluator.addStatistics(pd.DataFrame([[0.0]], index=['A'])).empty)
 
 
+class FirstLastTest(unittest.TestCase):
+    """1st and Last are the first and last value of each connection, also with missing values (drop_nan=False)."""
+
+    def statistics(self, rows):
+        df = pd.DataFrame(rows, index=['A', 'B'])
+        return evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
+
+    def test_without_missing_values(self):
+        df = self.statistics([[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]])
+        self.assertEqual(df['1st'].tolist(), [1.0, 5.0])
+        self.assertEqual(df['Last'].tolist(), [4.0, 8.0])
+
+    def test_missing_value_in_the_middle(self):
+        # 0 is a missing value; B misses a run in the middle
+        df = self.statistics([[1.0, 2.0, 3.0, 4.0], [5.0, 0.0, 7.0, 8.0]])
+        self.assertEqual(df['Last'].tolist(), [4.0, 8.0])
+
+    def test_missing_value_at_the_start(self):
+        df = self.statistics([[1.0, 2.0, 3.0, 4.0], [0.0, 6.0, 7.0, 8.0]])
+        self.assertEqual(df['1st'].tolist(), [1.0, 6.0])
+
+    def test_missing_value_at_the_end(self):
+        df = self.statistics([[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 0.0]])
+        self.assertEqual(df['Last'].tolist(), [4.0, 7.0])
+
+
 class AddFactorTest(unittest.TestCase):
 
     def test_factor_relative_to_the_smallest_and_sorted(self):
