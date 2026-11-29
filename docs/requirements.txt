@@ -3,10 +3,10 @@ sphinx-rtd-theme
 sphinx-mdinclude
 requests>=2.34.2 # not directly required, pinned by Snyk to avoid a vulnerability
 dbmsbenchmarker
-urllib3>=2.6.0 # not directly required, pinned by Snyk to avoid a vulnerability
-werkzeug>=3.1.5 # not directly required, pinned by Snyk to avoid a vulnerability
+urllib3>=2.8.0 # not directly required, pinned by Snyk to avoid a vulnerability
+werkzeug>=3.1.9 # not directly required, pinned by Snyk to avoid a vulnerability
 fonttools>=4.43.0 # not directly required, pinned by Snyk to avoid a vulnerability
-numpy>=1.22.2 # not directly required, pinned by Snyk to avoid a vulnerability
-zipp>=3.19.1 # not directly required, pinned by Snyk to avoid a vulnerability
+numpy>=2.5.5 # not directly required, pinned by Snyk to avoid a vulnerability
+zipp>=4.1.2 # not directly required, pinned by Snyk to avoid a vulnerability
 pillow>=13.0.0 # not directly required, pinned by Snyk to avoid a vulnerability
-mistune>=3.3.4 # not directly required, pinned by Snyk to avoid a vulnerability
+mistune>=3.4.0 # not directly required, pinned by Snyk to avoid a vulnerability

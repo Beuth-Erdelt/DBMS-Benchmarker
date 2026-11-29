@@ -29,6 +29,11 @@ import argparse
 ###################
 
 def result():
+    """
+    Command line interface that prints, for each query of an experiment, the result sets that differ.
+
+    Installed as the command ``dbmsinspect``; ``inspect.resultsets.py`` in the repository calls it.
+    """
     parser = argparse.ArgumentParser(description='A benchmark tool for RDBMS. It connects to a given list of RDBMS via JDBC and runs a given list benchmark queries. Optionally some reports are generated.')
     parser.add_argument('-r', '--result-folder', help='folder for storing benchmark result files, default is given by timestamp', default="./")
     parser.add_argument('-c', '--code', help='code of experiment', default="")

@@ -387,12 +387,13 @@ class timer():
 
 
 class query():
+    """
+    A query of the workload: its configuration from queries.config, with defaults for missing values.
+
+    :param querydict: Configuration of the query: query, numRun, numWarmup, numCooldown, timer, parameter, ...
+    """
+    # settings that override those of every query, e.g. from the command line (-pn, -sd, -dd)
     template = None
-    """
-    Container for storing queries.
-    This converts a dict read from json to an object.
-    It also checks values and sets defaults.
-    """
     def __init__(self, querydict):
         """
         Creates object and stores data given in dict into object.
@@ -753,6 +754,7 @@ class dbms():
         else:
             return False
     def isActive(self):
+        """True if the connection to the DBMS and its cursor are open."""
         return self.connection is not None and self.cursor is not None
 
 
@@ -1063,6 +1065,12 @@ class dataframehelper():
         return dataframe, title
     @staticmethod
     def DEPRECATED_timesToStatsDataFrame(times):
+        """
+        Statistics of a list of times as a DataFrame with one row. Deprecated.
+
+        :param times: List of times
+        :return: DataFrame, one column per statistic of timer.header_stats
+        """
         l = timer.getStats(times)  # noqa: E741
         # convert statistics to DataFrame
         df = pd.DataFrame.from_records([l])
@@ -1155,6 +1163,14 @@ class dataframehelper():
     DEPRECATED_addStatistics = addStatistics
     @staticmethod
     def evaluateMonitoringToDataFrame(evaluation):
+        """
+        Mean of each monitoring metric per connection, from ``dbms.<connection>.hardwaremetrics`` of an evaluation,
+        with statistics across the connections (addStatistics()). Missing values are 0.
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame, one row per connection and the statistics rows, one column per metric; empty without
+            monitoring
+        """
         df = pd.DataFrame.from_dict({c:d['hardwaremetrics'] for c,d in evaluation['dbms'].items() if 'hardwaremetrics' in d}).transpose()
         # without monitoring there is nothing to compute statistics of
         if df.empty:
@@ -1166,6 +1182,15 @@ class dataframehelper():
         df = df.map(lambda x: x if not np.isnan(x) else 0.0)
         return df
     def evaluateHostToDataFrame(evaluation):
+        """
+        Host system, price and times of each connection, with statistics across the connections (addStatistics()).
+
+        RAM is divided by 1024 * 1024, disk and datadisk by 1024; host name, CPU and GPU names, node, instance and the
+        resource requests and limits are left out.
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame, one row per connection and the statistics rows; empty without host system or prices
+        """
         df1 = pd.DataFrame.from_dict({c:d['hostsystem'] for c,d in evaluation['dbms'].items() if 'hostsystem' in d}).transpose()
         #print(df1)
         if df1.empty:
@@ -1205,6 +1230,13 @@ class dataframehelper():
         return df
     @staticmethod
     def evaluateTimerfactorsToDataFrame(evaluation, timer):
+        """
+        Factor of each connection per query for a timer: its mean divided by the smallest mean.
+
+        :param evaluation: Dict of an evaluation
+        :param timer: Timer, an object with the attribute ``name``
+        :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); None where a query has no result
+        """
         #l=e.evaluation['query'][1]['benchmarks']['execution']['statistics']
         factors = {}
         rows = []
@@ -1233,8 +1265,7 @@ class dataframehelper():
                     for j, c in enumerate(connections):
                         if c not in factors:
                             factors[c] = []
-                        else:
-                            factors[c].append(None)
+                        factors[c].append(None)
         #l={c:len(k) for c,k in factors.items()}
         #print(l)
         df = pd.DataFrame(factors)
@@ -1245,6 +1276,12 @@ class dataframehelper():
         return df
     @staticmethod
     def evaluateTPSToDataFrame(evaluation):
+        """
+        Mean throughput of the runs of each query (``throughput_run_mean_ps``).
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame in runs per second, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
+        """
         factors = {}
         rows = []
         for i,q in evaluation['query'].items():
@@ -1271,6 +1308,12 @@ class dataframehelper():
         return df
     @staticmethod
     def evaluateLatToDataFrame(evaluation):
+        """
+        Mean latency of the runs of each query (``latency_run_mean_ms`` / 1000).
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame in seconds, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
+        """
         factors = {}
         rows = []
         for i,q in evaluation['query'].items():
@@ -1301,6 +1344,12 @@ class dataframehelper():
         return df
     @staticmethod
     def evaluateQueuesizeToDataFrame(evaluation):
+        """
+        Mean queue size of each query (``queuesize_run``) as a share of the parallel clients (``numProcesses``).
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame in percent, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
+        """
         factors = {}
         rows = []
         for i,q in evaluation['query'].items():
@@ -1331,6 +1380,12 @@ class dataframehelper():
         return df
     @staticmethod
     def evaluateResultsizeToDataFrame(evaluation):
+        """
+        Size of the received result sets of each query (``received_size_byte``, 0 if unknown).
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame in bytes, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
+        """
         # heatmap of resultsize
         l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
@@ -1343,6 +1398,12 @@ class dataframehelper():
         return df
     @staticmethod
     def evaluateNormalizedResultsizeToDataFrame(evaluation):
+        """
+        Size of the received result sets divided by the smallest size > 0 per query.
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); 1.0 is the smallest, NaN for size 0
+        """
         # heatmap of (normalized) resultsize
         l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
@@ -1357,6 +1418,12 @@ class dataframehelper():
         df = df.reindex(sorted(df.columns), axis=1)
         return df
     def evaluateErrorsToDataFrame(evaluation):
+        """
+        Which connection had an error at which query.
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame of booleans, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
+        """
         # heatmap of errors
         l = {i: {c: True if 'error' in d else False for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
@@ -1368,6 +1435,12 @@ class dataframehelper():
         df = df.reindex(sorted(df.columns), axis=1)
         return df
     def evaluateWarningsToDataFrame(evaluation):
+        """
+        Which connection had a warning at which query, e.g. a different result set.
+
+        :param evaluation: Dict of an evaluation
+        :return: DataFrame of booleans, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
+        """
         # heatmap of errors
         l = {i: {c: True if 'warning' in d else False for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
@@ -1380,6 +1453,12 @@ class dataframehelper():
         return df
     @staticmethod
     def merge(*args):
+        """
+        Joins DataFrames by their index; only rows present in all of them are kept.
+
+        :param args: DataFrames
+        :return: DataFrame with the columns of all of them
+        """
         df = args[0]
         for i, df2 in enumerate(args):
             if i > 0:
@@ -1387,6 +1466,15 @@ class dataframehelper():
         return df#df1.merge(df2,left_index=True,right_index=True)
     @staticmethod
     def collect(dataframe, column, alias, dataframe_collect=None):
+        """
+        Adds a column of a DataFrame, renamed, to the DataFrame collected so far (joined by index).
+
+        :param dataframe: DataFrame holding the column
+        :param column: Name of the column; if it does not exist, nothing is added
+        :param alias: New name of the column
+        :param dataframe_collect: DataFrame collected so far, or None
+        :return: DataFrame; empty if there is nothing to collect
+        """
         if column not in dataframe.columns:
             # nothing to add
             if dataframe_collect is not None:
@@ -1400,6 +1488,13 @@ class dataframehelper():
             return df
     @staticmethod
     def getWorkflow(benchmarker):
+        """
+        Workflow of the experiment as Bexhoma records it in ``experiments.config`` of the result folder.
+
+        :param benchmarker: Benchmarker of the experiment
+        :return: DataFrame, one row per step: step, instance, volume, dbms, script, connection, delay, clients, rpc
+            (runs per connection); None if there is no such file
+        """
         #print("getWorkflow")
         filename = benchmarker.path+'/experiments.config'
         if path.isfile(filename):
@@ -1524,6 +1619,13 @@ def convertToFloat(var):
 
 # Custom key function to handle conversion for sorting
 def convert_to_rounded_float(var, decimals=2):
+    """
+    Sort key of a value: numbers before texts, numbers rounded.
+
+    :param var: A value of a result set
+    :param decimals: Number of decimal places
+    :return: ``(0, rounded float)`` if var is a number, else ``(1, str(var))``
+    """
     try:
         # Try to convert to float and return a tuple (0, float_value)
         return (0, round(float(var), decimals))
@@ -1533,6 +1635,13 @@ def convert_to_rounded_float(var, decimals=2):
 
 # Create a key function for sorting based on all elements
 def sort_key_rounded(sublist, decimal=2):
+    """
+    Sort key of a row of a result set: convert_to_rounded_float() of each value.
+
+    :param sublist: Row
+    :param decimal: Number of decimal places
+    :return: List of keys
+    """
     return [convert_to_rounded_float(item, decimal) for item in sublist]
 
 def convertToInt(var):
@@ -1562,6 +1671,7 @@ def convert_to_rounded_float_2(var, decimals=2):
     :return: The rounded float or the original value if conversion is not possible.
     """
     def safe_literal_eval(var):
+        """ast.literal_eval(), but a SyntaxWarning (e.g. an invalid escape in a string) raises ValueError."""
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always", SyntaxWarning)  # Catch all SyntaxWarnings
             try:
@@ -1655,6 +1765,13 @@ def parse_config(text):
         return ast.literal_eval(text)
 
 def joinDicts(d1, d2):
+    """
+    Merges two dicts, recursively for values that are dicts; for other values d2 wins. d1 is not changed.
+
+    :param d1: Dict
+    :param d2: Dict
+    :return: Merged dict
+    """
     result = d1.copy()
     for k, v in d2.items():
         if (k in d1 and isinstance(d1[k], dict)):
@@ -1664,6 +1781,12 @@ def joinDicts(d1, d2):
     return result
 
 def anonymize_dbms(dbms_names):
+    """
+    Names of connections replaced by their anonymized names (``dbms.anonymizer``).
+
+    :param dbms_names: List, dict (keys), DataFrame (index or columns, changed in place) or a single name
+    :return: List, dict or name; None for a DataFrame
+    """
     if type(dbms_names) == list:  # noqa: E721
         return anonymize_list(dbms_names)
     elif type(dbms_names) == dict:  # noqa: E721
@@ -1674,14 +1797,31 @@ def anonymize_dbms(dbms_names):
         return dbms.anonymizer[dbms_names]
  
 def anonymize_list(list_dbms):
+    """
+    Anonymized names of a list of connections; names without an anonymized one stay.
+
+    :param list_dbms: Names of connections
+    :return: List of names
+    """
     list_mapped = [dbms.anonymizer[l] if l in dbms.anonymizer else l for l in list_dbms]  # noqa: E741
     return list_mapped
 
 def anonymize_dict(dict_dbms):
+    """
+    Dict with its keys, names of connections, anonymized; a name without an anonymized one raises KeyError.
+
+    :param dict_dbms: Dict, connection name to value
+    :return: Dict
+    """
     list_mapped = {dbms.anonymizer[k]:v for k,v in dict_dbms.items()}
     return list_mapped
 
 def anonymize_dataframe(dataframe_dbms):
+    """
+    Anonymizes a DataFrame in place: its index if the first entry is a connection, else its columns.
+
+    :param dataframe_dbms: DataFrame
+    """
     if not dataframe_dbms.empty:
         if dataframe_dbms.index[0] in dbms.anonymizer:
             dataframe_dbms.index = dataframe_dbms.index.map(dbms.anonymizer)
@@ -1691,6 +1831,12 @@ def anonymize_dataframe(dataframe_dbms):
             #dataframe_dbms.columns = anonymize_list(dataframe_dbms.columns)
 
 def natural_sort(l):  # noqa: E741
+    """
+    Sorts strings by their numbers, not character by character: ``pod-2`` before ``pod-10``.
+
+    :param l: Strings
+    :return: Sorted list
+    """
     convert = lambda text: int(text) if text.isdigit() else text.lower()  # noqa: E731
     alphanum_key = lambda key: [convert(c) for c in re.split('([0-9]+)', key)]  # noqa: E731
     return sorted(l, key=alphanum_key)
@@ -1706,6 +1852,17 @@ from operator import itemgetter  # noqa: E402
 #code = '1613110870'
 
 def merge_partial_results(result_path, code):
+    """
+    Merges the subfolders of a result folder, one per connection (as Bexhoma's benchmarker pods write them).
+
+    Writes into the result folder: ``connections.config`` (each connection once), ``queries.config`` (only if missing),
+    ``protocol.json`` (the protocols of the subfolders, in natural order of their names; for plain values the last
+    subfolder wins), the timer files and the monitoring metrics. The result sets of the connections are compared
+    with those of the first one; a difference becomes a warning of the query, and the differing result sets are kept.
+
+    :param result_path: Folder of the result folders, ending with ``/``
+    :param code: Code of the experiment, the name of its result folder
+    """
     logger = logging.getLogger('dbmsbenchmarker')
     # result folder
     folder = result_path+code
@@ -1713,6 +1870,7 @@ def merge_partial_results(result_path, code):
     # merged connections and protocol depend on the order
     list_connections = natural_sort([f for f in listdir(folder) if isdir(join(folder, f))])
     def joinDicts(d1, d2):
+        """Merges two dicts, recursively for values that are dicts; for other values d2 wins."""
         result = d1.copy()
         for k, v in d2.items():
             if (k in d1 and isinstance(d1[k], dict)):

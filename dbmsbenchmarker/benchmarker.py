@@ -224,6 +224,10 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         if isinstance(explainTemplates, str):
             explainTemplates = [explainTemplates]
     def explainValueToText(value):
+        """
+        Text of a value of an EXPLAIN result. JDBC drivers return some types (e.g. PostgreSQL json) as Java objects;
+        their getValue() or toString() gives the text.
+        """
         # JDBC drivers often wrap non-primitive column types (e.g. Postgres json/jsonb,
         # returned by EXPLAIN (FORMAT JSON)) as a generic Java object (e.g. PGobject)
         # that jaydebeapi has no default converter for, so plain str() on it just yields
@@ -700,12 +704,22 @@ class benchmarker():
         self.timerRun.stackable = False
         self.timers = [self.timerSession, self.timerRun, self.timerExecution, self.timerTransfer, self.timerConnect]
     def store_ordering(self, ordering):
+        """
+        Stores the order in which the queries are run in the protocol, under the stream id if there is one.
+
+        :param ordering: List of query numbers
+        """
         #print("store_ordering", ordering)
         if self.stream_id is not None:
             self.protocol['ordering'][self.stream_id] = ordering
         else:
             self.protocol['ordering'] = ordering
     def init_random_seed(self, offset=0):
+        """
+        Seeds the random generator with the seed of the benchmarker (``-s``) plus an offset; nothing without a seed.
+
+        :param offset: Added to the seed, e.g. the number of a query; None uses the seed alone
+        """
         if self.seed is not None:
             if offset is not None:
                 random.seed(int(self.seed) + int(offset))
@@ -875,12 +889,14 @@ class benchmarker():
             self.dbms[c['name']] = tools.dbms(c, anonymous)
         #self.connectDBMSAll()
     def store_connectiondata(self):
+        """Writes the configuration of all connections, as the benchmarker holds it, to connections.config of the result folder."""
         connections_content = []
         for key, dbms in self.dbms.items():
             connections_content.append(dbms.connectiondata)
         #with open(self.path+'/connections_copy.config', "w") as connections_file:
         write_file_atomic(self.path+'/connections.config', str(connections_content))
     def store_querydata(self):
+        """Writes the configuration of the workload to queries.config of the result folder."""
         #print("store_querydata")
         write_file_atomic(self.path+'/queries.config', str(self.queryconfig))
     def connectDBMSAll(self):
@@ -1041,6 +1057,12 @@ class benchmarker():
                 if connectionname.lower().startswith(c.lower()):
                     queryString = q
         def parametrize(queryTemplate, numQuery, numRun):
+            """
+            The query template filled with the parameters of the run.
+
+            The parameters of the run in the protocol get ``numRun``; parameter.defaultParameters are added and win
+            over parameters of the same name.
+            """
             params = self.protocol['query'][str(numQuery)]['parameter'][numRun]
             params['numRun'] = numRun
             params = tools.joinDicts(params, parameter.defaultParameters)
@@ -1071,6 +1093,12 @@ class benchmarker():
         #   bParametrized = False
         return queryString
     def getRandomRun(self, numQuery):#, connectionname, numRun=None):
+        """
+        A random number of a run of a query, from 0 to numRun - 1.
+
+        :param numQuery: Number of the query, starting at 1
+        :return: Number of the run
+        """
         q = self.queries[numQuery-1]
         query = tools.query(q)
         numRun = math.floor(random.uniform(0,query.numRun))
@@ -1079,6 +1107,17 @@ class benchmarker():
         #return queryString, 
         return numRun
     def getConnectionManager(self, numQuery, connectionname):
+        """
+        Connection management of a query at a connection.
+
+        The settings of the benchmarker are overwritten by ``connectionmanagement`` of queries.config, then of the
+        connection, then of the query. numProcesses 0 means 1, timeout 0 means no limit, runsPerConnection 0 means all
+        runs of a client in one connection (numRun / numProcesses, rounded up).
+
+        :param numQuery: Number of the query, starting at 1
+        :param connectionname: Name of the connection
+        :return: Dict with ``numProcesses``, ``runsPerConnection``, ``timeout`` (None for no limit), ``singleConnection``
+        """
         # connection management for parallel connections
         q = self.queries[numQuery-1]
         # prepare query object
@@ -1173,6 +1212,12 @@ class benchmarker():
         result.size = l_size
         return result
     def flattenResult(self, lists):
+        """
+        Splits the outputs of runs into lists per kind; with ``-vs`` it prints number, min, max and mean of the times.
+
+        :param lists: List of singleRunOutput
+        :return: Tuple of lists: connection, execution and transfer times, errors, data, column names, sizes, EXPLAIN texts
+        """
         l_connect = [l.durationConnect for l in lists]  # noqa: E741
         l_execute = [l.durationExecute for l in lists]  # noqa: E741
         l_transfer = [l.durationTransfer for l in lists]  # noqa: E741
@@ -1182,6 +1227,7 @@ class benchmarker():
         l_size = [l.size for l in lists]  # noqa: E741
         l_explain = [l.explain for l in lists]  # noqa: E741
         def output(l):  # noqa: E741
+            """Prints number, minimum, maximum and mean of a list of numbers."""
             #print(l)
             print('Num: '+str(len(l)))
             print('Min: '+str(min(l)))
@@ -1612,6 +1658,13 @@ class benchmarker():
         #   metricsReporter.generatePlotForQuery(numQuery)
         return True
     def generateAllParameters(self, overwrite=False):
+        """
+        Draws the random parameters of every parametrized query, one set per run (parameter.generateParameters()).
+
+        The random generator is seeded per query (init_random_seed()), so with a seed (``-s``) the parameters repeat.
+
+        :param overwrite: Draw again even if the protocol holds parameters already
+        """
         for numQuery in range(1, len(self.queries)+1):
             q = self.queries[numQuery-1]
             query = tools.query(q)
@@ -1934,6 +1987,7 @@ class benchmarker():
                 #print(self.timerConnect.times[q][c])
                 l = self.timerExecution.times[q][c]  # noqa: E741
                 def addition_no_null(x,y):
+                    """x + y, None if one of them is None."""
                     return x+y if x is not None and y is not None else None
                 if c in self.timerTransfer.times[q]:
                     l = list(map(addition_no_null, l, self.timerTransfer.times[q][c]))  # noqa: E741
@@ -1966,6 +2020,7 @@ class benchmarker():
                 #print(self.timerTransfer.times[q][c])
                 #print(self.timerConnect.times[q][c])
                 def addition_no_null(x,y):
+                    """x + y, None if one of them is None."""
                     return x+y if x is not None and y is not None else None
                 l = self.timerExecution.times[q][c]  # noqa: E741
                 if c in self.timerTransfer.times[q]:
@@ -2021,6 +2076,13 @@ class benchmarker():
             self.generateAllParameters(overwrite)
         self.runBenchmarks()
     def getResultSetCSV(self, query, connection):
+        """
+        Result set of the first run of a query at a connection, stored as CSV (``store`` includes ``csv``).
+
+        :param query: Number of the query, starting at 1
+        :param connection: Name of the connection
+        :return: DataFrame; None (and a message) if there is no file
+        """
         filename=self.path+"/query_"+str(query)+"_resultset_"+connection+".csv"
         if os.path.isfile(filename):
             df = pd.read_csv(filename)
@@ -2028,6 +2090,13 @@ class benchmarker():
         else:
             print("No result found")
     def getResultSetDF(self, query, connection):
+        """
+        Result set of the first run of a query at a connection, stored as pickle (``store`` includes ``dataframe``).
+
+        :param query: Number of the query, starting at 1
+        :param connection: Name of the connection
+        :return: DataFrame; None (and a message) if there is no file
+        """
         filename=self.path+"/query_"+str(query)+"_resultset_"+connection+".pickle"
         if os.path.isfile(filename):
             f = open(filename, "rb")
@@ -2037,23 +2106,36 @@ class benchmarker():
         else:
             print("No result found")
     def getBenchmarks(self, query):
-        filename=self.path+"/query_"+str(query)+"_execution_dataframe.pickle"
-        f = open(filename, "rb")
-        result = pickle.load(f)
-        f.close()
-        return result
+        """
+        Execution times of a query, see getBenchmarksCSV().
+
+        :param query: Number of the query, starting at 1
+        :return: DataFrame in ms, one row per connection, one column per run
+        """
+        return self.getBenchmarksCSV(query, timer="execution")
     def getBenchmarksCSV(self, query, timer="execution"):
+        """
+        Times of a timer of a query from its CSV file in the result folder.
+
+        :param query: Number of the query, starting at 1
+        :param timer: Name of the timer, e.g. ``execution``
+        :return: DataFrame in ms, one row per connection, one column per run
+        """
         filename=self.path+"/query_"+str(query)+"_"+timer+".csv"
         df = pd.read_csv(filename)
         df_t = df.transpose()
         return df_t
     def getStatistics(self, query):
-        filename=self.path+"/query_"+str(query)+"_execution_statistics.pickle"
-        f = open(filename, "rb")
-        result = pickle.load(f)
-        f.close()
-        return result
+        """
+        Statistics of the execution times of a query, see getBenchmarks() and evaluator.addStatistics()
+        (a run in which a connection has no time is left out).
+
+        :param query: Number of the query, starting at 1
+        :return: DataFrame, one row per connection, one column per statistic
+        """
+        return evaluator.addStatistics(self.getBenchmarks(query), drop_measures=True)
     def listQueriesSuccess(self):
+        """Numbers of the queries that all connections ran successfully (timer execution), starting at 1."""
         # find position of execution timer
         e = [i for i,t in enumerate(self.timers) if t.name=="execution"]
         # list of active queries for timer e[0] = execution
@@ -2062,40 +2144,79 @@ class benchmarker():
         qs = [q+1 for q in qs]
         return qs
     def listQueries(self):
+        """Numbers of the active queries, starting at 1."""
         qs = [i for i,q in enumerate(self.queries) if 'active' in q and q['active']]
         # index +1 for public addressing
         qs = [q+1 for q in qs]
         return qs
     def listConnections(self):
+        """Names of the active connections."""
         # list of active dbms
         cs = [i for i,q in self.dbms.items() if q.connectiondata['active']]
         return cs
     def getSumPerTimer(self):
+        """
+        Arithmetic mean over the successful queries of the mean time per timer and connection.
+
+        :return: DataFrame (one row per connection, one column per timer) and its title
+        """
         dataframe, title = tools.dataframehelper.sumPerTimer(self, numQuery=None, timer=self.timers)
         return dataframe, title
     def getProdPerTimer(self):
+        """
+        Geometric mean over the successful queries of the factors per timer and connection.
+
+        :return: DataFrame (one row per connection, one column per timer) and its title
+        """
         dataframe, title = tools.dataframehelper.multiplyPerTimer(self, numQuery=None, timer=self.timers)
         return dataframe, title
     def getTotalTime(self):
+        """
+        Total time of each query and connection, with a row ``Total`` of the sums.
+
+        :return: DataFrame in ms and its title
+        """
         dataframe, title = tools.dataframehelper.totalTimes(self)
         dataframe.loc['Total']= dataframe.sum()
         return dataframe, title
     def getError(self, query, connection=None):
+        """
+        Error messages of a query.
+
+        :param query: Number of the query, starting at 1
+        :param connection: Name of a connection; None for all
+        :return: Message of the connection, or dict, connection name to message ('' if none)
+        """
         if connection is None:
             return self.protocol['query'][str(query)]['errors']
         else:
             return self.protocol['query'][str(query)]['errors'][connection]
     def getWarning(self, query, connection=None):
+        """
+        Warnings of a query, e.g. a result set that differs from that of the other connections.
+
+        :param query: Number of the query, starting at 1
+        :param connection: Name of a connection; None for all
+        :return: Warning of the connection, or dict, connection name to warning ('' if none)
+        """
         if connection is None:
             return self.protocol['query'][str(query)]['warnings']
         else:
             return self.protocol['query'][str(query)]['warnings'][connection]
     def getExplain(self, query, connection=None):
+        """
+        Query plans (EXPLAIN) of a query; only collected with ``-se``.
+
+        :param query: Number of the query, starting at 1
+        :param connection: Name of a connection; None for all
+        :return: Plan of the connection, or dict, connection name to plan ('' if none)
+        """
         if connection is None:
             return self.protocol['query'][str(query)]['explain']
         else:
             return self.protocol['query'][str(query)]['explain'][connection]
     def printErrors(self):
+        """Prints the error messages of every active query."""
         for numQuery in range(1, len(self.queries)+1):
             queryObject = tools.query(self.queries[numQuery-1])
             if not queryObject.active:
@@ -2103,6 +2224,7 @@ class benchmarker():
             print("Q"+str(numQuery))
             print(self.getError(numQuery))
     def printWarnings(self):
+        """Prints the warnings of every active query."""
         for numQuery in range(1, len(self.queries)+1):
             queryObject = tools.query(self.queries[numQuery-1])
             if not queryObject.active:
@@ -2110,6 +2232,7 @@ class benchmarker():
             print("Q"+str(numQuery))
             print(self.getWarning(numQuery))
     def printDataStorageSizes(self):
+        """Prints the size in memory of the stored result sets of every active query."""
         for numQuery in range(1, len(self.queries)+1):
             queryObject = tools.query(self.queries[numQuery-1])
             if not queryObject.active:
@@ -2117,6 +2240,13 @@ class benchmarker():
             print("Q"+str(numQuery))
             print(str(sys.getsizeof(self.protocol['query'][str(numQuery)]['dataStorage']))+" bytes")
     def readDataStorage(self, query, numRun=0):
+        """
+        Stored result set of a query and run, the reference the received result sets are compared with.
+
+        :param query: Number of the query, starting at 1
+        :param numRun: Number of the run, starting at 0
+        :return: DataFrame, the first stored row as column names; empty if there is none
+        """
         if str(query) in self.protocol['query'] and len(self.protocol['query'][str(query)]['dataStorage']) > numRun:
             df = pd.DataFrame(self.protocol['query'][str(query)]['dataStorage'][numRun])
             if not df.empty:
@@ -2128,6 +2258,14 @@ class benchmarker():
             df = pd.DataFrame()
         return df
     def readResultSet(self, query, connection, numRun=0):
+        """
+        Result set a connection received for a query and run; kept only if it differs between runs or from the stored one.
+
+        :param query: Number of the query, starting at 1
+        :param connection: Name of the connection
+        :param numRun: Number of the run, starting at 0
+        :return: DataFrame, the first row as column names
+        """
         df = pd.DataFrame(self.protocol['query'][str(query)]['resultSets'][connection][numRun])
         # set column names
         df.columns = df.iloc[0]
@@ -2135,21 +2273,52 @@ class benchmarker():
         df = df[1:]
         return df
     def readResultSetDict(self, query):
+        """
+        Kept result sets of a query, see readResultSet().
+
+        :param query: Number of the query, starting at 1
+        :return: Dict, connection name to list of result sets per run
+        """
         return self.protocol['query'][str(query)]['resultSets']
     def getQueryObject(self, query):
+        """
+        The query as a tools.query object, with defaults for missing settings.
+
+        :param query: Number of the query, starting at 1
+        :return: tools.query
+        """
         return tools.query(self.queries[query-1])
     def runIsolatedQueryMultiple(self, connectionname, queryString, times=1):
+        """
+        Runs a query text several times at a connection, outside the workload (see runIsolatedQuery()).
+
+        :param connectionname: Name of the connection
+        :param queryString: Query text
+        :param times: Number of runs
+        :return: singleRunOutput whose attributes are lists with one entry per run: durationConnect,
+            durationExecute, durationTransfer, error, data (rows of values as text), columnnames, size, explain
+        """
         output = [self.runIsolatedQuery(connectionname, queryString) for i in range(times)]
-        l_connect, l_execute, l_transfer, l_error, l_data, l_size = self.flattenResult(output)
+        l_connect, l_execute, l_transfer, l_error, l_data, l_columnnames, l_size, l_explain = self.flattenResult(output)
         result = singleRunOutput()
         result.durationConnect = l_connect
         result.durationExecute = l_execute
         result.durationTransfer = l_transfer
         result.error = l_error
         result.data = l_data
+        result.columnnames = l_columnnames
         result.size = l_size
+        result.explain = l_explain
         return result
     def runIsolatedQuery(self, connectionname, queryString):
+        """
+        Runs a query text once at a connection, outside the workload; times connection, execution and transfer and fetches
+        the result.
+
+        :param connectionname: Name of the connection
+        :param queryString: Query text
+        :return: singleRunOutput
+        """
         query = {
             'numRun': 1,
             'withData': True,
@@ -2185,6 +2354,15 @@ class benchmarker():
         output = output[0]
         return output
     def runAndStoreIsolatedQuery(self, connectionname, queryString, queryName=None):
+        """
+        Runs a query text once (runIsolatedQuery()), prints its result and, with a name, stores it as
+        ``query_resultset_<connection>_<name>.pickle`` in the result folder.
+
+        :param connectionname: Name of the connection
+        :param queryString: Query text
+        :param queryName: Name for the file; None stores nothing
+        :return: DataFrame of the result
+        """
         print(connectionname)
         output = self.runIsolatedQuery(connectionname, queryString)
         df = tools.dataframehelper.resultsetToDataFrame(output.data)
@@ -2198,12 +2376,25 @@ class benchmarker():
             f.close()
         return df
     def getIsolatedResultset(self, connectionname, queryName):
+        """
+        Result of a query stored by runAndStoreIsolatedQuery().
+
+        :param connectionname: Name of the connection
+        :param queryName: Name given when storing
+        :return: DataFrame
+        """
         filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".pickle"
         f = open(filename, "rb")
         result = pickle.load(f)
         f.close()
         return result
     def getParameterDF(self, numQuery):
+        """
+        Parameters a randomized query used in each run.
+
+        :param numQuery: Number of the query, starting at 1
+        :return: DataFrame, one row per run (starting at 1): one column per parameter, and ``numRun``
+        """
         listParameter = self.protocol['query'][str(numQuery)]['parameter']
         dataframeParameter = pd.DataFrame.from_records(listParameter)
         dataframeParameter.index=range(1,len(listParameter)+1)
@@ -2597,6 +2788,16 @@ def run_cli(parameter):
         return experiments
 
 def run_evaluation(experiments, show_query_statistics=False, skip_component_metrics=False):
+        """
+        Computes the evaluation of an experiment (evaluation.json) and prints a summary.
+
+        The summary names the workload, the number of successful queries, runs, clients and streams and the order of the
+        queries, and shows errors, warnings, connection and run times and queries per hour of the successful queries.
+
+        :param experiments: Benchmarker of the experiment
+        :param show_query_statistics: Also print the statistics of each query
+        :param skip_component_metrics: Do not collect the monitoring metrics of the components, see evaluator
+        """
         # generate evaluation cube
         experiments.overwrite = True
         # show some evaluations
@@ -2615,6 +2816,7 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         list_queries = evaluate.get_experiment_list_queries()
         query_properties = evaluate.get_experiment_query_properties()
         def map_index_to_queryname_simple(numQuery):
+            """Title of a query by its number (as a string), or the number if it has none."""
             if numQuery in query_properties and 'config' in query_properties[numQuery] and 'title' in query_properties[numQuery]['config']:
                 return query_properties[numQuery]['config']['title']
             else:
@@ -2633,6 +2835,7 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         workload_properties = evaluate.get_experiment_workload_properties()
         #query_properties = evaluate.get_experiment_query_properties()
         def map_index_to_queryname(numQuery):
+            """Title of a query by its label ``Q<number>``, or the label if it has none."""
             if numQuery[1:] in query_properties and 'config' in query_properties[numQuery[1:]] and 'title' in query_properties[numQuery[1:]]['config']:
                 return query_properties[numQuery[1:]]['config']['title']
             else:
