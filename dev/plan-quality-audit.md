@@ -1,6 +1,6 @@
 # Plan: recurring software quality audit
 
-Status: first audit 2026-11-30 on `dev` at `b0a9a27` (v0.18.1). No issues opened yet; order of work in
+Status: first audit 2026-11-30 on `dev` at `b0a9a27` (v0.18.1). A1 is issue #287; order of work in
 section 3 (proposed, not started).
 
 Purpose: every few months, audit design, readability, robustness and dependencies of `dbmsbenchmarker/`
@@ -88,7 +88,7 @@ Highest complexity (ruff C901):
 
 | Step | Finding | Priority | State |
 |---|---|---|---|
-| A1 | Dependencies: `requirements.txt` is the runtime dependency list of the package and contains exact pins (`Flask==3.1.3`, `urllib3==2.8.0`, `charset_normalizer==3.3.2`) that can conflict in Bexhoma or other installs; Python 2 leftovers `future`, `six`, `uuid` (PyPI package can shadow the stdlib `uuid`); `dash-core-components`, `dash-html-components`, `dash-table`, `dash-renderer` (part of `dash` since 2.0); `colour` twice; Snyk transitive pins mixed with direct dependencies. The dashboard stack is always installed; a `[dashboard]` extra would keep CLI/library installs small | high | new |
+| A1 | Dependencies: `requirements.txt` is the runtime dependency list of the package and contains exact pins (`Flask==3.1.3`, `urllib3==2.8.0`, `charset_normalizer==3.3.2`) that can conflict in Bexhoma or other installs; Python 2 leftovers `future`, `six`, `uuid` (PyPI package can shadow the stdlib `uuid`); `dash-core-components`, `dash-html-components`, `dash-table`, `dash-renderer` (part of `dash` since 2.0); `colour` twice; Snyk transitive pins mixed with direct dependencies. The dashboard stack is always installed; a `[dashboard]` extra would keep CLI/library installs small | high | #287 |
 | A2 | Security: `pickle.load` on result-folder files (`benchmarker.py:2103, 2388`, `tools.py:1973`): opening a foreign result folder can run code; at least document it. Dashboard binds `0.0.0.0`, no auth by default, `--debug` enables the Werkzeug debugger (`scripts/dashboardcli.py:3380`); default `127.0.0.1` plus `--host` | high | new |
 | A3 | Swallowed errors: `except Exception` with `pass` or print only, e.g. `benchmarker.py:241` (pass), 316, 333, 383, 2680; `tools.py:667, 684, 1614, 1658, 1902, 2114`; `reporter.py:188`; `scripts/dashboardcli.py:94, 935, 959, 3171`. Getters print "No result found" and return `None` (`benchmarker.py:2078, 2092`, `tools.py:1783`, `scripts/dashboardcli.py:2763, 2871`). `tools.convertToFloat` (`tools.py:1599`) runs `ast.literal_eval` and returns a type, callers compare `== float` under `noqa: E721` (`evaluate.py:135`, `scripts/inspect.py:122`) | medium | new |
 | A4 | Files opened without `with` (leak on exception): `benchmarker.py:494, 500, 1621, 2102, 2374, 2387`, `inspector.py:779`, `monitor.py:265`, `reporter.py:122, 282`, `tools.py:1973, 2152` | medium | new |
