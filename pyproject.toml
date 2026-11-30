@@ -78,10 +78,10 @@ patch = ["subprocess"]
 sigterm = true
 
 [tool.coverage.report]
-# Floor just below the coverage in CI (45.4% on 2026-11-28, after the ruff clean-ups removed
-# covered lines); measure it in CI, local runs on Windows cover more. Raise it when tests
+# Floor below the coverage in CI (45.4% on 2026-11-28; the dashboard tests of #303 add about
+# 18 points locally); measure it in CI, local runs on Windows cover more. Raise it when tests
 # are added.
-fail_under = 45
+fail_under = 60
 show_missing = false
 skip_empty = true
 
