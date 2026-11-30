@@ -26,6 +26,9 @@ import copy
 import re
 
 from dbmsbenchmarker import benchmarker, tools, evaluator, monitor  # noqa: F401
+import logging
+
+logger = logging.getLogger(__name__)
 
 color_ranges = [
     ["#ff0000", "#ffcccc"],
@@ -473,7 +476,7 @@ class inspector():
             df = evaluator.dfSubRows(df, dbms_filter)
             df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
         else:
-            print("Unknown type")
+            logger.warning("Unknown type")
             return None, None
         if df_stat.empty:
             #print("No data")

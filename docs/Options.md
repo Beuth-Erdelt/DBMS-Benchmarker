@@ -197,8 +197,12 @@ Batch mode is automatically turned on if debug mode is used.
 Using the flag `-vq` means each query that is sent is dumped to stdout.
 Using the flag `-vr` means each result set that is received is dumped to stdout.
 Using the flag `-vp` means more information about the process and connections are dumped to stdout.
-Using the flag `-vs` means after each query that has been finished, some statistics are dumped to stdout.
-Using the flag `-vn` means output is reduced to minimum (silent mode).
+Using the flag `-vs` means after each query that has been finished, some statistics are logged.
+Using the flag `-vn` means output is reduced to minimum (silent mode): only errors are logged.
+
+stdout carries the measurements of each run, the duration (`DBMSBenchmarker duration: ... [s]`) and the evaluation at the end.
+Messages about the steps of the workflow (connecting, benchmarking a query, merging, reading results) are logged to stderr, with the level and the module, for example `INFO:dbmsbenchmarker.tools:Connected to ...`.
+The level is INFO, DEBUG with `-d` and ERROR with `-vn`.
 
 
 ### Working Querywise or Connectionswise

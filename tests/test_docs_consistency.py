@@ -39,8 +39,8 @@ GITHUB_FILE = re.compile(r'^https?://github\.com/Beuth-Erdelt/DBMS-Benchmarker/(
 #: Functions the docs name that are not defined in this repository: SQL functions,
 #: library calls and notation. Compared case-insensitively.
 FOREIGN = {
-    # DB-API cursor and connection, multiprocessing
-    'execute', 'fetchall', 'close', 'apply_async',
+    # DB-API cursor and connection, multiprocessing, logging (compared in lower case)
+    'execute', 'fetchall', 'close', 'apply_async', 'basicconfig', 'getlogger',
 }
 
 _FENCE = re.compile(r'^\s*(```|~~~)')
