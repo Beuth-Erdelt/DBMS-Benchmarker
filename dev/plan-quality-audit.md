@@ -1,7 +1,7 @@
 # Plan: recurring software quality audit
 
 Status: first audit 2026-11-30 on `dev` at `b0a9a27` (v0.18.1). A1 is issue #287 (with `[dashboard]` extra), A2 is #288, A3+A4 are #289, A5 is #290; order of work in
-section 3. Steps 1-4 done for v0.19.0: A1 #291, A2 #292, A3+A4 #293, A5 #294 and #295. A6-A9 open, no issues yet.
+section 3. Steps 1-4 done for v0.19.0: A1 #291, A2 #292, A3+A4 #293, A5 #294 and #295. A8 is #301, A6 #302, A7 #303, A9 #304.
 
 Purpose: every few months, audit design, readability, robustness and dependencies of `dbmsbenchmarker/`
 and the root scripts, compare with the previous audit, and turn the findings into issues with the label `audit`. Section 1 is
@@ -93,10 +93,10 @@ Highest complexity (ruff C901):
 | A3 | Swallowed errors: `except Exception` with `pass` or print only, e.g. `benchmarker.py:241` (pass), 316, 333, 383, 2680; `tools.py:667, 684, 1614, 1658, 1902, 2114`; `reporter.py:188`; `scripts/dashboardcli.py:94, 935, 959, 3171`. Getters print "No result found" and return `None` (`benchmarker.py:2078, 2092`, `tools.py:1783`, `scripts/dashboardcli.py:2763, 2871`). `tools.convertToFloat` (`tools.py:1599`) runs `ast.literal_eval` and returns a type, callers compare `== float` under `noqa: E721` (`evaluate.py:135`, `scripts/inspect.py:122`) | medium | #289 |
 | A4 | Files opened without `with` (leak on exception): `benchmarker.py:494, 500, 1621, 2102, 2374, 2387`, `inspector.py:779`, `monitor.py:265`, `reporter.py:122, 282`, `tools.py:1973, 2152` | medium | #289 |
 | A5 | Global state: seven `BENCHMARKER_VERBOSE_*`/`BENCHMARKER_STORE_EXPLAIN` flags set via `global` in `run_cli` (`benchmarker.py:2468`), dashboard globals `preview`/`evaluate` (`scripts/dashboardcli.py:3328`): two runs in one process (library use, tests) influence each other, same kind of fault as the former class-level `m_avg` cache. 484 `print` calls: library users cannot silence or redirect output; move to `logging` (multiprocessing logging is commented out at `benchmarker.py:180`) | medium | #290 |
-| A6 | Complexity: `generate` 96, `runBenchmark` 64, `run_cli` 57, `merge_partial_results` 50, `singleRun` 47, `run_evaluation` 40, `render_go_preset` 40. Split under the protection of the snapshot tests (`test_result_validations`, `test_cli_options`) | medium | new |
-| A7 | Dashboard: 3,381 lines at 9 % coverage, largest untested part; callbacks can be tested without a browser. Feature issues #47, #48, #58, #59, #61, #62, #63, #90, #91 | medium | new (features tracked) |
-| A8 | Logic outside the package: `test-result.py` (879 lines, 0 %), `metrics.py` (0 %), `metrics.evaluation.py` (runs in Bexhoma's dashboard pod on every run), `evaluate.py` are not shims like `benchmark.py`, `dashboard.py`, `merge.py` after D8. About 300 lines of commented-out code (ruff `ERA001`); dead branch `if False and ...` at `benchmarker.py:290`; useless expression `scripts/inspect.py:52` | low | new |
-| A9 | Lint next: `RET505-508` (48, auto-fix), `B007` (34), `PERF102` (20), `SIM102/108/401`, `SIM115`; select `BLE001` and `PLW0603` with a noqa baseline so no new cases appear; replace `from dbmsbenchmarker import *` in scripts (F405 49, F403 4) with explicit imports | low | new |
+| A6 | Complexity: `generate` 96, `runBenchmark` 64, `run_cli` 57, `merge_partial_results` 50, `singleRun` 47, `run_evaluation` 40, `render_go_preset` 40. Split under the protection of the snapshot tests (`test_result_validations`, `test_cli_options`) | medium | #302 |
+| A7 | Dashboard: 3,381 lines at 9 % coverage, largest untested part; callbacks can be tested without a browser. Feature issues #47, #48, #58, #59, #61, #62, #63, #90, #91 | medium | #303 (features tracked) |
+| A8 | Logic outside the package: `test-result.py` (879 lines, 0 %), `metrics.py` (0 %), `metrics.evaluation.py` (runs in Bexhoma's dashboard pod on every run), `evaluate.py` are not shims like `benchmark.py`, `dashboard.py`, `merge.py` after D8. About 300 lines of commented-out code (ruff `ERA001`); dead branch `if False and ...` at `benchmarker.py:290`; useless expression `scripts/inspect.py:52` | low | #301 |
+| A9 | Lint next: `RET505-508` (48, auto-fix), `B007` (34), `PERF102` (20), `SIM102/108/401`, `SIM115`; select `BLE001` and `PLW0603` with a noqa baseline so no new cases appear; replace `from dbmsbenchmarker import *` in scripts (F405 49, F403 4) with explicit imports | low | #304 |
 
 Strengths to keep: ruff in CI (pinned), coverage floor plus blocking diff coverage, snapshot tests of
 evaluation output and CLI options, end-to-end run through JDBC against SQLite on Python 3.10-3.13, every
@@ -109,7 +109,7 @@ publish gate, Dependabot, tests run on pandas 2 and 3.
 2. A2 dashboard host/debug default and pickle note. Done, #292.
 3. A3 + A4 swallowed errors and context managers. Done, #293.
 4. A5 verbosity flags into the benchmarker instance, `logging`. Done, #294 and #295.
-5. A8 root scripts into the package, remove commented-out code.
-6. A6 split the most complex functions, protected by the snapshot tests.
-7. A7 tests for dashboard callbacks.
-8. A9 lint rules, can go along with each step.
+5. A8 root scripts into the package, remove commented-out code (#301).
+6. A6 split the most complex functions, protected by the snapshot tests (#302).
+7. A7 tests for dashboard callbacks (#303).
+8. A9 lint rules, can go along with each step (#304).
