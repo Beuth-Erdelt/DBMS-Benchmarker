@@ -22,7 +22,7 @@ import matplotlib
 matplotlib.use('Agg')
 import os
 import json
-from dbmsbenchmarker import tools, monitor, evaluator, benchmarker  # noqa: F401
+from dbmsbenchmarker import tools, monitor, evaluator  # noqa: F401
 #import datetime
 from datetime import datetime
 from tqdm import tqdm
@@ -245,7 +245,7 @@ class printer(reporter):
                         l.extend(*times_output[c])
                     data.append(l)
         # print table
-        if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+        if not self.benchmarker.output.none:
             print('Q'+str(numQuery)+': '+query.title+" - timerExecution")
             print(tabulate(data,headers=header, tablefmt="grid", floatfmt=".2f"))
             # print errors
