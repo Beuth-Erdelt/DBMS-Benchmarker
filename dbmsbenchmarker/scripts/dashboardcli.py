@@ -1470,9 +1470,10 @@ def set_connection_table_filter_options(code, session_id):
 
     e = load_experiment(code)
 
+    # the options of Client are the groups filter_connections() selects by (the parameter client)
     lists = [e.get_experiment_list_dbms(),
              e.get_experiment_list_nodes(),
-             e.get_experiment_list_connections_by_connectionmanagement('numProcesses'),
+             list(get_connections_by_filter('Client', e)),
              e.get_experiment_list_connections_by_hostsystem('GPU'),
              e.get_experiment_list_connections_by_hostsystem('CPU')]
 
@@ -3224,6 +3225,9 @@ def change_favorites(add_n_clicks, remove_n_clicks, upload_contents, code, selec
             if experiment != code:
                 return no_update, no_update, no_update, True
 
+            # the first favorites of the session can come from a file
+            if favorites is None:
+                favorites = {}
             favorites[experiment] = new_favorites
 
     else:

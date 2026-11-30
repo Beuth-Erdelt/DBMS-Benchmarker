@@ -607,8 +607,14 @@ class inspector():
         :param dataframe: DataFrame, one row per connection
         :param list_connections: Dict, group name to list of connection names; empty aggregates all connections
         :param connection_aggregate: The statistic, e.g. ``Mean``
-        :return: DataFrame, one row per group (or one row named after the statistic), the columns of the dataframe
+        :return: DataFrame, one row per group (or one row named after the statistic), the columns of the dataframe;
+            NaN where all values are missing (addStatistics() counts 0 as missing)
         """
+        def statistic(df):
+            """The column of the statistic; NaN if addStatistics() found no value and returned an empty frame."""
+            if connection_aggregate in df.columns:
+                return df[connection_aggregate]
+            return pd.Series(nan, index=dataframe.columns, dtype=float)
         df_stats = pd.DataFrame()
         if len(list_connections) > 0:
             for i, l2 in list_connections.items():
@@ -616,10 +622,10 @@ class inspector():
                 for c in l2:
                     df.insert(len(df.columns), column=c, value=dataframe.loc[c])
                 df = evaluator.addStatistics(df)
-                df_stats.insert(len(df_stats.columns), column=i, value=df[connection_aggregate])
+                df_stats.insert(len(df_stats.columns), column=i, value=statistic(df))
         else:
             df_stats = evaluator.addStatistics(dataframe.T, drop_measures=True)
-            df_stats = pd.DataFrame(df_stats[connection_aggregate])
+            df_stats = pd.DataFrame({connection_aggregate: statistic(df_stats)})
         newframe = df_stats.copy().T
         return newframe
     def get_error(self, numQuery, connection=None):
