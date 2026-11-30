@@ -108,6 +108,16 @@ class AggregatedByConnectionTest(CopyOnWriteTest):
         result = evaluate.get_aggregated_by_connection(df, {'g': ['A', 'B']})
         self.assertEqual(result.loc['g'].tolist(), [1.5, 4.5])
 
+    def test_no_values(self):
+        # 0 counts as missing, e.g. the loading time of an experiment without loading
+        df = pd.DataFrame({'load_ms': [0., 0.]}, index=['A', 'B'])
+        evaluate = make_inspector(None)
+        result = evaluate.get_aggregated_by_connection(df)
+        self.assertEqual(list(result.index), ['Mean'])
+        self.assertTrue(np.isnan(result.loc['Mean', 'load_ms']))
+        result = evaluate.get_aggregated_by_connection(df, {'g': ['A', 'B']}, connection_aggregate='Max')
+        self.assertTrue(np.isnan(result.loc['g', 'load_ms']))
+
 
 class MetricsToDataframeTest(CopyOnWriteTest):
     """metricsToDataframe() converts the values Prometheus returns: seconds from 0, floats."""
