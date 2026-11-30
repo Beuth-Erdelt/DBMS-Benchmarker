@@ -48,6 +48,7 @@ This module has been tested with Citus Data (Hyperscale), Clickhouse, CockroachD
 ## Installation
 
 Run `pip install dbmsbenchmarker` to install the package.
+For the [dashboard](https://dbmsbenchmarker.readthedocs.io/en/latest/Dashboard.html), install it with the extra `dashboard`: `pip install "dbmsbenchmarker[dashboard]"`.
 
 You will also need to have
 * Java [installed](https://www.java.com/en/download/help/download_options.html) (we tested with Java 8)

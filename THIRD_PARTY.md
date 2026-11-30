@@ -26,7 +26,7 @@ The tests download the [SQLite JDBC driver](https://github.com/xerial/sqlite-jdb
 
 ## Python dependencies
 
-The dependencies in [requirements.txt](requirements.txt) are installed by pip and not distributed with DBMS-Benchmarker.
+The dependencies in [requirements.txt](requirements.txt) and, for the dashboard (extra `dashboard`), in [requirements-dashboard.txt](requirements-dashboard.txt) are installed by pip and not distributed with DBMS-Benchmarker.
 Their licences, as stated in the metadata of the installed versions (checked 2026-11-18):
 
 | Package | Licence |
@@ -35,14 +35,12 @@ Their licences, as stated in the metadata of the installed versions (checked 202
 | JPype1 | Apache-2.0 |
 | pandas, numpy, scipy | BSD-3-Clause |
 | matplotlib | Matplotlib licence (PSF-based) |
-| dash, dash-auth, dash-core-components, dash-daq, dash-html-components, dash-renderer, dash-table, plotly | MIT |
-| Flask, Werkzeug, click, itsdangerous, MarkupSafe, jinja2, idna, colour | BSD-3-Clause |
-| Flask-Caching, cycler, kiwisolver, Bottleneck | BSD |
-| tabulate, Brotli, future, pyparsing, pytz, six, zipp, urllib3, charset_normalizer, setuptools, fonttools | MIT |
+| idna, colour | BSD-3-Clause |
+| tabulate, zipp, urllib3, setuptools, fonttools | MIT |
 | tqdm | MPL-2.0 and MIT |
 | certifi | MPL-2.0 |
-| requests, retrying | Apache-2.0 |
+| requests | Apache-2.0 |
 | python-dateutil | Apache-2.0 or BSD-3-Clause (dual) |
-| mistune | BSD-3-Clause |
 | pillow | MIT-CMU |
-| uuid | Not stated in the package metadata |
+| Dashboard: dash, dash-auth, dash-daq, plotly | MIT |
+| Dashboard: Flask, Werkzeug, MarkupSafe, jinja2 | BSD-3-Clause |
