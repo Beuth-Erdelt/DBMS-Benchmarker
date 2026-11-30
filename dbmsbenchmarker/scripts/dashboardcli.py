@@ -3374,6 +3374,6 @@ def startup():
         )
 
     # Assign layout to app
-    app.layout = layout.serve_layout(preview)
+    app.layout = layout.serve_layout(preview)  # noqa: F405
     app.run(debug=args.debug, host='0.0.0.0', threaded=True, processes=1)
     #app.run_server(debug=args.debug, host='0.0.0.0', threaded=True, processes=1)
