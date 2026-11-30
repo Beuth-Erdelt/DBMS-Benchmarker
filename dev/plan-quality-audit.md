@@ -1,7 +1,7 @@
 # Plan: recurring software quality audit
 
 Status: first audit 2026-11-30 on `dev` at `b0a9a27` (v0.18.1). A1 is issue #287 (with `[dashboard]` extra), A2 is #288, A3+A4 are #289, A5 is #290; order of work in
-section 3 (proposed, not started).
+section 3. Steps 1-4 done for v0.19.0: A1 #291, A2 #292, A3+A4 #293, A5 #294 and #295. A6-A9 open, no issues yet.
 
 Purpose: every few months, audit design, readability, robustness and dependencies of `dbmsbenchmarker/`
 and the root scripts, compare with the previous audit, and turn the findings into issues with the label `audit`. Section 1 is
@@ -105,10 +105,10 @@ publish gate, Dependabot, tests run on pandas 2 and 3.
 
 ## 3. Recommended order (proposed 2026-11-30)
 
-1. A1 dependencies (small, helps Bexhoma installs).
-2. A2 dashboard host/debug default and pickle note.
-3. A3 + A4 swallowed errors and context managers.
-4. A5 verbosity flags into the benchmarker instance, `logging`.
+1. A1 dependencies (small, helps Bexhoma installs). Done, #291.
+2. A2 dashboard host/debug default and pickle note. Done, #292.
+3. A3 + A4 swallowed errors and context managers. Done, #293.
+4. A5 verbosity flags into the benchmarker instance, `logging`. Done, #294 and #295.
 5. A8 root scripts into the package, remove commented-out code.
 6. A6 split the most complex functions, protected by the snapshot tests.
 7. A7 tests for dashboard callbacks.
