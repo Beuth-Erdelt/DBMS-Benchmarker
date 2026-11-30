@@ -355,46 +355,40 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
             if query.withData:
                 if len(queryString) != 0:
                     start = default_timer()
-                    # CHANGE: List of queries also receives 1 result (last query)
-                    if False and isinstance(queryString, list):
+                    # a list of queries also receives a result: that of its last query
+                    data=connection.fetchResult()
+                    end = default_timer()
+                    durationTransfer = 1000.0*(end - start)
+                    if not BENCHMARKER_VERBOSE_NONE:
+                        print(workername+"transfer [ms]: "+str(durationTransfer))
+                    data = [[str(item).strip() for item in sublist] for sublist in data]
+                    size = sys.getsizeof(data)
+                    if not BENCHMARKER_VERBOSE_NONE:
+                        print(workername+"Size of result list retrieved: "+str(size)+" bytes")
+                    try:
+                        # read the column names from meta data labels
+                        # for example: MySQL TPC-DS Q3 needs this
+                        result_set = connection.cursor._rs
+                        meta_data = result_set.getMetaData()
+                        column_count = meta_data.getColumnCount()
+                        columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
+                    except Exception:
+                        # any Java or driver error reading the metadata:
+                        # take the column names as provided directly
+                        columnnames = [[i[0].upper() for i in connection.cursor.description]]
+                    if BENCHMARKER_VERBOSE_RESULTS:
+                        s = columnnames + [[str(e) for e in row] for row in data]
+                        lens = [max(map(len, col)) for col in zip(*s)]
+                        fmt = '\t'.join(f'{{:{x}}}' for x in lens)
+                        table = [fmt.format(*row) for row in s]
+                        if not BENCHMARKER_VERBOSE_NONE:
+                            print(workername+'Result set:')
+                            print('\n'.join(table))
+                    if not query.storeData:
+                        if not BENCHMARKER_VERBOSE_NONE:
+                            print(workername+"Forget result set")
                         data = []
                         columnnames = []
-                        size = 0
-                        durationTransfer = 0
-                    else:
-                        data=connection.fetchResult()
-                        end = default_timer()
-                        durationTransfer = 1000.0*(end - start)
-                        if not BENCHMARKER_VERBOSE_NONE:
-                            print(workername+"transfer [ms]: "+str(durationTransfer))
-                        data = [[str(item).strip() for item in sublist] for sublist in data]
-                        size = sys.getsizeof(data)
-                        if not BENCHMARKER_VERBOSE_NONE:
-                            print(workername+"Size of result list retrieved: "+str(size)+" bytes")
-                        try:
-                            # read the column names from meta data labels
-                            # for example: MySQL TPC-DS Q3 needs this
-                            result_set = connection.cursor._rs
-                            meta_data = result_set.getMetaData()
-                            column_count = meta_data.getColumnCount()
-                            columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
-                        except Exception:
-                            # any Java or driver error reading the metadata:
-                            # take the column names as provided directly
-                            columnnames = [[i[0].upper() for i in connection.cursor.description]]
-                        if BENCHMARKER_VERBOSE_RESULTS:
-                            s = columnnames + [[str(e) for e in row] for row in data]
-                            lens = [max(map(len, col)) for col in zip(*s)]
-                            fmt = '\t'.join(f'{{:{x}}}' for x in lens)
-                            table = [fmt.format(*row) for row in s]
-                            if not BENCHMARKER_VERBOSE_NONE:
-                                print(workername+'Result set:')
-                                print('\n'.join(table))
-                        if not query.storeData:
-                            if not BENCHMARKER_VERBOSE_NONE:
-                                print(workername+"Forget result set")
-                            data = []
-                            columnnames = []
         except Exception as e:
             print(workername+f'Caught an error: {str(e)}')
             error = f'{workername}: {e}'

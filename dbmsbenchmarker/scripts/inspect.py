@@ -49,9 +49,6 @@ def result():
     # create evaluation object for result folder
     evaluate = inspector.inspector(resultfolder)  # noqa: F405
 
-    # list of all experiments in folder
-    evaluate.list_experiments
-
     # dataframe of experiments
     evaluate.get_experiments_preview()
 
