@@ -162,9 +162,10 @@ While the major version is 0, a minor release may contain incompatible changes; 
 ### Release checklist
 
 1. Set the version with `python bump_version.py X.Y.Z`; it writes `dbmsbenchmarker/__version__.py`, `CITATION.cff` and `codemeta.json`, and the tests check that they agree.
-2. Merge into `master` and create a GitHub release with the tag `vX.Y.Z`.
-   Use *Generate release notes*.
-   Publishing runs the tests again and checks that the tag equals the package version, then uploads the package to PyPI; Zenodo archives the release with its notes and assigns a DOI.
+2. Merge into `master`, then tag the merge commit and push the tag: `git tag vX.Y.Z origin/master && git push origin vX.Y.Z`.
+   The tag runs the tests again and checks that it equals the package version and is on `master`, then uploads the package to PyPI and creates a draft GitHub release with generated notes.
+   Do not create the GitHub release by hand: Zenodo archives every published release, also one that fails the checks.
+3. Give the draft its title and publish it. Zenodo archives the release with its notes and assigns a DOI.
 
 The tests, including the end-to-end runs against SQLite, are the release gate for both kinds of release.
 [Bexhoma](https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager) uses DBMS-Benchmarker in its own experiments on Kubernetes and so tests it against many DBMS; a problem found there is reported as an issue here.
