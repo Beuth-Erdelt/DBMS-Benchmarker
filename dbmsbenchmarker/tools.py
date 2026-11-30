@@ -107,8 +107,8 @@ class timer():
         :param data: List of numbers
         :return: returns 6 statistical numbers as a list
         """
-        # remove Nones for all statistics
-        data = [x for x in data if x is not None]
+        # remove missing values for all statistics: None, or NaN as read from the CSV files (runs filled in after maxTime)
+        data = [x for x in data if x is not None and x == x]
         # remove zeros for some statistics
         data_no_zeros = list(filter((0.0).__ne__, data))
         if len(data_no_zeros) == 0:

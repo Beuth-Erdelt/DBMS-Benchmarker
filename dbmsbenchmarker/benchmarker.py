@@ -1217,7 +1217,12 @@ class benchmarker():
         l_size = [l.size for l in lists]  # noqa: E741
         l_explain = [l.explain for l in lists]  # noqa: E741
         def output(l):  # noqa: E741
-            """Prints number, minimum, maximum and mean of a list of numbers."""
+            """Prints number, minimum, maximum and mean of a list of numbers; runs without a value are left out."""
+            # runs filled in after maxTime have no times (None)
+            l = [x for x in l if x is not None]  # noqa: E741
+            if len(l) == 0:
+                logger.info('Num: 0')
+                return
             logger.info('Num: '+str(len(l)))
             logger.info('Min: '+str(min(l)))
             logger.info('Max: '+str(max(l)))
