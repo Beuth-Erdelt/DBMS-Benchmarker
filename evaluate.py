@@ -20,6 +20,7 @@ from dbmsbenchmarker import *  # noqa: F403
 import pandas as pd
 from operator import itemgetter
 import argparse
+import logging
 
 def convertToInt(var):
     """
@@ -50,6 +51,8 @@ if __name__ == '__main__':
     parser.add_argument('-rt', '--remove-titles', help='remove titles when comparing result sets', action='store_true', default=False)
     parser.add_argument('mode', help='show debug infos about which part of the outcome', choices=['resultsets', 'errors', 'warnings', 'query'])
     args = parser.parse_args()
+    # messages of the library (reading the result folder) are logged
+    logging.basicConfig(level=logging.INFO)
     # path of folder containing experiment results
     resultfolder = args.result_folder#"./"
     # create evaluation object for result folder
@@ -132,8 +135,8 @@ if __name__ == '__main__':
                                 titles_resultset = list(range(len(r[c][numRun][0])))
                                 r2.pop(0)
                             # convert datatypes
-                            s2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in s2]  # noqa: E721, F405
-                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in r2]  # noqa: E721, F405
+                            s2 = [[round(float(item), int(query.restrict_precision)) if tools.is_float(item) else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in s2]  # noqa: F405
+                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.is_float(item) else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in r2]  # noqa: F405
                             #print("storage", s2)
                             #print("result", r2)
                             #print(len(s2[0]), titles_storage)
@@ -149,7 +152,7 @@ if __name__ == '__main__':
                                 #df_tmp = evaluate.get_resultset_df(numQuery, c, numRun)
                                 #print(df_tmp.columns)
                                 #data = df_tmp.values
-                                #r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in data]
+                                #r2 = [[round(float(item), int(query.restrict_precision)) if tools.is_float(item) else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in data]
                                 data = r2
                                 if len(data) > 0:
                                     df2[c] = pd.DataFrame(sorted(data, key=itemgetter(*list(range(0,len(data[0]))))), columns=titles_resultset)#df_tmp.columns)

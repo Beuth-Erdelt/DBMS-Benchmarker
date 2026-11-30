@@ -15,23 +15,23 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-import dash
-#import dash_core_components as dcc
-from dash import dcc
-#import dash_html_components as html
-from dash import html
-#import dash_table
-from dash import dash_table
-from dash.dependencies import Input, Output, State, MATCH, ALL
-from dash.exceptions import PreventUpdate
-from dash import no_update
-
-import plotly.figure_factory as ff
-import plotly.graph_objects as go
+try:
+    import dash
+    from dash import dcc
+    from dash import html
+    from dash import dash_table
+    from dash.dependencies import Input, Output, State, MATCH, ALL
+    from dash.exceptions import PreventUpdate
+    from dash import no_update
+    import dash_auth
+    import plotly.figure_factory as ff
+    import plotly.graph_objects as go
+except ImportError as e:
+    raise SystemExit(f'The dashboard needs the extra "dashboard": pip install "dbmsbenchmarker[dashboard]" ({e})') from e
 import pandas as pd
 
-#import layout
 from dbmsbenchmarker import *  # noqa: F403
+from dbmsbenchmarker import layout
 
 import argparse
 import json
@@ -41,8 +41,7 @@ import urllib.parse
 import re
 import logging
 import base64
-
-import dash_auth
+import ipaddress
 
 
 # Dash's basic stylesheet
@@ -3318,12 +3317,50 @@ def change_favorites(add_n_clicks, remove_n_clicks, upload_contents, code, selec
 #                                                                                      #
 ########################################################################################
 
+def is_loopback(host):
+    """
+    True if the dashboard listening on host is reachable from this machine only.
+
+    :param host: Host name or IP address given by --host
+    :return: True for localhost and loopback addresses
+    """
+    if host == 'localhost':
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def check_server_settings(host, debug, auth):
+    """
+    Checks the network settings of the dashboard before it starts.
+
+    The debugger of Flask runs code that the browser sends, so --debug is refused unless the dashboard
+    listens on a loopback address. Without user and password, a dashboard reachable from other machines
+    is shown to everyone who can reach it, which is only warned about (e.g. a pod behind a port-forward).
+
+    :param host: Host name or IP address given by --host
+    :param debug: True if --debug is set
+    :param auth: True if user and password are set
+    :return: Tuple (error, warning); each is a message or None
+    """
+    if is_loopback(host):
+        return None, None
+    if debug:
+        return f'--debug is only allowed with a loopback --host (e.g. 127.0.0.1), not with {host}', None
+    if not auth:
+        return None, f'Warning: the dashboard listens on {host} without user and password (-u, -p); everyone who can reach this host can see the results.'
+    return None, None
+
+
 def startup():
     """
     Command line interface of the dashboard: reads the result folder and serves the dashboard.
 
     Installed as the command ``dbmsdashboard``; ``dashboard.py`` in the repository calls it, as Bexhoma does in its
-    dashboard pod. The port is taken from the environment variable ``PORT`` (default 8050).
+    dashboard pod. The port is taken from the environment variable ``PORT`` (default 8050), the interface from
+    ``--host`` (default 127.0.0.1, see check_server_settings()).
     """
     global app, preview, evaluate
     #logging.basicConfig(level=logging.DEBUG)
@@ -3346,11 +3383,19 @@ def startup():
                         help='Password for auth protected access.',
                         default=None)
     parser.add_argument('-d', '--debug',
-                        help='Show debug information.',
+                        help='Show debug information. Only with a loopback --host, since the debugger runs code sent by the browser.',
                         action='store_true',
                         default=False)
+    parser.add_argument('--host',
+                        help='Interface to listen on. Default 127.0.0.1 (this machine only); 0.0.0.0 for all interfaces, e.g. in a container.',
+                        default='127.0.0.1')
 
     args = parser.parse_args()
+    error, warning = check_server_settings(args.host, args.debug, args.user is not None and args.password is not None)
+    if error:
+        parser.error(error)
+    if warning:
+        print(warning)
     result_path = args.result_folder
     # verify that result path was given
     if result_path is None:
@@ -3377,5 +3422,4 @@ def startup():
 
     # Assign layout to app
     app.layout = layout.serve_layout(preview)  # noqa: F405
-    app.run(debug=args.debug, host='0.0.0.0', threaded=True, processes=1)
-    #app.run_server(debug=args.debug, host='0.0.0.0', threaded=True, processes=1)
+    app.run(debug=args.debug, host=args.host, threaded=True, processes=1)

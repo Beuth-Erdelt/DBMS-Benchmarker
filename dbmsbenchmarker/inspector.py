@@ -26,6 +26,9 @@ import copy
 import re
 
 from dbmsbenchmarker import benchmarker, tools, evaluator, monitor  # noqa: F401
+import logging
+
+logger = logging.getLogger(__name__)
 
 color_ranges = [
     ["#ff0000", "#ffcccc"],
@@ -473,7 +476,7 @@ class inspector():
             df = evaluator.dfSubRows(df, dbms_filter)
             df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
         else:
-            print("Unknown type")
+            logger.warning("Unknown type")
             return None, None
         if df_stat.empty:
             #print("No data")
@@ -776,7 +779,8 @@ class inspector():
             while True:
                 filename=initfilename(connection, i)
                 if isfile(filename):
-                    script += open(filename).read()
+                    with open(filename) as f:
+                        script += f.read()
                     i = i + 1
                 else:
                     break
@@ -1125,8 +1129,11 @@ class inspector():
         print(evaluator.addStatistics(dataframe)['Mean'])            # little affected by window
         print(evaluator.addStatistics(dataframe)['Median'])          # much affected by window
         print(evaluator.addStatistics(dataframe,drop_measures=True)) # variation and max drops
-        # plotly is a requirement, but only this notebook helper of the inspector draws with it
-        import plotly.graph_objects as go
+        # plotly comes with the extra "dashboard"; only this notebook helper of the inspector draws with it
+        try:
+            import plotly.graph_objects as go
+        except ImportError as e:
+            raise ImportError('This plot needs plotly: pip install "dbmsbenchmarker[dashboard]"') from e
         df_nums = self.get_number_of_measures(dataframe)
         # total CPU in unit CPU-seconds
         print(dataframe.mean(axis=1)*df_nums)

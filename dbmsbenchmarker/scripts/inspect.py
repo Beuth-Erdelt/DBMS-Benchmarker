@@ -21,8 +21,7 @@ from dbmsbenchmarker import *  # noqa: F403
 import pandas as pd
 import argparse
 
-#import logging
-#logging.basicConfig(level=logging.DEBUG)
+import logging
 
 ###################
 ##### general properties
@@ -41,6 +40,8 @@ def result():
     parser.add_argument('-n', '--num-run', help='number of run to inspect', default=None)
 
     args = parser.parse_args()
+    # messages of the library (reading the result folder) are logged
+    logging.basicConfig(level=logging.INFO)
 
     # path of folder containing experiment results
     resultfolder = args.result_folder#"./"
@@ -119,7 +120,7 @@ def result():
                             #exit()
                             df_tmp = evaluate.get_resultset_df(numQuery, c, numRun)
                             data = df_tmp.values
-                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data]  # noqa: E721, F405
+                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.is_float(item) else item for item in sublist] for sublist in data]  # noqa: F405
                             #print(r2)
                             data = r2
                             #print(data)

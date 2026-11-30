@@ -74,10 +74,7 @@ def run_benchmarker():
     parser.add_argument('-fixs', '--fix-schema', help='replace schema template with fixed name', default='')
     #parser.add_argument('-pt', '--timeout', help='Parameter: Timeout in seconds', default=0)
     args = parser.parse_args()
-    # logging is configured before run_cli(), as benchmark.py always did
-    if args.debug:
-        logging.basicConfig(level=logging.DEBUG)
-    else:
-        logging.basicConfig(level=logging.INFO)
+    # logging is configured here, not in the library: DEBUG with -d, ERROR with -vn, INFO otherwise
+    logging.basicConfig(level=benchmarker.logging_level_of_command_line(args))  # noqa: F405
     command_args = vars(args)
     benchmarker.run_cli(command_args)  # noqa: F405

@@ -7,6 +7,13 @@ There are also debug tools and helper tools.
 
 Run `dbmsinspect -r ~/benchmarks -c 1730998769 -q 4` to inspect the differences between all benchmarked DBMS of an experiment (here: for query 4).
 
+Result folders contain pickled pandas DataFrames (result sets and statistics), and reading a pickle can run code.
+Open only result folders from sources you trust.
+
+The Python interface prints nothing; it logs to the loggers `dbmsbenchmarker.<module>`.
+Warnings and errors are shown on stderr.
+To see the steps too, configure logging, for example `logging.basicConfig(level=logging.INFO)`, or only for the package: `logging.getLogger('dbmsbenchmarker').setLevel(logging.INFO)` with a handler of your own.
+
 # Debug Tool
 
 There is a debug tool, that helps to analyze result folders: `python evaluate.py -h`

@@ -197,8 +197,12 @@ Batch mode is automatically turned on if debug mode is used.
 Using the flag `-vq` means each query that is sent is dumped to stdout.
 Using the flag `-vr` means each result set that is received is dumped to stdout.
 Using the flag `-vp` means more information about the process and connections are dumped to stdout.
-Using the flag `-vs` means after each query that has been finished, some statistics are dumped to stdout.
-Using the flag `-vn` means output is reduced to minimum (silent mode).
+Using the flag `-vs` means after each query that has been finished, some statistics are logged.
+Using the flag `-vn` means output is reduced to minimum (silent mode): only errors are logged.
+
+stdout carries the measurements of each run, the duration (`DBMSBenchmarker duration: ... [s]`) and the evaluation at the end.
+Messages about the steps of the workflow (connecting, benchmarking a query, merging, reading results) are logged to stderr, with the level and the module, for example `INFO:dbmsbenchmarker.tools:Connected to ...`.
+The level is INFO, DEBUG with `-d` and ERROR with `-vn`.
 
 
 ### Working Querywise or Connectionswise
@@ -265,6 +269,7 @@ The name of the subfolder can be set via `--subfolder`.
 These flags can be used to allow parallel quering of independent dbmsbenchmarker:
 Each will write in an own subfolder.
 These partial results can be merged using the `merge.py` command line tool.
+If a subfolder or a result set cannot be merged, `merge.py` writes the rest, logs an error per problem and exits with code 1; the queries concerned get the warning `Missing`.
 The normal behaviour is: If we run the same connection twice, the results of the first run will be overwritten.
 Since we might query the same connection in these instances, the subfolders will be numbered automatically.
 Using `MAX_SUBFOLDERS` we can limit the number of subfolders that are allowed.  
@@ -275,8 +280,11 @@ This is in particular used by https://github.com/Beuth-Erdelt/Benchmark-Experime
 
 ### Delay Start
 
-The parameter `--sleep` can be used to set a start time.
-DBMSBenchmarker will wait until the given time is reached.
+The parameter `--sleep` makes DBMSBenchmarker wait the given number of seconds before going to work.
+
+The parameter `--start-time` sets a start time in UTC, in the format `YYYY-MM-DD HH:MM:SS` (e.g. `-st "2026-11-30 12:00:00"`).
+DBMSBenchmarker will wait until the given time is reached; a time in the past starts at once.
+A start time in another format stops the run with an error, so that parallel benchmarkers do not start unsynchronised.
 
 This is in particular used by https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager for synching jobs of parallel benchmarker.
 
@@ -602,7 +610,7 @@ Example for `CONNECTION_FILE`:
 * `dialect`: Key for (optional) alternative SQL statements in the query file
 * `driver`, `url`, `auth`, `jar`: JDBC data (`options` contains optional parameter for the JVM)
 * `explain`: Optional list of query templates (or a single template string), each containing the placeholder `{query}`. Has no effect unless CLI flag `-ve`/`--verbose-explain` or `-se`/`--store-explain` is set. When set, right after a benchmark query has run, `{query}` is substituted with the literal query text just executed and the resulting statement is sent to the same connection. `-ve` prints the result to stdout for every run; `-se` additionally (and independently) stores the result of the first run in the protocol, under `query[n]['explain'][connection]` - it is not re-run for subsequent repetitions of the same query, since the plan is assumed constant.
-* `init_SQL`: Optional command, that is sent once, when the connection has been established
+* `init_SQL`: Optional command (or list of commands), that is sent once, when the connection has been established. If it fails, the connection fails, and the error appears in the protocol of each query of the connection.
 * Additional information useful for reporting and also used for computations
   * `timeload`: Time for ingest (in milliseconds), because not part of the benchmark
   * `priceperhourdollar`: Used to compute total cost based on total time (optional)

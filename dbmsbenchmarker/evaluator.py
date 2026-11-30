@@ -24,6 +24,10 @@ import sys
 import math
 from scipy import stats
 import numpy as np
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 class evaluator():
     """
@@ -84,7 +88,7 @@ class evaluator():
         :return: Dict of the evaluation
         """
         #result = self.benchmarker.queryconfig.copy()
-        print("Generate Evaluation")
+        logger.info("Generate Evaluation")
         self.benchmarker.computeTimerRun()
         self.benchmarker.computeTimerSession()
         evaluation = {}
@@ -341,7 +345,7 @@ class evaluator():
                                 evaluation['query'][i]['dbms'][c]['metrics']['latency_run_mean_ms'] = meantime_run_s*1000.0
                                 evaluation['query'][i]['dbms'][c]['metrics']['throughput_run_mean_ph'] = tps*3600.0
                         else:
-                            print(c+" missing in timerRun statistics for query Q"+str(numQuery))
+                            logger.warning(c+" missing in timerRun statistics for query Q"+str(numQuery))
                         if c in self.benchmarker.timerSession.stats[numQuery-1]:
                             meantime_session_s = self.benchmarker.timerSession.stats[numQuery-1][c][1]/1000.0
                             if meantime_session_s > 0:
@@ -350,7 +354,7 @@ class evaluator():
                                 evaluation['query'][i]['dbms'][c]['metrics']['latency_session_mean_ms'] = meantime_session_s*1000.0
                                 evaluation['query'][i]['dbms'][c]['metrics']['throughput_session_mean_ph'] = tps*3600.0
                         else:
-                            print(c+" missing in timerSession statistics for query Q"+str(numQuery))
+                            logger.warning(c+" missing in timerSession statistics for query Q"+str(numQuery))
                         if 'throughput_run_total_ps' in evaluation['query'][i]['dbms'][c]['metrics'] and 'latency_run_mean_ms' in evaluation['query'][i]['dbms'][c]['metrics']:
                             evaluation['query'][i]['dbms'][c]['metrics']['queuesize_run'] = evaluation['query'][i]['dbms'][c]['metrics']['throughput_run_total_ps'] * evaluation['query'][i]['dbms'][c]['metrics']['latency_run_mean_ms'] / 1000.0
                             evaluation['query'][i]['dbms'][c]['metrics']['queuesize_run_percent'] = evaluation['query'][i]['dbms'][c]['metrics']['queuesize_run'] / cm['numProcesses'] * 100.0
@@ -458,8 +462,7 @@ class evaluator():
             return non_serializable_items
         list_nonserializable = find_non_serializable(evaluation)
         if len(list_nonserializable) > 0:
-            print("ERROR: Non serializable evaluation")
-            print(list_nonserializable)
+            logger.error(f"Non serializable evaluation: {list_nonserializable}")
         #print(evaluation['query'][50]['config']['dbms'])
         #if 'dbms' in evaluation['query'][51]['config']:
         #    print(evaluation['query'][51]['config']['dbms'])
@@ -503,7 +506,7 @@ class evaluator():
         :param silent: Print no message
         """
         if not silent:
-            print("Load Evaluation")
+            logger.info("Load Evaluation")
         filename = self.benchmarker.path+'/evaluation.json'
         with open(filename,'r') as f:
             evaluator.evaluation = json.load(f)
@@ -580,7 +583,7 @@ def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
     """
     #print("{}:{}".format(query, timer))
     if 'hardwaremetrics' not in evaluator.evaluation['query'][str(query)]:
-        print(f'No hardware metrics for query {str(query)}')
+        logger.info(f'No hardware metrics for query {str(query)}')
         return pd.DataFrame()
     l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
     df = pd.DataFrame(l, dtype=float)

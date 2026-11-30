@@ -31,7 +31,7 @@ class AnonymizeTest(unittest.TestCase):
 
     def test_dataframe_in_place(self):
         by_rows = pd.DataFrame({'x': [1, 2]}, index=['PostgreSQL', 'MySQL'])
-        self.assertIsNone(tools.anonymize_dbms(by_rows))
+        self.assertIs(tools.anonymize_dbms(by_rows), by_rows)
         self.assertEqual(list(by_rows.index), ['DBMS A', 'DBMS B'])
         by_columns = pd.DataFrame({'PostgreSQL': [1], 'MySQL': [2]})
         tools.anonymize_dataframe(by_columns)
