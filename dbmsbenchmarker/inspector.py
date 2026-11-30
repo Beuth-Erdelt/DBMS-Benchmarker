@@ -1125,8 +1125,11 @@ class inspector():
         print(evaluator.addStatistics(dataframe)['Mean'])            # little affected by window
         print(evaluator.addStatistics(dataframe)['Median'])          # much affected by window
         print(evaluator.addStatistics(dataframe,drop_measures=True)) # variation and max drops
-        # plotly is a requirement, but only this notebook helper of the inspector draws with it
-        import plotly.graph_objects as go
+        # plotly comes with the extra "dashboard"; only this notebook helper of the inspector draws with it
+        try:
+            import plotly.graph_objects as go
+        except ImportError as e:
+            raise ImportError('This plot needs plotly: pip install "dbmsbenchmarker[dashboard]"') from e
         df_nums = self.get_number_of_measures(dataframe)
         # total CPU in unit CPU-seconds
         print(dataframe.mean(axis=1)*df_nums)
