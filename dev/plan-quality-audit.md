@@ -4,7 +4,7 @@ Status: first audit 2026-11-30 on `dev` at `b0a9a27` (v0.18.1). A1 is issue #287
 section 3 (proposed, not started).
 
 Purpose: every few months, audit design, readability, robustness and dependencies of `dbmsbenchmarker/`
-and the root scripts, compare with the previous audit, and turn the findings into issues. Section 1 is
+and the root scripts, compare with the previous audit, and turn the findings into issues with the label `audit`. Section 1 is
 the prompt to use; each audit adds a dated section below it.
 
 ## 1. Prompt for the next audit
