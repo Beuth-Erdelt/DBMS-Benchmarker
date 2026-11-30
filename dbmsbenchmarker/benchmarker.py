@@ -71,6 +71,52 @@ def write_file_atomic(filename, content):
     _replace(tmp, filename)
 
 
+def utc_now():
+    """
+    Current time in UTC, without time zone, as --start-time is given.
+
+    :return: datetime
+    """
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
+def seconds_until(start_time, now):
+    """
+    Seconds to wait until a start time given as --start-time.
+
+    Parallel streams start at the same time this way, so a start time that cannot be read stops the run
+    instead of starting at once.
+
+    :param start_time: Time in UTC, format ``%Y-%m-%d %H:%M:%S``
+    :param now: Current time in UTC, without time zone
+    :return: Seconds (float), 0 if the start time has passed
+    :raises ValueError: if start_time does not have the format
+    """
+    try:
+        start = datetime.datetime.strptime(start_time, '%Y-%m-%d %H:%M:%S')
+    except ValueError as e:
+        raise ValueError(f"Invalid --start-time {start_time!r}, expected UTC as 'YYYY-MM-DD HH:MM:SS'") from e
+    return max(0.0, (start-now).total_seconds())
+
+
+def wait_until(start_time, verbose=True):
+    """
+    Sleeps until a start time given as --start-time, so that parallel benchmarkers start together.
+
+    :param start_time: Time in UTC, format ``%Y-%m-%d %H:%M:%S``
+    :param verbose: Print how long it sleeps
+    :return: Seconds slept
+    :raises ValueError: if start_time does not have the format (see seconds_until())
+    """
+    now = utc_now()
+    wait = seconds_until(start_time, now)
+    if wait > 0:
+        if verbose:
+            print(f"Sleeping until {start_time} before going to work ({wait:.0f} seconds, it is {now.strftime('%Y-%m-%d %H:%M:%S')} now)")
+        time.sleep(wait)
+    return wait
+
+
 def copy_file_atomic(source, target):
     """
     Copies a file so that readers of the target never see it half-written (see write_file_atomic()).
@@ -239,6 +285,7 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
                 try:
                     return str(method())
                 except Exception:
+                    # a Java exception from the driver object; try the next method, then str()
                     pass
         return str(value)
     # perform runs for this connection
@@ -314,6 +361,7 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
                             columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
                             #print("Column aliases or names:", columnnames)
                         except Exception:
+                            # any Java or driver error reading the metadata:
                             # take the column names as provided directly
                             columnnames = [[i[0].upper() for i in connection.cursor.description]]
                         if BENCHMARKER_VERBOSE_RESULTS:
@@ -491,15 +539,13 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
                     if 'dataframe' in query.storeResultSetFormat:
                         filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".pickle"
                         logger.debug(workername+"Store pickle of result set to "+filename)
-                        f = open(filename, "wb")
-                        pickle.dump(df, f)
-                        f.close()
+                        with open(filename, "wb") as f:
+                            pickle.dump(df, f)
                     if 'csv' in query.storeResultSetFormat:
                         filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".csv"
                         logger.debug(workername+"Store csv of result set to "+filename)
-                        f = open(filename, "w")
-                        f.write(df.to_csv(index_label=False,index=False))
-                        f.close()
+                        with open(filename, "w") as f:
+                            f.write(df.to_csv(index_label=False,index=False))
             # store (compressed) data for comparison
             if query.result == 'hash':
                 # replace by hash information
@@ -1618,9 +1664,8 @@ class benchmarker():
                 filename = self.path+"/query_"+str(numQuery)+"_resultset_complete_"+connectionname+".pickle"
                 if BENCHMARKER_VERBOSE_PROCESS:
                     self.logger.info("Store pickle of complete result set to "+filename)
-                f = open(filename, "wb")
-                pickle.dump(data, f)
-                f.close()
+                with open(filename, "wb") as f:
+                    pickle.dump(data, f)
         except Exception as e:
             self.logger.exception(f'Caught an error: {str(e)}')
             self.protocol['query'][str(numQuery)]['errors'][c] = f'ERROR ({type(e).__name__}) - {e}'
@@ -2081,30 +2126,27 @@ class benchmarker():
 
         :param query: Number of the query, starting at 1
         :param connection: Name of the connection
-        :return: DataFrame; None (and a message) if there is no file
+        :return: DataFrame; None (and a logged warning) if there is no file
         """
         filename=self.path+"/query_"+str(query)+"_resultset_"+connection+".csv"
-        if os.path.isfile(filename):
-            df = pd.read_csv(filename)
-            return df
-        else:
-            print("No result found")
+        if not os.path.isfile(filename):
+            logging.getLogger(__name__).warning(f"No result found: {filename}")
+            return None
+        return pd.read_csv(filename)
     def getResultSetDF(self, query, connection):
         """
         Result set of the first run of a query at a connection, stored as pickle (``store`` includes ``dataframe``).
 
         :param query: Number of the query, starting at 1
         :param connection: Name of the connection
-        :return: DataFrame; None (and a message) if there is no file
+        :return: DataFrame; None (and a logged warning) if there is no file
         """
         filename=self.path+"/query_"+str(query)+"_resultset_"+connection+".pickle"
-        if os.path.isfile(filename):
-            f = open(filename, "rb")
-            result = pickle.load(f)
-            f.close()
-            return result
-        else:
-            print("No result found")
+        if not os.path.isfile(filename):
+            logging.getLogger(__name__).warning(f"No result found: {filename}")
+            return None
+        with open(filename, "rb") as f:
+            return pickle.load(f)
     def getBenchmarks(self, query):
         """
         Execution times of a query, see getBenchmarksCSV().
@@ -2371,9 +2413,8 @@ class benchmarker():
         if queryName is not None:
             filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".pickle"
             print("Store pickle of result set to "+filename)
-            f = open(filename, "wb")
-            pickle.dump(df, f)
-            f.close()
+            with open(filename, "wb") as f:
+                pickle.dump(df, f)
         return df
     def getIsolatedResultset(self, connectionname, queryName):
         """
@@ -2384,10 +2425,8 @@ class benchmarker():
         :return: DataFrame
         """
         filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".pickle"
-        f = open(filename, "rb")
-        result = pickle.load(f)
-        f.close()
-        return result
+        with open(filename, "rb") as f:
+            return pickle.load(f)
     def getParameterDF(self, numQuery):
         """
         Parameters a randomized query used in each run.
@@ -2542,7 +2581,7 @@ def run_cli(parameter):
             #    del command_args['generate_evaluation']
             command_args['generate_evaluation'] = 'no'
             # Get the current UTC time
-            current_time = datetime.datetime.utcnow()
+            current_time = utc_now()
             # Add 5 seconds to the current time
             seconds = 5 if 5 > numProcesses else numProcesses
             start_time = current_time + datetime.timedelta(seconds=seconds)
@@ -2575,7 +2614,9 @@ def run_cli(parameter):
             #for stdout, stderr in multiple_results:
             #    print("STDOUT:", stdout)
             #    print("STDERR:", stderr)
-        tools.merge_partial_results(result_folder+"/", code)
+        problems = tools.merge_partial_results(result_folder+"/", code)
+        if problems:
+            logging.getLogger(__name__).error(f"{len(problems)} problem(s) when merging the result folder {code}")
         if args.generate_evaluation == 'yes':
             #evaluator.evaluation = {}
             #command_args['mode'] = 'read'
@@ -2667,18 +2708,7 @@ def run_cli(parameter):
                     print(f"Rename alias {args.connection_alias} to {rename_alias}")
             # sleep before going to work
             if args.start_time is not None:
-                #logger.debug(args.start_time)
-                now = datetime.datetime.utcnow()
-                try:
-                    start = datetime.datetime.strptime(args.start_time, '%Y-%m-%d %H:%M:%S')
-                    if start > now:
-                        wait = (start-now).seconds
-                        now_string = now.strftime('%Y-%m-%d %H:%M:%S')
-                        if not args.verbose_none:
-                            print(f"Sleeping until {args.start_time} before going to work ({wait} seconds, it is {now_string} now)")
-                        time.sleep(int(wait))
-                except Exception:
-                    print(f"Invalid format: {args.start_time}")
+                wait_until(args.start_time, verbose=not args.verbose_none)
         # handle parallel streams
         stream_id = args.stream_id
         stream_shuffle = args.stream_shuffle

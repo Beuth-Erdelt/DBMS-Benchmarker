@@ -119,9 +119,8 @@ class storer(reporter):
         # convert to csv
         csv = df_transposed.to_csv(index_label=False,index=False)
         # save
-        csv_file = open(filename, "w")
-        csv_file.write(csv)
-        csv_file.close()
+        with open(filename, "w") as csv_file:
+            csv_file.write(csv)
     def generate(self, numQuery, timer):
         """
         Generates and saves a benchmark table of a given query as csv files per timer.
@@ -181,14 +180,16 @@ class storer(reporter):
         :param silent: No output of status
         :return: returns nothing
         """
+        filename = self.benchmarker.path+'/protocol.json'
         try:
-            filename = self.benchmarker.path+'/protocol.json'
             with open(filename, 'r') as f:
                 self.benchmarker.protocol = json.load(f)
-        except Exception:
+        except FileNotFoundError:
+            # e.g. a new result folder
             logging.debug("No protocol found")
-        finally:
-            pass
+        except ValueError as e:
+            # a broken protocol would give reports without queries
+            logging.warning(f"Protocol cannot be read, keeping the protocol in memory: {filename}: {e}")
 
 
 
@@ -279,9 +280,8 @@ class pickler(reporter):
         :param filename: Name of the file the report will be saved to
         :return: returns nothing
         """
-        f = open(filename, "wb")
-        pickle.dump(dataframe, f)
-        f.close()
+        with open(filename, "wb") as f:
+            pickle.dump(dataframe, f)
     def generate(self, numQuery, timer):
         """
         Generates a pickle file of statistics as a dataframe and saves it to disk.

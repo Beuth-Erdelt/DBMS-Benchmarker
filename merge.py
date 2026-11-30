@@ -18,6 +18,7 @@
 from dbmsbenchmarker import *  # noqa: F403
 import logging
 import argparse
+import sys
 
 logging.basicConfig(level=logging.ERROR)
 
@@ -31,7 +32,11 @@ if __name__ == '__main__':
 	args = parser.parse_args()
 	result_path = args.result_folder
 	code = str(args.code)
-	tools.merge_partial_results(result_path, code)  # noqa: F405
+	problems = tools.merge_partial_results(result_path, code)  # noqa: F405
+	# the merged result is written anyway; the exit code shows that parts are missing
+	if problems:
+		print(f"{len(problems)} problem(s) when merging, see the errors above", file=sys.stderr)
+		sys.exit(1)
 
 
 

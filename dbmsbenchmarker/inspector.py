@@ -776,7 +776,8 @@ class inspector():
             while True:
                 filename=initfilename(connection, i)
                 if isfile(filename):
-                    script += open(filename).read()
+                    with open(filename) as f:
+                        script += f.read()
                     i = i + 1
                 else:
                     break
