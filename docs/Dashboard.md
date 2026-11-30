@@ -8,6 +8,8 @@ The dashboard helps in interactive evaluation of experiment results.
 
 ## Start
 
+The dashboard needs the extra `dashboard` of the package: `pip install "dbmsbenchmarker[dashboard]"`.
+
 The dashboard is started using a Python script:
 
 `python dashboard.py -h`

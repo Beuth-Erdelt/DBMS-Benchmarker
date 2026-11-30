@@ -15,23 +15,23 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-import dash
-#import dash_core_components as dcc
-from dash import dcc
-#import dash_html_components as html
-from dash import html
-#import dash_table
-from dash import dash_table
-from dash.dependencies import Input, Output, State, MATCH, ALL
-from dash.exceptions import PreventUpdate
-from dash import no_update
-
-import plotly.figure_factory as ff
-import plotly.graph_objects as go
+try:
+    import dash
+    from dash import dcc
+    from dash import html
+    from dash import dash_table
+    from dash.dependencies import Input, Output, State, MATCH, ALL
+    from dash.exceptions import PreventUpdate
+    from dash import no_update
+    import dash_auth
+    import plotly.figure_factory as ff
+    import plotly.graph_objects as go
+except ImportError as e:
+    raise SystemExit(f'The dashboard needs the extra "dashboard": pip install "dbmsbenchmarker[dashboard]" ({e})') from e
 import pandas as pd
 
-#import layout
 from dbmsbenchmarker import *  # noqa: F403
+from dbmsbenchmarker import layout
 
 import argparse
 import json
@@ -41,8 +41,6 @@ import urllib.parse
 import re
 import logging
 import base64
-
-import dash_auth
 
 
 # Dash's basic stylesheet
