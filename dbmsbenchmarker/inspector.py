@@ -636,7 +636,7 @@ class inspector():
             NaN where all values are missing (addStatistics() counts 0 as missing)
         """
         def statistic(df):
-            # addStatistics() returns an empty frame if no value is left
+            """The column of the statistic; NaN if addStatistics() found no value and returned an empty frame."""
             if connection_aggregate in df.columns:
                 return df[connection_aggregate]
             return pd.Series(nan, index=dataframe.columns, dtype=float)
