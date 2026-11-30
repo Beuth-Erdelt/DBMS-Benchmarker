@@ -15,11 +15,11 @@ The dashboard is started using a Python script:
 `python dashboard.py -h`
 
 ```
-usage: dashboard.py [-h] [-r RESULT_FOLDER] [-a] [-u USER] [-p PASSWORD] [-d]
+usage: dashboard.py [-h] [-r RESULT_FOLDER] [-a] [-u USER] [-p PASSWORD] [-d] [--host HOST]
 
 Dashboard for interactive inspection of dbmsbenchmarker results.
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
   -r RESULT_FOLDER, --result-folder RESULT_FOLDER
                         Folder storing benchmark result files.
@@ -27,14 +27,20 @@ optional arguments:
   -u USER, --user USER  User name for auth protected access.
   -p PASSWORD, --password PASSWORD
                         Password for auth protected access.
-  -d, --debug           Show debug information.
+  -d, --debug           Show debug information. Only with a loopback --host, since the debugger runs code sent by the browser.
+  --host HOST           Interface to listen on. Default 127.0.0.1 (this machine only); 0.0.0.0 for all interfaces, e.g. in a container.
 ```
 
-It has two options:
+Options:
 * `--result-folder`: Path of a local folder containing result folders. This parameter is the same as for `benchmark.py`
 * `--anonymize`: If this flag is set, all DBMS are anonymized following the parameters in their [configuration](Options.html#connection-file).
+* `--user`, `--password`: The dashboard asks for this user name and password.
+* `--host`: The dashboard listens on `127.0.0.1` and is reachable from this machine only. With `--host 0.0.0.0` it is reachable from other machines, e.g. in a container; without `--user` and `--password`, everyone who can reach it sees the results, and the dashboard warns about that. `--debug` is refused with a host other than a loopback address, since the debugger runs code that the browser sends.
 
-When you start the dashboard it is available at `localhost:8050`.
+When you start the dashboard it is available at `localhost:8050` (port from the environment variable `PORT`).
+
+Result folders contain pickled pandas DataFrames, and reading a pickle can run code.
+Open only result folders from sources you trust, in the dashboard as in the [inspector](Inspection.html).
 
 ### Select Experiment
 

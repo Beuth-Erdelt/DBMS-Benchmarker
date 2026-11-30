@@ -579,8 +579,19 @@
      "-d",
      "--debug"
     ],
-    "help": "Show debug information.",
+    "help": "Show debug information. Only with a loopback --host, since the debugger runs code sent by the browser.",
     "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'127.0.0.1'",
+    "dest": "host",
+    "flags": [
+     "--host"
+    ],
+    "help": "Interface to listen on. Default 127.0.0.1 (this machine only); 0.0.0.0 for all interfaces, e.g. in a container.",
+    "nargs": null
    }
   ]
  },
