@@ -119,7 +119,7 @@ def result():
                             #exit()
                             df_tmp = evaluate.get_resultset_df(numQuery, c, numRun)
                             data = df_tmp.values
-                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data]  # noqa: E721, F405
+                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.is_float(item) else item for item in sublist] for sublist in data]  # noqa: F405
                             #print(r2)
                             data = r2
                             #print(data)

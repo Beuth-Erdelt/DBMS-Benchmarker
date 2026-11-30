@@ -27,7 +27,6 @@ import ast
 from os import path
 import matplotlib.pyplot as plt
 import pickle
-import traceback
 import warnings
 
 from dbmsbenchmarker import inspector, benchmarker
@@ -679,11 +678,11 @@ class dbms():
                             self.executeQuery(command)
                     else:
                         self.executeQuery(query_init)
-                    #init_result = self.fetchResult()
                     self.closeCursor()
                 except Exception as e:
-                    print("Error when running init_SQL:", query_init, e)
-                    #print(init_result)
+                    # The connection would run with other session settings than configured;
+                    # raising makes it an error of the connection in the protocol.
+                    raise RuntimeError(f"init_SQL failed: {query_init}: {e}") from e
             #self.connection.jconn.setAutoCommit(True)
         else:
             raise ValueError('No connection data for '+self.getName())
@@ -1617,6 +1616,16 @@ def convertToFloat(var):
         #print(var)
         return str
 
+def is_float(value):
+    """
+    True if a value of a result set is a float or the text of a float literal (e.g. ``'1.5'``, not ``'1'``).
+
+    :param value: A value of a result set
+    :return: bool
+    """
+    return convertToFloat(value) is float
+
+
 # Custom key function to handle conversion for sorting
 def convert_to_rounded_float(var, decimals=2):
     """
@@ -1785,16 +1794,18 @@ def anonymize_dbms(dbms_names):
     Names of connections replaced by their anonymized names (``dbms.anonymizer``).
 
     :param dbms_names: List, dict (keys), DataFrame (index or columns, changed in place) or a single name
-    :return: List, dict or name; None for a DataFrame
+    :return: List, dict or name; a DataFrame is anonymized in place and returned; other values unchanged
     """
     if type(dbms_names) == list:  # noqa: E721
         return anonymize_list(dbms_names)
     elif type(dbms_names) == dict:  # noqa: E721
         return anonymize_dict(dbms_names)
     elif type(dbms_names) == pd.core.frame.DataFrame:  # noqa: E721
-         anonymize_dataframe(dbms_names)
+        anonymize_dataframe(dbms_names)
+        return dbms_names
     elif type(dbms_names) == str:  # noqa: E721
         return dbms.anonymizer[dbms_names]
+    return dbms_names
  
 def anonymize_list(list_dbms):
     """
@@ -1862,8 +1873,10 @@ def merge_partial_results(result_path, code):
 
     :param result_path: Folder of the result folders, ending with ``/``
     :param code: Code of the experiment, the name of its result folder
+    :return: List of problems (str): subfolders or result sets that could not be merged; empty if all merged
     """
     logger = logging.getLogger('dbmsbenchmarker')
+    problems = []
     # result folder
     folder = result_path+code
     # connection subfolders, in a fixed order: listdir() has none on Linux, and the
@@ -1900,7 +1913,8 @@ def merge_partial_results(result_path, code):
                 filename = f'{folder}/{connection}/queries.config'
                 copyfile(filename, folder+'/queries.config')
         except Exception as e:
-            print(f"Exception when merging connections: {e}")
+            problems.append(f"Connection {connection}: cannot merge {filename}: {e}")
+            logger.error(problems[-1])
     # join to single list
     # no connection name must be doubled
     connection_config = []
@@ -1969,8 +1983,8 @@ def merge_partial_results(result_path, code):
                 if isfile(filename):
                     # result set of all runs
                     #print(connection+": ", end='')#, df)
-                    with open(filename, 'r') as f:
-                        data = pickle.load( open( filename, "rb" ) )
+                    with open(filename, 'rb') as f:
+                        data = pickle.load(f)
                         if data_first is None:
                             protocol['query'][numQuery]['dataStorage'] = data.copy()
                             protocol['query'][numQuery]['warnings'][connection] = ''
@@ -2088,34 +2102,34 @@ def merge_partial_results(result_path, code):
                     filename = f'{folder}/{connection}/query_{numQuery}_resultset_{connection}.pickle'
                     #print(connection+": ", end='')#, df)
                     if isfile(filename):
-                        with open(filename, 'r') as f:
-                            df = pd.read_pickle(filename)
-                            #print(connection)#, df)
-                            if df_first is None:
-                                df_first = df.copy()
-                                #print("first\n", df_first)
-                                result_as_list = [[i[0] for i in list(df_first.columns)]]
-                                result_as_list.extend(df_first.values.tolist())
-                                protocol['query'][numQuery]['dataStorage'] = [result_as_list] # list, because this is (only) first run
-                                protocol['query'][numQuery]['warnings'][connection] = ""
+                        df = pd.read_pickle(filename)
+                        #print(connection)#, df)
+                        if df_first is None:
+                            df_first = df.copy()
+                            #print("first\n", df_first)
+                            result_as_list = [[i[0] for i in list(df_first.columns)]]
+                            result_as_list.extend(df_first.values.tolist())
+                            protocol['query'][numQuery]['dataStorage'] = [result_as_list] # list, because this is (only) first run
+                            protocol['query'][numQuery]['warnings'][connection] = ""
+                        else:
+                            df_1 = inspector.getDifference12(df_first, df)
+                            df_2 = inspector.getDifference12(df, df_first)
+                            if not df_1.empty or not df_2.empty:
+                                #print("different\n", df)
+                                protocol['query'][numQuery]['warnings'][connection] = 'Different'
+                                result_as_list = [[i[0] for i in list(df.columns)]]
+                                result_as_list.extend(df.values.tolist())
+                                protocol['query'][numQuery]['resultSets'][connection] = [result_as_list] # list, because this is (only) first run
                             else:
-                                df_1 = inspector.getDifference12(df_first, df)
-                                df_2 = inspector.getDifference12(df, df_first)
-                                if not df_1.empty or not df_2.empty:
-                                    #print("different\n", df)
-                                    protocol['query'][numQuery]['warnings'][connection] = 'Different'
-                                    result_as_list = [[i[0] for i in list(df.columns)]]
-                                    result_as_list.extend(df.values.tolist())
-                                    protocol['query'][numQuery]['resultSets'][connection] = [result_as_list] # list, because this is (only) first run
-                                else:
-                                    #print("OK")
-                                    protocol['query'][numQuery]['resultSets'][connection] = []
-                                    protocol['query'][numQuery]['warnings'][connection] = ""
+                                #print("OK")
+                                protocol['query'][numQuery]['resultSets'][connection] = []
+                                protocol['query'][numQuery]['warnings'][connection] = ""
             except Exception as e:
-                print(f"Exception when merging result sets: {e}")
-                #print("missing")
+                # result sets of any shape and type are compared, so any error is possible here;
+                # the query gets the warning 'Missing' and the merge goes on
+                problems.append(f"Connection {connection}, query {numQuery}: cannot compare result sets: {e}")
+                logger.exception(problems[-1])
                 protocol['query'][numQuery]['warnings'][connection] = 'Missing'
-                traceback.print_exc()
             finally:
                 pass
     #print("warnings", protocol['query']['3']['warnings'])
@@ -2149,9 +2163,7 @@ def merge_partial_results(result_path, code):
                 csv = df.to_csv(index_label=False,index=False,lineterminator='\n')
                 # save
                 filename = f'{folder}/query_{numQuery}_{t}.csv'
-                csv_file = open(filename, "w")
-                csv_file.write(csv)
-                csv_file.close()
+                benchmarker.write_file_atomic(filename, csv)
                 logger.debug(f"Merged timer {filename}")
     # merge metrics
     # copy partial metrics
@@ -2163,3 +2175,4 @@ def merge_partial_results(result_path, code):
             print("Copy Metrics", folder_connection)
         for file in files_metrics:
             copyfile(folder_connection+'/'+file, folder+'/'+file)
+    return problems

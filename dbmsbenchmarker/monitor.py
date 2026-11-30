@@ -261,10 +261,8 @@ class metrics():
         if df is not None:
             logging.debug("saveMetricsDataframe "+filename)
             csv = df.to_csv(index_label=False,index=False)
-            # save
-            csv_file = open(filename, "w")
-            csv_file.write(csv)
-            csv_file.close()
+            # replaced in one step, the dashboard may read the file at the same time
+            benchmarker.write_file_atomic(filename, csv)
     @staticmethod
     def loadMetricsDataframe(filename):
         """
