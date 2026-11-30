@@ -391,7 +391,8 @@ class query():
 
     :param querydict: Configuration of the query: query, numRun, numWarmup, numCooldown, timer, parameter, ...
     """
-    # settings that override those of every query, e.g. from the command line (-pn, -sd, -dd)
+    # Deprecated: settings that override those of every query, process-wide. A benchmarker merges them into
+    # queries.config if it is not given its own (benchmarker(query_template=...)); query objects no longer apply them.
     template = None
     def __init__(self, querydict):
         """
@@ -431,8 +432,6 @@ class query():
         #self.timer['transfer'] = {}
         #self.timer['transfer']['active'] = self.timer['datatransfer']['active']#False
         self.dictToObject(querydict)
-        if query.template is not None:
-            self.dictToObject(query.template)
         if self.numRun == 0:
             self.numRun = self.numRunStd
         self.numRunBegin = self.warmup
@@ -552,14 +551,17 @@ class dbms():
     anonymizer = {}
     deanonymizer = {}
     dbmscolors = {}
-    def __init__(self, connectiondata, anonymous = False):
+    def __init__(self, connectiondata, anonymous = False, quiet = False):
         """
         Converts dict into object.
         Anonymizes dbms if activated.
 
         :param connectiondata: Dict containing connection infos
+        :param anonymous: Anonymize the name of the connection
+        :param quiet: Print nothing when connecting (option -vn)
         :return: returns nothing
         """
+        self.quiet = quiet
         self.connectiondata = connectiondata
         self.connection = None
         self.cursor = None
@@ -642,7 +644,7 @@ class dbms():
             """
             if 'options' in self.connectiondata['JDBC']:
                 jvm_options = self.connectiondata['JDBC']['options']
-                if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+                if not self.quiet:
                     print("JVM options:", jvm_options)
             else:
                 jvm_options = []
@@ -661,7 +663,7 @@ class dbms():
                 self.connectiondata['version'] = self.version
                 self.connectiondata['driver'] = self.driver
                 self.connectiondata['driverversion'] = self.driverversion
-                if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+                if not self.quiet:
                     print(f"Connected to {self.product} version {self.version} using {self.driver} version {self.driverversion}")
             except Exception:
                 print("Product and version not implemented in JDBC driver {}".format(self.connectiondata['JDBC']['jar']))
@@ -670,7 +672,7 @@ class dbms():
             if 'init_SQL' in self.connectiondata:
                 try:
                     query_init = self.connectiondata['init_SQL']
-                    if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+                    if not self.quiet:
                         print('init_SQL:', query_init)
                     self.openCursor()
                     if isinstance(query_init, list):
@@ -1862,7 +1864,7 @@ from operator import itemgetter  # noqa: E402
 #result_path = '/results/'
 #code = '1613110870'
 
-def merge_partial_results(result_path, code):
+def merge_partial_results(result_path, code, quiet=False):
     """
     Merges the subfolders of a result folder, one per connection (as Bexhoma's benchmarker pods write them).
 
@@ -1873,6 +1875,7 @@ def merge_partial_results(result_path, code):
 
     :param result_path: Folder of the result folders, ending with ``/``
     :param code: Code of the experiment, the name of its result folder
+    :param quiet: Print nothing (option -vn)
     :return: List of problems (str): subfolders or result sets that could not be merged; empty if all merged
     """
     logger = logging.getLogger('dbmsbenchmarker')
@@ -1926,7 +1929,7 @@ def merge_partial_results(result_path, code):
             if c['name'] not in connection_names:
                 connection_config.append(c)
                 connection_names.append(c['name'])
-    if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+    if not quiet:
         for connection in connection_config:
             print("Merged connection: ", connection['name'])
     # store merged config
@@ -1934,7 +1937,7 @@ def merge_partial_results(result_path, code):
     with open(filename,'w') as inf:
         inf.write(str(connection_config))
     # merging protocols
-    if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+    if not quiet:
         print("Merge protocols")
     # load partial protocols
     protocols = []
@@ -1966,7 +1969,7 @@ def merge_partial_results(result_path, code):
     with open(filename_protocol, 'w') as f:
         json.dump(protocol, f)
     # compare result sets
-    if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+    if not quiet:
         print("Merge result sets")
     for numQuery, query in protocol['query'].items():
         #if int(numQuery) > 3:
@@ -2139,7 +2142,7 @@ def merge_partial_results(result_path, code):
     with open(filename_protocol, 'w') as f:
         json.dump(protocol, f)
     # merge timers
-    if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+    if not quiet:
         print("Merge timers")
     # load partial timers, join and save
     timer = ['connection', 'execution', 'datatransfer']
@@ -2171,7 +2174,7 @@ def merge_partial_results(result_path, code):
         folder_connection = folder+'/'+connection
         files_metrics = [f for f in listdir(folder_connection) if isfile(join(folder_connection, f)) and 'metric' in f]
         #print(folder_connection, files_metrics)
-        if not benchmarker.BENCHMARKER_VERBOSE_NONE:
+        if not quiet:
             print("Copy Metrics", folder_connection)
         for file in files_metrics:
             copyfile(folder_connection+'/'+file, folder+'/'+file)

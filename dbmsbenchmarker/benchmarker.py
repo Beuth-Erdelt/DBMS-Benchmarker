@@ -37,20 +37,59 @@ import random
 from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, inspector
 import dbmsbenchmarker
 import pprint
+import copy
 import threading
+import warnings
+from dataclasses import dataclass
 # for query timeout
 import jaydebeapi
 from types import SimpleNamespace
 
 #activeConnections = []
 
-BENCHMARKER_VERBOSE_QUERIES = False
-BENCHMARKER_VERBOSE_STATISTICS = False
-BENCHMARKER_VERBOSE_RESULTS = False
-BENCHMARKER_VERBOSE_PROCESS = False
-BENCHMARKER_VERBOSE_NONE = False
-BENCHMARKER_VERBOSE_EXPLAIN = False
-BENCHMARKER_STORE_EXPLAIN = False
+
+
+@dataclass
+class OutputOptions:
+    """
+    What a benchmarker prints and stores besides the measurements (options -vq, -vs, -vr, -vp, -vn, -ve, -se).
+
+    Each benchmarker object has its own (``benchmarker.output``), so two runs in one process do not share them.
+    """
+    queries: bool = False
+    statistics: bool = False
+    results: bool = False
+    process: bool = False
+    none: bool = False
+    explain: bool = False
+    store_explain: bool = False
+
+    @classmethod
+    def from_args(cls, args):
+        """
+        Options of the command line (run_cli()).
+
+        :param args: Namespace with verbose_queries, verbose_statistics, verbose_results, verbose_process, verbose_none, verbose_explain, store_explain
+        :return: OutputOptions
+        """
+        return cls(queries=bool(args.verbose_queries), statistics=bool(args.verbose_statistics),
+                   results=bool(args.verbose_results), process=bool(args.verbose_process),
+                   none=bool(args.verbose_none), explain=bool(args.verbose_explain),
+                   store_explain=bool(args.store_explain))
+
+
+# Former module-level switches, replaced by OutputOptions. Reading them still works for one
+# release (always False) and warns; setting them has no effect.
+_DEPRECATED_SWITCHES = {'BENCHMARKER_VERBOSE_QUERIES', 'BENCHMARKER_VERBOSE_STATISTICS', 'BENCHMARKER_VERBOSE_RESULTS',
+                        'BENCHMARKER_VERBOSE_PROCESS', 'BENCHMARKER_VERBOSE_NONE', 'BENCHMARKER_VERBOSE_EXPLAIN',
+                        'BENCHMARKER_STORE_EXPLAIN'}
+
+
+def __getattr__(name):
+    if name in _DEPRECATED_SWITCHES:
+        warnings.warn(f"{name} is no longer used; use benchmarker.output (OutputOptions)", DeprecationWarning, stacklevel=2)
+        return False
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 logger = mp.log_to_stderr(logging.WARNING)
 
@@ -253,7 +292,7 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
                 print("Delay Connection by "+str(query.delay_connect)+" seconds")
             time.sleep(query.delay_connect)
         # connect to dbms
-        connection = tools.dbms(connectiondata)
+        connection = tools.dbms(connectiondata, quiet=BENCHMARKER_VERBOSE_NONE)
         start = default_timer()
         connection.connect()
         end = default_timer()
@@ -585,7 +624,7 @@ class benchmarker():
     """
     Class for running benchmarks
     """
-    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1):  # noqa: B006
+    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None):  # noqa: B006
         """
         Construct a new 'benchmarker' object.
         Allocated the reporters store (always called) and printer (if reports are to be generated).
@@ -604,6 +643,13 @@ class benchmarker():
         :param code: Optional code for result folder
         :return: returns nothing
         """
+        # what is printed and stored besides the measurements
+        self.output = output if output is not None else OutputOptions()
+        # settings that override those of every query (e.g. -pn, -sd, -dd); merged into queries.config when
+        # it is read. tools.query.template is the former, process-wide way and is used if none is given.
+        if query_template is None:
+            query_template = tools.query.template
+        self.query_template = copy.deepcopy(query_template) if query_template else None
         self.logger = logging.getLogger('benchmarker')
         if seed is not None:
             random.seed(int(seed))
@@ -623,8 +669,8 @@ class benchmarker():
             self.connectionmanagement['numProcesses'] = 1#math.ceil(mp.cpu_count()/2) #If None, half of all available processes is taken
         #else:
         #    self.connectionmanagement['numProcesses'] = int(self.numProcesses)
-        if tools.query.template is not None and 'numRun' in tools.query.template:
-            self.connectionmanagement['numRun'] = tools.query.template['numRun'] # store global setting about number of runs per query for archive purposes
+        if self.query_template is not None and 'numRun' in self.query_template:
+            self.connectionmanagement['numRun'] = self.query_template['numRun'] # store global setting about number of runs per query for archive purposes
         # connection should be renamed (because of copy to subfolder and parallel processing)
         # also rename alias
         self.rename_connection = rename_connection
@@ -823,10 +869,9 @@ class benchmarker():
             for k,v in self.workload.items():
                 self.queryconfig[k] = v
         # overwrites parts of query file - queries
-        if tools.query.template is not None:
+        if self.query_template is not None:
             for i,q in enumerate(self.queryconfig['queries']):
-                self.queryconfig['queries'][i] = tools.joinDicts(q, tools.query.template)
-                #self.queryconfig['queries'][i] = {**q, **tools.query.template}
+                self.queryconfig['queries'][i] = tools.joinDicts(q, self.query_template)
                 write_file_atomic(self.path+'/queries.config', pprint.pformat(self.queryconfig))
         self.queries = self.queryconfig["queries"].copy()
         # default for all queries is being 'active'
@@ -932,7 +977,7 @@ class benchmarker():
                 anonymous = True
             else:
                 anonymous = False
-            self.dbms[c['name']] = tools.dbms(c, anonymous)
+            self.dbms[c['name']] = tools.dbms(c, anonymous, quiet=self.output.none)
         #self.connectDBMSAll()
     def store_connectiondata(self):
         """Writes the configuration of all connections, as the benchmarker holds it, to connections.config of the result folder."""
@@ -1234,7 +1279,7 @@ class benchmarker():
         """
         queryString = self.getQueryString(numQuery, connectionname=connectionname, numRun=numRun)
         inputConfig = [singleRunInput(0, queryString, self.queries[numQuery-1])]
-        output = singleRun(self.dbms[connectionname].connectiondata, inputConfig, [0], connectionname, numQuery, None, BENCHMARKER_VERBOSE_QUERIES=BENCHMARKER_VERBOSE_QUERIES, BENCHMARKER_VERBOSE_RESULTS=BENCHMARKER_VERBOSE_RESULTS, BENCHMARKER_VERBOSE_EXPLAIN=BENCHMARKER_VERBOSE_EXPLAIN)
+        output = singleRun(self.dbms[connectionname].connectiondata, inputConfig, [0], connectionname, numQuery, None, BENCHMARKER_VERBOSE_QUERIES=self.output.queries, BENCHMARKER_VERBOSE_RESULTS=self.output.results, BENCHMARKER_VERBOSE_EXPLAIN=self.output.explain)
         return output[0]
     def runSingleBenchmarkRunMultiple(self, numQuery, connectionname, numRun=0, times=1):
         """
@@ -1279,7 +1324,7 @@ class benchmarker():
             print('Min: '+str(min(l)))
             print('Max: '+str(max(l)))
             print('Avg: '+str(sum(l)/len(l)))
-        if BENCHMARKER_VERBOSE_STATISTICS:
+        if self.output.statistics:
             print("Connect:")
             output(l_connect)
             print("Execute:")
@@ -1306,7 +1351,6 @@ class benchmarker():
         :return: True if benchmark has been done, False if skipped
         """
         #global activeConnections
-        global BENCHMARKER_VERBOSE_NONE
         # check if benchmark should be done
         if self.timerExecution.checkForSuccessfulBenchmarks(numQuery, connectionname):
             # benchmark already done
@@ -1316,7 +1360,7 @@ class benchmarker():
                 return False
             else:
                 # rerun specified
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("Rerun benchmarks of Q"+str(numQuery)+" at dbms "+connectionname)
         else:
             # not been done
@@ -1334,7 +1378,7 @@ class benchmarker():
         self.startBenchmarkingQuery(numQuery)
         q = self.queries[numQuery-1]
         c = connectionname
-        if not BENCHMARKER_VERBOSE_NONE:
+        if not self.output.none:
             print("Connection: "+connectionname)
         # prepare multiprocessing
         logger = mp.log_to_stderr()
@@ -1412,7 +1456,7 @@ class benchmarker():
         self.protocol['query'][str(numQuery)]['errors'][c] = ""
         self.protocol['query'][str(numQuery)]['warnings'][c] = ""
         # dump settings
-        if BENCHMARKER_VERBOSE_PROCESS:
+        if self.output.process:
             self.logger.info("runsPerConnection: "+str(batchsize))
             self.logger.info("numBatches: "+str(numBatches))
             self.logger.info("numProcesses: "+str(numProcesses))
@@ -1424,7 +1468,7 @@ class benchmarker():
         if singleConnection and len(self.activeConnections) < numProcesses:
             self.logger.info(f"More active connections from {len(self.activeConnections)} to {numProcesses}")
             for i in range(len(self.activeConnections), numProcesses):
-                self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata))
+                self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
                 self.logger.info("Establish global connection #"+str(i))
                 self.activeConnections[i].connect()
         # do we want to keep result sets? (because of mismatch)
@@ -1484,7 +1528,7 @@ class benchmarker():
                 if self.pool is not None:
                     self.logger.info("POOL of query senders (global pool)")
                     #multiple_results = [self.pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, JPickler.dumps(self.activeConnections))) for i in range(numBatches)]
-                    multiple_results = [self.pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], BENCHMARKER_VERBOSE_QUERIES, BENCHMARKER_VERBOSE_RESULTS, BENCHMARKER_VERBOSE_PROCESS, BENCHMARKER_VERBOSE_NONE, BENCHMARKER_VERBOSE_EXPLAIN, BENCHMARKER_STORE_EXPLAIN)) for i in range(numBatches)]
+                    multiple_results = [self.pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], self.output.queries, self.output.results, self.output.process, self.output.none, self.output.explain, self.output.store_explain)) for i in range(numBatches)]
                     lists = [res.get(timeout=timeout) for res in multiple_results]
                     lists = [i for j in lists for i in j]
                 else:
@@ -1492,7 +1536,7 @@ class benchmarker():
                     with mp.Pool(processes=numProcesses) as pool:
                         self.logger.info("POOL of query senders (local pool)")
                         #multiple_results = [pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, JPickler.dumps(self.activeConnections))) for i in range(numBatches)]
-                        multiple_results = [pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], BENCHMARKER_VERBOSE_QUERIES, BENCHMARKER_VERBOSE_RESULTS, BENCHMARKER_VERBOSE_PROCESS, BENCHMARKER_VERBOSE_NONE)) for i in range(numBatches)]
+                        multiple_results = [pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], self.output.queries, self.output.results, self.output.process, self.output.none)) for i in range(numBatches)]
                         lists = [res.get(timeout=timeout) for res in multiple_results]
                         lists = [i for j in lists for i in j]
                         pool.close()
@@ -1500,7 +1544,7 @@ class benchmarker():
                     with mp.Pool(processes=numProcesses) as pool:
                         self.logger.info(f"POOL of query senders (local pool starmap {numProcesses} workers)")
                         #multiple_results = [pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, JPickler.dumps(self.activeConnections))) for i in range(numBatches)]
-                        args = [(self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], BENCHMARKER_VERBOSE_QUERIES, BENCHMARKER_VERBOSE_RESULTS, BENCHMARKER_VERBOSE_PROCESS, BENCHMARKER_VERBOSE_NONE, BENCHMARKER_VERBOSE_EXPLAIN, BENCHMARKER_STORE_EXPLAIN) for i in range(numBatches)]
+                        args = [(self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], self.output.queries, self.output.results, self.output.process, self.output.none, self.output.explain, self.output.store_explain) for i in range(numBatches)]
                         multiple_results = pool.starmap_async(singleRun, args)
                         lists = multiple_results.get(timeout=timeout)
                         #lists = [res.get(timeout=timeout) for res in multiple_results]
@@ -1510,12 +1554,12 @@ class benchmarker():
             else:
                 # no parallel processes because JVM does not parallize
                 # time the queries and stop early if maxTime is reached
-                if BENCHMARKER_VERBOSE_PROCESS:
+                if self.output.process:
                     self.logger.info(f"We have {len(self.activeConnections)} active connections")
                 start_time_queries = default_timer()
                 lists = []
                 for i in range(numBatches):
-                    lists_batch = singleRun(self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, self.activeConnections, BENCHMARKER_VERBOSE_QUERIES, BENCHMARKER_VERBOSE_RESULTS, BENCHMARKER_VERBOSE_PROCESS, BENCHMARKER_VERBOSE_NONE, BENCHMARKER_VERBOSE_EXPLAIN, BENCHMARKER_STORE_EXPLAIN)
+                    lists_batch = singleRun(self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, self.activeConnections, self.output.queries, self.output.results, self.output.process, self.output.none, self.output.explain, self.output.store_explain)
                     lists.extend(lists_batch)
                     end_time_queries = default_timer()
                     duration_queries = (end_time_queries - start_time_queries)
@@ -1570,14 +1614,14 @@ class benchmarker():
             if query.storeData != False:  # noqa: E712
                 if numProcesses_data == 1:
                     # single result set
-                    if BENCHMARKER_VERBOSE_PROCESS:
+                    if self.output.process:
                         self.logger.info(f"Process {query.numRun} runs in {numBatches_data} batches of size {batchsize_data} within this processes")
                     i = 0
                     lists = singleResult(self.dbms[c].connectiondata, inputConfig, runs[i*batchsize_data:(i+1)*batchsize_data], connectionname, numQuery, self.path)
                 else:
                     # several result sets
                     # process sequentially
-                    if BENCHMARKER_VERBOSE_PROCESS:
+                    if self.output.process:
                         self.logger.info(f"Process {query.numRun} runs in {numBatches_data} batches of size {batchsize_data} within this processes sequentially")
                     lists = []
                     for i in range(numBatches_data):
@@ -1606,7 +1650,7 @@ class benchmarker():
             #print("Data:")
             #print(l_data)
             size = int(sum(l_size))
-            if BENCHMARKER_VERBOSE_PROCESS:
+            if self.output.process:
                 self.logger.info("Size of data storage: "+str(size))
             self.protocol['query'][str(numQuery)]['sizes'][c] = size
             # result set of query / connection
@@ -1642,11 +1686,11 @@ class benchmarker():
             else:
                 numRunStorage = len(self.protocol['query'][str(numQuery)]['dataStorage'])
                 numRunReceived = len(l_data)
-                if BENCHMARKER_VERBOSE_STATISTICS:
+                if self.output.statistics:
                     self.logger.info("NumRuns in Storage: "+str(numRunStorage))
                     self.logger.info("NumRuns received: "+str(numRunReceived))
                 if len(self.protocol['query'][str(numQuery)]['errors'][c]) == 0:
-                    if BENCHMARKER_VERBOSE_STATISTICS:
+                    if self.output.statistics:
                         print("NumRuns to compare: "+str(dataIndex))
                     for i in range(dataIndex):
                         #print("Stored data #%i:" % i)
@@ -1662,7 +1706,7 @@ class benchmarker():
             # TODO: why always store complete resultset for subfolders, even if there is none?
             if self.resultfolder_subfolder is not None and len(self.resultfolder_subfolder) > 0:
                 filename = self.path+"/query_"+str(numQuery)+"_resultset_complete_"+connectionname+".pickle"
-                if BENCHMARKER_VERBOSE_PROCESS:
+                if self.output.process:
                     self.logger.info("Store pickle of complete result set to "+filename)
                 with open(filename, "wb") as f:
                     pickle.dump(data, f)
@@ -1726,7 +1770,6 @@ class benchmarker():
         :param numQuery: Number of query to benchmark
         :return: returns nothing
         """
-        global BENCHMARKER_VERBOSE_NONE
         if self.protocol['query'][str(numQuery)]['start'] == "":
             self.protocol['query'][str(numQuery)]['start'] = str(datetime.datetime.now())
         self.start_query = timer()
@@ -1743,7 +1786,7 @@ class benchmarker():
                 numRun = self.getRandomRun(query.queryList[queryElement % len(query.queryList)])#, connectionname)
                 numRunList.append(numRun)
             self.protocol['query'][str(numQuery)]['runs'] = numRunList
-        if not BENCHMARKER_VERBOSE_NONE:
+        if not self.output.none:
             print("Benchmarking Q"+str(numQuery)+': '+query.title)
     def stopBenchmarkingQuery(self, numQuery):
         """
@@ -1764,29 +1807,28 @@ class benchmarker():
 
         :return: returns nothing
         """
-        global BENCHMARKER_VERBOSE_NONE
         # generate ordering
         ordered_list_of_queries = list(range(1, len(self.queries)+1))
         if self.stream_shuffle is not None and int(self.stream_shuffle) > 0:
-            if not BENCHMARKER_VERBOSE_NONE:
+            if not self.output.none:
                 print("User wants shuffling")
             if 'stream_ordering' in self.queryconfig and len(self.queryconfig['stream_ordering']) > 0 and self.stream_id is not None and int(self.stream_id) > 0:
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("Query file provides shuffling")
                     print(f"We are on stream {int(self.stream_id)}")
                 num_total_streams = len(self.queryconfig['stream_ordering'])
                 # stream ids start at 1 and are limited by the number of streams in the ordering list
                 num_current_stream = (int(self.stream_id)-1)%num_total_streams+1
                 ordered_list_of_queries = self.queryconfig['stream_ordering'][num_current_stream]
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("Ordering:", ordered_list_of_queries)
             else:
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("We shuffle randomly")
                 #ordered_list_of_queries = list(ordered_list_of_queries)
                 self.init_random_seed(self.stream_id)
                 random.shuffle(ordered_list_of_queries)
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("Ordering:", ordered_list_of_queries)
         self.store_ordering(ordered_list_of_queries)
         # a dict of connections, each carrying a list of connections to the dbms
@@ -1814,12 +1856,12 @@ class benchmarker():
                         if (self.fixedQuery is not None and self.fixedQuery != numQuery) or (self.fixedConnection is not None and self.fixedConnection != connectionname):
                             continue
                         else:
-                            if not BENCHMARKER_VERBOSE_NONE:
+                            if not self.output.none:
                                 #print("More active connections from {} to {} for {}".format(len(self.activeConnections), numProcesses, connectionname))
                                 print(f"More active connections from {len(connectionpool[connectionname])} to {numProcesses} for {connectionname}")
-                            #self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata))
-                            connectionpool[connectionname].append(tools.dbms(self.dbms[connectionname].connectiondata))
-                            if not BENCHMARKER_VERBOSE_NONE:
+                            #self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
+                            connectionpool[connectionname].append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
+                            if not self.output.none:
                                 print("Establish global connection #"+str(i))
                             #self.activeConnections[i].connect()
                             connectionpool[connectionname][i].connect()
@@ -1854,29 +1896,28 @@ class benchmarker():
 
         :return: returns nothing
         """
-        global BENCHMARKER_VERBOSE_NONE
         # generate ordering
         ordered_list_of_queries = list(range(1, len(self.queries)+1))
         if self.stream_shuffle is not None and int(self.stream_shuffle) > 0:
-            if not BENCHMARKER_VERBOSE_NONE:
+            if not self.output.none:
                 print("User wants shuffling")
             if 'stream_ordering' in self.queryconfig and len(self.queryconfig['stream_ordering']) > 0 and self.stream_id is not None and int(self.stream_id) > 0:
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("Query file provides shuffling")
                     print(f"We are on stream {int(self.stream_id)}")
                 num_total_streams = len(self.queryconfig['stream_ordering'])
                 # stream ids start at 1 and are limited by the number of streams in the ordering list
                 num_current_stream = (int(self.stream_id)-1)%num_total_streams+1
                 ordered_list_of_queries = self.queryconfig['stream_ordering'][num_current_stream]
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("Ordering:", ordered_list_of_queries)
             else:
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("We shuffle randomly")
                 #ordered_list_of_queries = list(ordered_list_of_queries)
                 self.init_random_seed(self.stream_id)
                 random.shuffle(ordered_list_of_queries)
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("Ordering:", ordered_list_of_queries)
         self.store_ordering(ordered_list_of_queries)
         # work per connection
@@ -1895,10 +1936,10 @@ class benchmarker():
                 if (self.fixedConnection is not None and self.fixedConnection != connectionname):
                     continue
                 else:
-                    if not BENCHMARKER_VERBOSE_NONE:
+                    if not self.output.none:
                         print(f"More active connections from {len(self.activeConnections)} to {numProcesses} for {connectionname}")
-                    self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata))
-                    if not BENCHMARKER_VERBOSE_NONE:
+                    self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
+                    if not self.output.none:
                         print("Establish global connection #"+str(i))
                     self.activeConnections[i].connect()
             #print(self.activeConnections)
@@ -1916,7 +1957,7 @@ class benchmarker():
                             r.generate(numQuery, [self.timerExecution, self.timerTransfer, self.timerConnect])
             # close global connection
             if singleConnection:
-                if not BENCHMARKER_VERBOSE_NONE:
+                if not self.output.none:
                     print("Closed connection for", connectionname)
                 self.activeConnections[i].disconnect()
                 self.activeConnections = []
@@ -2095,13 +2136,12 @@ class benchmarker():
 
         :return: returns nothing
         """
-        global BENCHMARKER_VERBOSE_NONE
         self.computeTimerRun()
         self.computeTimerSession()
         # forget and recompute hardware metrics
         monitor.metrics.m_avg = None
         for r in self.reporter:
-            if not BENCHMARKER_VERBOSE_NONE:
+            if not self.output.none:
                 print("Report "+type(r).__name__)
             r.generateAll(self.timers)#[self.timerExecution, self.timerTransfer, self.timerConnect])
     def continueBenchmarks(self, overwrite=False, recreate_parameter=None):
@@ -2388,11 +2428,11 @@ class benchmarker():
             connectionname=connectionname,
             numQuery=0,
             path=None,
-            BENCHMARKER_VERBOSE_QUERIES=BENCHMARKER_VERBOSE_QUERIES,
-            BENCHMARKER_VERBOSE_RESULTS=BENCHMARKER_VERBOSE_RESULTS,
-            BENCHMARKER_VERBOSE_PROCESS=BENCHMARKER_VERBOSE_PROCESS,
-            BENCHMARKER_VERBOSE_NONE=BENCHMARKER_VERBOSE_NONE,
-            BENCHMARKER_VERBOSE_EXPLAIN=BENCHMARKER_VERBOSE_EXPLAIN)
+            BENCHMARKER_VERBOSE_QUERIES=self.output.queries,
+            BENCHMARKER_VERBOSE_RESULTS=self.output.results,
+            BENCHMARKER_VERBOSE_PROCESS=self.output.process,
+            BENCHMARKER_VERBOSE_NONE=self.output.none,
+            BENCHMARKER_VERBOSE_EXPLAIN=self.output.explain)
         output = output[0]
         return output
     def runAndStoreIsolatedQuery(self, connectionname, queryString, queryName=None):
@@ -2448,7 +2488,8 @@ class inspector(benchmarker):  # noqa: F811
     """
     def __init__(self, result_path, code, anonymize=False, silent=False):
         path = (result_path+"/"+str(code)).replace("//", "/")
-        benchmarker.__init__(self,result_path=path, anonymize=anonymize)
+        # an inspector reads a result folder as it is: no query template, so queries.config is not rewritten
+        benchmarker.__init__(self,result_path=path, anonymize=anonymize, query_template={})
         self.getConfig()
         self.readResultfolder(silent=silent)
         if not silent:
@@ -2462,6 +2503,24 @@ class inspector(benchmarker):  # noqa: F811
 
 
 
+
+
+def query_template_from_args(args):
+    """
+    Settings of the command line that override those of every query: -pn (numRun), -sd (store result sets),
+    -dd (discard result sets).
+
+    :param args: Namespace with num_run, store_data, discard_data
+    :return: Dict for benchmarker(query_template=...), None if no option is set
+    """
+    query_template = {}
+    if int(args.num_run) > 0:
+        query_template['numRun'] = int(args.num_run)
+    if args.store_data is not None:
+        query_template['timer'] = {'datatransfer': {'store': args.store_data}}
+    if args.discard_data:
+        query_template['timer'] = {'datatransfer': {'active': 'False'}}
+    return query_template or None
 
 
 def run_cli(parameter):
@@ -2504,7 +2563,6 @@ def run_cli(parameter):
     #parser.add_argument('-pt', '--timeout', help='Parameter: Timeout in seconds', default=0)
     args = parser.parse_args()
     """
-    global BENCHMARKER_VERBOSE_QUERIES, BENCHMARKER_VERBOSE_STATISTICS, BENCHMARKER_VERBOSE_RESULTS, BENCHMARKER_VERBOSE_PROCESS, BENCHMARKER_VERBOSE_NONE, BENCHMARKER_VERBOSE_EXPLAIN, BENCHMARKER_STORE_EXPLAIN
     #print(parameter)
     args = SimpleNamespace(**parameter)
     #print(args)
@@ -2517,24 +2575,12 @@ def run_cli(parameter):
     else:
         logging.basicConfig(level=logging.INFO)
         bBatch = args.batch
-    # set verbose level
-    if args.verbose_queries:
-        BENCHMARKER_VERBOSE_QUERIES = True
-    if args.verbose_statistics:
-        BENCHMARKER_VERBOSE_STATISTICS = True
-    if args.verbose_results:
-        BENCHMARKER_VERBOSE_RESULTS = True
-    if args.verbose_process:
-        BENCHMARKER_VERBOSE_PROCESS = True
+    # what is printed and stored besides the measurements, for the benchmarker objects of this call only
+    output = OutputOptions.from_args(args)
     if args.verbose_none:
-        BENCHMARKER_VERBOSE_NONE = True
         logger = logging.getLogger('dbmsbenchmarker')
         logger.setLevel(logging.ERROR)
         logging.basicConfig(level=logging.ERROR)
-    if args.verbose_explain:
-        BENCHMARKER_VERBOSE_EXPLAIN = True
-    if args.store_explain:
-        BENCHMARKER_STORE_EXPLAIN = True
     subfolder = None
     rename_connection = ''
     rename_alias = ''
@@ -2614,7 +2660,7 @@ def run_cli(parameter):
             #for stdout, stderr in multiple_results:
             #    print("STDOUT:", stdout)
             #    print("STDERR:", stderr)
-        problems = tools.merge_partial_results(result_folder+"/", code)
+        problems = tools.merge_partial_results(result_folder+"/", code, quiet=output.none)
         if problems:
             logging.getLogger(__name__).error(f"{len(problems)} problem(s) when merging the result folder {code}")
         if args.generate_evaluation == 'yes':
@@ -2639,6 +2685,7 @@ def run_cli(parameter):
                 #stream_id=stream_id,
                 #stream_shuffle=stream_shuffle,
                 #seed=args.seed
+                output=output,
             )
             experiments.getConfig()
             experiments.readBenchmarks()
@@ -2717,23 +2764,8 @@ def run_cli(parameter):
         #if stream_id is not None and stream_id:
         #    print("This is stream {}".format(stream_id))
         # overwrite parameters of workload queries
-        if int(args.num_run) > 0:
-            #querymanagement = {
-            #     'numRun': int(args.num_run),
-            #     'timer': {'datatransfer': {'store': 'csv'}},
-            #}
-            #tools.query.template = querymanagement
-            if not isinstance(tools.query.template, dict):
-                tools.query.template = {}
-            tools.query.template['numRun'] = int(args.num_run)
-        if args.store_data is not None:
-            if not isinstance(tools.query.template, dict):
-                tools.query.template = {}
-            tools.query.template['timer'] = {'datatransfer': {'store': args.store_data}}
-        if args.discard_data:
-            if not isinstance(tools.query.template, dict):
-                tools.query.template = {}
-            tools.query.template['timer'] = {'datatransfer': {'active': 'False'}}
+        # settings that override those of every query, for the benchmarker of this call only
+        query_template = query_template_from_args(args)
         if hasattr(args, 'numStreams'):
             numStreams = args.numStreams
         else:
@@ -2755,7 +2787,9 @@ def run_cli(parameter):
             numStreams=numStreams,
             stream_id=stream_id,
             stream_shuffle=stream_shuffle,
-            seed=args.seed)
+            seed=args.seed,
+            output=output,
+            query_template=query_template)
         # overwrite parameters of workload header
         if len(args.workload_intro):
             experiments.workload['intro'] = args.workload_intro
