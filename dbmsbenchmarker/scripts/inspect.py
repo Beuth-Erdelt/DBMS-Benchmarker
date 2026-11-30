@@ -21,8 +21,7 @@ from dbmsbenchmarker import *  # noqa: F403
 import pandas as pd
 import argparse
 
-#import logging
-#logging.basicConfig(level=logging.DEBUG)
+import logging
 
 ###################
 ##### general properties
@@ -41,6 +40,8 @@ def result():
     parser.add_argument('-n', '--num-run', help='number of run to inspect', default=None)
 
     args = parser.parse_args()
+    # messages of the library (reading the result folder) are logged
+    logging.basicConfig(level=logging.INFO)
 
     # path of folder containing experiment results
     resultfolder = args.result_folder#"./"

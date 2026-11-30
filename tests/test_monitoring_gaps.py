@@ -56,8 +56,8 @@ class FakePrometheus:
 
 def fetch(prometheus, time_start, time_end, step=1):
     with mock.patch.object(monitor.requests, 'get', side_effect=prometheus.get), \
-            mock.patch('builtins.print'), mock.patch.object(monitor.logging, 'error'), \
-            mock.patch.object(monitor.logging, 'exception'):
+            mock.patch('builtins.print'), mock.patch.object(monitor.logger, 'error'), \
+            mock.patch.object(monitor.logger, 'exception'):
         return monitor.metrics._getMetrics(URL, METRIC, time_start, time_end, step)
 
 
@@ -128,14 +128,15 @@ class GetMetricsTest(unittest.TestCase):
         self.assertIsNone(fetch(FakePrometheus(body=['not', 'a', 'result']), 1000, 1010))
 
     def test_log_lines_are_kept(self):
-        # Bexhoma (missing_metrics.py) reads these lines from the log
+        # Bexhoma (missing_metrics.py) reads these lines from the log; it searches the message, so the logger
+        # name before it (dbmsbenchmarker.monitor, root before #290) does not matter
         with mock.patch.object(monitor.requests, 'get', side_effect=FakePrometheus({}).get), \
-                mock.patch('builtins.print'), mock.patch.object(monitor.logging, 'error') as error:
+                mock.patch('builtins.print'), mock.patch.object(monitor.logger, 'error') as error:
             monitor.metrics._getMetrics(URL, METRIC, 1000, 1010, 1, 'PostgreSQL')
         self.assertTrue(error.call_args_list[0].args[0].startswith(
             'Metrics missing for Memory [MiB] (sum(container_memory_working_set_bytes)) for connection PostgreSQL: '))
         with mock.patch.object(monitor.requests, 'get', side_effect=FakePrometheus(fail={1000}).get), \
-                mock.patch('builtins.print'), mock.patch.object(monitor.logging, 'exception') as exception:
+                mock.patch('builtins.print'), mock.patch.object(monitor.logger, 'exception') as exception:
             monitor.metrics._getMetrics(URL, METRIC, 1000, 1010, 1, 'PostgreSQL')
         self.assertTrue(exception.call_args.args[0].startswith(
             'Caught an error fetching Memory [MiB] (sum(container_memory_working_set_bytes)) for connection PostgreSQL: '))
@@ -152,8 +153,8 @@ class FetchMetricTest(unittest.TestCase):
 
     def fetch_metric(self, prometheus):
         with mock.patch.object(monitor.requests, 'get', side_effect=prometheus.get), \
-                mock.patch('builtins.print'), mock.patch.object(monitor.logging, 'error'), \
-                mock.patch.object(monitor.logging, 'exception'):
+                mock.patch('builtins.print'), mock.patch.object(monitor.logger, 'error'), \
+                mock.patch.object(monitor.logger, 'exception'):
             return monitor.metrics.fetchMetric(1, 'memory', 'PostgreSQL', self.connectiondata, 1000, 1010, self.folder)
 
     def test_gap_is_empty_in_the_file(self):

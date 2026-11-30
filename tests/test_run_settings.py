@@ -84,20 +84,28 @@ class QuietConnectTest(unittest.TestCase):
         with mock.patch.object(tools.dbms, 'jars', []), \
                 mock.patch.object(tools.jaydebeapi, 'connect', return_value=mock.MagicMock()), \
                 mock.patch('builtins.print') as printed:
-            tools.dbms(connectiondata, quiet=quiet).connect()
-        return printed
+            if quiet:
+                with self.assertNoLogs('dbmsbenchmarker', level='INFO'):
+                    tools.dbms(connectiondata, quiet=quiet).connect()
+                logged = []
+            else:
+                with self.assertLogs('dbmsbenchmarker.tools', level='INFO') as logs:
+                    tools.dbms(connectiondata, quiet=quiet).connect()
+                logged = logs.output
+        self.assertFalse(printed.called)
+        return logged
 
-    def test_quiet_connection_prints_nothing(self):
-        self.assertFalse(self.connect(quiet=True).called)
+    def test_quiet_connection_logs_nothing(self):
+        self.assertEqual(self.connect(quiet=True), [])
 
-    def test_connection_prints_options_and_init_sql(self):
-        printed = [str(c) for c in self.connect(quiet=False).call_args_list]
-        self.assertTrue(any('JVM options' in p for p in printed))
-        self.assertTrue(any('init_SQL' in p for p in printed))
+    def test_connection_logs_options_and_init_sql(self):
+        logged = self.connect(quiet=False)
+        self.assertTrue(any('JVM options' in line for line in logged))
+        self.assertTrue(any('init_SQL' in line for line in logged))
 
 
 class StreamOrderingOutputTest(unittest.TestCase):
-    """The messages about the order of queries in a stream follow the output options of the object."""
+    """The messages about the order of queries in a stream are logged, unless the output options say none."""
 
     def run_loop(self, method, none, queryconfig):
         holder = SimpleNamespace(output=benchmarker.OutputOptions(none=none), queries=[{}, {}, {}],
@@ -106,27 +114,32 @@ class StreamOrderingOutputTest(unittest.TestCase):
                                  connectionmanagement={'singleConnection': True},
                                  init_random_seed=lambda stream_id: None, store_ordering=mock.Mock(),
                                  runBenchmark=mock.Mock(), generateReportsAll=mock.Mock())
-        with mock.patch('builtins.print') as printed:
-            method(holder)
-        return printed, holder.store_ordering.call_args.args[0]
+        if none:
+            with self.assertNoLogs('dbmsbenchmarker', level='INFO'):
+                method(holder)
+            logged = []
+        else:
+            with self.assertLogs('dbmsbenchmarker.benchmarker', level='INFO') as logs:
+                method(holder)
+            logged = logs.output
+        return logged, holder.store_ordering.call_args.args[0]
 
     def test_ordering_from_query_file(self):
         queryconfig = {'stream_ordering': {1: [1, 2, 3], 2: [3, 1, 2]}}
         for method in [benchmarker.benchmarker.runBenchmarksQuery, benchmarker.benchmarker.runBenchmarksConnection]:
             with self.subTest(method=method.__name__):
-                printed, ordering = self.run_loop(method, False, queryconfig)
+                logged, ordering = self.run_loop(method, False, queryconfig)
                 self.assertEqual(ordering, [3, 1, 2])
-                self.assertTrue(printed.called)
-                printed, ordering = self.run_loop(method, True, queryconfig)
+                self.assertTrue(any('Ordering: [3, 1, 2]' in line for line in logged))
+                logged, ordering = self.run_loop(method, True, queryconfig)
                 self.assertEqual(ordering, [3, 1, 2])
-                self.assertFalse(printed.called)
 
     def test_random_ordering(self):
         for method in [benchmarker.benchmarker.runBenchmarksQuery, benchmarker.benchmarker.runBenchmarksConnection]:
             with self.subTest(method=method.__name__):
-                printed, ordering = self.run_loop(method, False, {})
+                logged, ordering = self.run_loop(method, False, {})
                 self.assertEqual(sorted(ordering), [1, 2, 3])
-                self.assertTrue(printed.called)
+                self.assertTrue(any('We shuffle randomly' in line for line in logged))
 
 
 class QueryTemplateFromArgsTest(unittest.TestCase):

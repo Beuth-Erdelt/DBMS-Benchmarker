@@ -20,6 +20,7 @@ from dbmsbenchmarker import *  # noqa: F403
 import pandas as pd
 from operator import itemgetter
 import argparse
+import logging
 
 def convertToInt(var):
     """
@@ -50,6 +51,8 @@ if __name__ == '__main__':
     parser.add_argument('-rt', '--remove-titles', help='remove titles when comparing result sets', action='store_true', default=False)
     parser.add_argument('mode', help='show debug infos about which part of the outcome', choices=['resultsets', 'errors', 'warnings', 'query'])
     args = parser.parse_args()
+    # messages of the library (reading the result folder) are logged
+    logging.basicConfig(level=logging.INFO)
     # path of folder containing experiment results
     resultfolder = args.result_folder#"./"
     # create evaluation object for result folder

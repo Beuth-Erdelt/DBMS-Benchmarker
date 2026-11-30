@@ -45,6 +45,8 @@ from dataclasses import dataclass
 import jaydebeapi
 from types import SimpleNamespace
 
+logger = logging.getLogger(__name__)
+
 #activeConnections = []
 
 
@@ -90,8 +92,6 @@ def __getattr__(name):
         warnings.warn(f"{name} is no longer used; use benchmarker.output (OutputOptions)", DeprecationWarning, stacklevel=2)
         return False
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-logger = mp.log_to_stderr(logging.WARNING)
 
 
 def write_file_atomic(filename, content):
@@ -523,9 +523,6 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
     :param path: Result path, for optional storing received data
     :return: returns object of class singleRunOutput
     """
-    import logging
-    logger = logging.getLogger('singleResult')
-    logger.setLevel(logging.INFO)
     logger.debug(f"Processing result sets of {len(numRuns)} runs for query {numQuery}")
     # init list of results
     results = []
@@ -650,7 +647,7 @@ class benchmarker():
         if query_template is None:
             query_template = tools.query.template
         self.query_template = copy.deepcopy(query_template) if query_template else None
-        self.logger = logging.getLogger('benchmarker')
+        self.logger = logger
         if seed is not None:
             random.seed(int(seed))
         self.seed = seed                                    # stores random seed, used before each query parameter generator
@@ -1013,9 +1010,9 @@ class benchmarker():
         :param connectionname: Name of the connection we want to establish.
         :return: returns nothing
         """
-        print("Connecting to "+connectionname)
+        logger.info("Connecting to "+connectionname)
         self.dbms[connectionname].connect()
-        print("Connected to "+self.dbms[connectionname].connectiondata['name'])
+        logger.info("Connected to "+self.dbms[connectionname].connectiondata['name'])
     def disconnectDBMS(self, connectionname):
         """
         Disconnects from one single dbms.
@@ -1320,20 +1317,20 @@ class benchmarker():
         def output(l):  # noqa: E741
             """Prints number, minimum, maximum and mean of a list of numbers."""
             #print(l)
-            print('Num: '+str(len(l)))
-            print('Min: '+str(min(l)))
-            print('Max: '+str(max(l)))
-            print('Avg: '+str(sum(l)/len(l)))
+            logger.info('Num: '+str(len(l)))
+            logger.info('Min: '+str(min(l)))
+            logger.info('Max: '+str(max(l)))
+            logger.info('Avg: '+str(sum(l)/len(l)))
         if self.output.statistics:
-            print("Connect:")
+            logger.info("Connect:")
             output(l_connect)
-            print("Execute:")
+            logger.info("Execute:")
             output(l_execute)
-            print("Transfer:")
+            logger.info("Transfer:")
             output(l_transfer)
             #print("Error:")
             #print(l_error)
-            print("Size:")
+            logger.info("Size:")
             #print(l_size)
             output(l_size)
             #print("Data:")
@@ -1361,7 +1358,7 @@ class benchmarker():
             else:
                 # rerun specified
                 if not self.output.none:
-                    print("Rerun benchmarks of Q"+str(numQuery)+" at dbms "+connectionname)
+                    logger.info("Rerun benchmarks of Q"+str(numQuery)+" at dbms "+connectionname)
         else:
             # not been done
             if not (self.fixedQuery is None and self.fixedConnection is None):
@@ -1379,10 +1376,7 @@ class benchmarker():
         q = self.queries[numQuery-1]
         c = connectionname
         if not self.output.none:
-            print("Connection: "+connectionname)
-        # prepare multiprocessing
-        logger = mp.log_to_stderr()
-        logger.setLevel(logging.WARNING)
+            logger.info("Connection: "+connectionname)
         # prepare query object
         query = tools.query(q)
         # connection management for parallel connections
@@ -1541,7 +1535,7 @@ class benchmarker():
                         lists = [i for j in lists for i in j]
                         pool.close()
                     """
-                    with mp.Pool(processes=numProcesses) as pool:
+                    with mp.Pool(processes=numProcesses, initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
                         self.logger.info(f"POOL of query senders (local pool starmap {numProcesses} workers)")
                         #multiple_results = [pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, JPickler.dumps(self.activeConnections))) for i in range(numBatches)]
                         args = [(self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], self.output.queries, self.output.results, self.output.process, self.output.none, self.output.explain, self.output.store_explain) for i in range(numBatches)]
@@ -1630,7 +1624,7 @@ class benchmarker():
                     # process in parallel
                     """
                     self.logger.info("Process {} runs in {} batches of size {} with a pool of {} processes".format(query.numRun, numBatches_data, batchsize_data, numProcesses_data))
-                    with mp.Pool(processes=numProcesses_data) as pool:
+                    with mp.Pool(processes=numProcesses_data, initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
                         multiple_results = [pool.apply_async(singleResult, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize_data:(i+1)*batchsize_data], connectionname, numQuery, self.path)) for i in range(numBatches_data)]
                         lists = [res.get(timeout=timeout) for res in multiple_results]
                         lists = [i for j in lists for i in j]
@@ -1691,7 +1685,7 @@ class benchmarker():
                     self.logger.info("NumRuns received: "+str(numRunReceived))
                 if len(self.protocol['query'][str(numQuery)]['errors'][c]) == 0:
                     if self.output.statistics:
-                        print("NumRuns to compare: "+str(dataIndex))
+                        logger.info("NumRuns to compare: "+str(dataIndex))
                     for i in range(dataIndex):
                         #print("Stored data #%i:" % i)
                         #print(self.protocol['query'][str(numQuery)]['dataStorage'][i])#, floatfmt=".10f"))
@@ -1787,7 +1781,7 @@ class benchmarker():
                 numRunList.append(numRun)
             self.protocol['query'][str(numQuery)]['runs'] = numRunList
         if not self.output.none:
-            print("Benchmarking Q"+str(numQuery)+': '+query.title)
+            logger.info("Benchmarking Q"+str(numQuery)+': '+query.title)
     def stopBenchmarkingQuery(self, numQuery):
         """
         Writes collected data to protocol for that specific query.
@@ -1811,25 +1805,25 @@ class benchmarker():
         ordered_list_of_queries = list(range(1, len(self.queries)+1))
         if self.stream_shuffle is not None and int(self.stream_shuffle) > 0:
             if not self.output.none:
-                print("User wants shuffling")
+                logger.info("User wants shuffling")
             if 'stream_ordering' in self.queryconfig and len(self.queryconfig['stream_ordering']) > 0 and self.stream_id is not None and int(self.stream_id) > 0:
                 if not self.output.none:
-                    print("Query file provides shuffling")
-                    print(f"We are on stream {int(self.stream_id)}")
+                    logger.info("Query file provides shuffling")
+                    logger.info(f"We are on stream {int(self.stream_id)}")
                 num_total_streams = len(self.queryconfig['stream_ordering'])
                 # stream ids start at 1 and are limited by the number of streams in the ordering list
                 num_current_stream = (int(self.stream_id)-1)%num_total_streams+1
                 ordered_list_of_queries = self.queryconfig['stream_ordering'][num_current_stream]
                 if not self.output.none:
-                    print("Ordering:", ordered_list_of_queries)
+                    logger.info(f"Ordering: {ordered_list_of_queries}")
             else:
                 if not self.output.none:
-                    print("We shuffle randomly")
+                    logger.info("We shuffle randomly")
                 #ordered_list_of_queries = list(ordered_list_of_queries)
                 self.init_random_seed(self.stream_id)
                 random.shuffle(ordered_list_of_queries)
                 if not self.output.none:
-                    print("Ordering:", ordered_list_of_queries)
+                    logger.info(f"Ordering: {ordered_list_of_queries}")
         self.store_ordering(ordered_list_of_queries)
         # a dict of connections, each carrying a list of connections to the dbms
         connectionpool = dict()
@@ -1858,11 +1852,11 @@ class benchmarker():
                         else:
                             if not self.output.none:
                                 #print("More active connections from {} to {} for {}".format(len(self.activeConnections), numProcesses, connectionname))
-                                print(f"More active connections from {len(connectionpool[connectionname])} to {numProcesses} for {connectionname}")
+                                logger.info(f"More active connections from {len(connectionpool[connectionname])} to {numProcesses} for {connectionname}")
                             #self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
                             connectionpool[connectionname].append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
                             if not self.output.none:
-                                print("Establish global connection #"+str(i))
+                                logger.info("Establish global connection #"+str(i))
                             #self.activeConnections[i].connect()
                             connectionpool[connectionname][i].connect()
                     self.activeConnections = connectionpool[connectionname]
@@ -1900,25 +1894,25 @@ class benchmarker():
         ordered_list_of_queries = list(range(1, len(self.queries)+1))
         if self.stream_shuffle is not None and int(self.stream_shuffle) > 0:
             if not self.output.none:
-                print("User wants shuffling")
+                logger.info("User wants shuffling")
             if 'stream_ordering' in self.queryconfig and len(self.queryconfig['stream_ordering']) > 0 and self.stream_id is not None and int(self.stream_id) > 0:
                 if not self.output.none:
-                    print("Query file provides shuffling")
-                    print(f"We are on stream {int(self.stream_id)}")
+                    logger.info("Query file provides shuffling")
+                    logger.info(f"We are on stream {int(self.stream_id)}")
                 num_total_streams = len(self.queryconfig['stream_ordering'])
                 # stream ids start at 1 and are limited by the number of streams in the ordering list
                 num_current_stream = (int(self.stream_id)-1)%num_total_streams+1
                 ordered_list_of_queries = self.queryconfig['stream_ordering'][num_current_stream]
                 if not self.output.none:
-                    print("Ordering:", ordered_list_of_queries)
+                    logger.info(f"Ordering: {ordered_list_of_queries}")
             else:
                 if not self.output.none:
-                    print("We shuffle randomly")
+                    logger.info("We shuffle randomly")
                 #ordered_list_of_queries = list(ordered_list_of_queries)
                 self.init_random_seed(self.stream_id)
                 random.shuffle(ordered_list_of_queries)
                 if not self.output.none:
-                    print("Ordering:", ordered_list_of_queries)
+                    logger.info(f"Ordering: {ordered_list_of_queries}")
         self.store_ordering(ordered_list_of_queries)
         # work per connection
         for connectionname in sorted(self.dbms.keys()):
@@ -1937,10 +1931,10 @@ class benchmarker():
                     continue
                 else:
                     if not self.output.none:
-                        print(f"More active connections from {len(self.activeConnections)} to {numProcesses} for {connectionname}")
+                        logger.info(f"More active connections from {len(self.activeConnections)} to {numProcesses} for {connectionname}")
                     self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
                     if not self.output.none:
-                        print("Establish global connection #"+str(i))
+                        logger.info("Establish global connection #"+str(i))
                     self.activeConnections[i].connect()
             #print(self.activeConnections)
             # work queries
@@ -1958,7 +1952,7 @@ class benchmarker():
             # close global connection
             if singleConnection:
                 if not self.output.none:
-                    print("Closed connection for", connectionname)
+                    logger.info(f"Closed connection for {connectionname}")
                 self.activeConnections[i].disconnect()
                 self.activeConnections = []
     def runBenchmarks(self):
@@ -2011,8 +2005,6 @@ class benchmarker():
         if self.bBatch:
             # generate reports at the end only
             self.generateReportsAll()
-        # stop logging multiprocessing
-        mp.log_to_stderr(logging.ERROR)
     def readResultfolder(self, silent=False):
         """
         Reads data of previous benchmark from folder.
@@ -2021,7 +2013,7 @@ class benchmarker():
         :return: returns nothing
         """
         if not silent:
-            print("Read results")
+            logger.info("Read results")
         self.clearBenchmarks()
         # read from stored results
         self.logger.debug("Read from "+self.path)
@@ -2051,8 +2043,6 @@ class benchmarker():
         self.readResultfolder()
         # generate reports
         self.generateReportsAll()
-        # stop logging multiprocessing
-        mp.log_to_stderr(logging.ERROR)
     def computeTimerRun(self):
         """
         Adds a timer for total time per run.
@@ -2142,7 +2132,7 @@ class benchmarker():
         monitor.metrics.m_avg = None
         for r in self.reporter:
             if not self.output.none:
-                print("Report "+type(r).__name__)
+                logger.info("Report "+type(r).__name__)
             r.generateAll(self.timers)#[self.timerExecution, self.timerTransfer, self.timerConnect])
     def continueBenchmarks(self, overwrite=False, recreate_parameter=None):
         """
@@ -2152,12 +2142,12 @@ class benchmarker():
         :param overwrite: True if existing benchmarks should be overwritten
         :return: returns nothing
         """
-        print("Continue Benchmarks")
+        logger.info("Continue Benchmarks")
         self.overwrite = overwrite
         self.readResultfolder()
         # (Re)create all parameters?
         if recreate_parameter is not None and int(recreate_parameter) == 1:
-            print("(Re)create all parameters")
+            logger.info("(Re)create all parameters")
             self.generateAllParameters(overwrite)
         self.runBenchmarks()
     def getResultSetCSV(self, query, connection):
@@ -2170,7 +2160,7 @@ class benchmarker():
         """
         filename=self.path+"/query_"+str(query)+"_resultset_"+connection+".csv"
         if not os.path.isfile(filename):
-            logging.getLogger(__name__).warning(f"No result found: {filename}")
+            logger.warning(f"No result found: {filename}")
             return None
         return pd.read_csv(filename)
     def getResultSetDF(self, query, connection):
@@ -2183,7 +2173,7 @@ class benchmarker():
         """
         filename=self.path+"/query_"+str(query)+"_resultset_"+connection+".pickle"
         if not os.path.isfile(filename):
-            logging.getLogger(__name__).warning(f"No result found: {filename}")
+            logger.warning(f"No result found: {filename}")
             return None
         with open(filename, "rb") as f:
             return pickle.load(f)
@@ -2452,7 +2442,7 @@ class benchmarker():
         #print(df)
         if queryName is not None:
             filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".pickle"
-            print("Store pickle of result set to "+filename)
+            logger.info("Store pickle of result set to "+filename)
             with open(filename, "wb") as f:
                 pickle.dump(df, f)
         return df
@@ -2493,16 +2483,53 @@ class inspector(benchmarker):  # noqa: F811
         self.getConfig()
         self.readResultfolder(silent=silent)
         if not silent:
-            print("Connections:")
+            logger.info("Connections:")
             for c in self.connections:
-                print(c['name'])
-            print("Queries:")
+                logger.info(c['name'])
+            logger.info("Queries:")
             for i,q in enumerate(self.queries):
                 if 'active' in q and q['active']:
-                    print(str(i)+": Q"+str(i+1)+" = "+q['title'])
+                    logger.info(str(i)+": Q"+str(i+1)+" = "+q['title'])
 
 
 
+
+
+def logging_level_of_command_line(args):
+    """
+    Log level of a command line run: DEBUG with -d (--debug), ERROR with -vn (--verbose-none), INFO otherwise.
+
+    :param args: Parsed options, with ``debug`` and ``verbose_none``
+    :return: Level of the logging module
+    """
+    if getattr(args, 'debug', False):
+        return logging.DEBUG
+    if getattr(args, 'verbose_none', False):
+        return logging.ERROR
+    return logging.INFO
+
+
+def worker_logging_level():
+    """
+    Level for the logging of worker processes: that of the root logger, if this process configured logging.
+
+    A process started by spawn (Windows, macOS, Python 3.14 on Linux) does not inherit the configuration.
+
+    :return: Level of the root logger, or None if it has no handlers
+    """
+    root = logging.getLogger()
+    return root.level if root.handlers else None
+
+
+def init_worker_logging(level):
+    """
+    Initializer of worker processes: configures logging as in the parent process (see worker_logging_level()).
+    A forked process keeps the configuration of the parent; then nothing changes.
+
+    :param level: Level of the root logger of the parent, or None if the parent did not configure logging
+    """
+    if level is not None and not logging.getLogger().handlers:
+        logging.basicConfig(level=level)
 
 
 def query_template_from_args(args):
@@ -2567,20 +2594,11 @@ def run_cli(parameter):
     args = SimpleNamespace(**parameter)
     #print(args)
     #exit()
-    logger = logging.getLogger('dbmsbenchmarker')
-    # evaluate args
-    if args.debug:
-        logging.basicConfig(level=logging.DEBUG)
-        bBatch = True
-    else:
-        logging.basicConfig(level=logging.INFO)
-        bBatch = args.batch
+    # logging is configured by the entry point (scripts/cli.py, see logging_level_of_command_line()), not here:
+    # run_cli() may be called by a program that configured logging itself
+    bBatch = True if args.debug else args.batch
     # what is printed and stored besides the measurements, for the benchmarker objects of this call only
     output = OutputOptions.from_args(args)
-    if args.verbose_none:
-        logger = logging.getLogger('dbmsbenchmarker')
-        logger.setLevel(logging.ERROR)
-        logging.basicConfig(level=logging.ERROR)
     subfolder = None
     rename_connection = ''
     rename_alias = ''
@@ -2645,7 +2663,7 @@ def run_cli(parameter):
             #exit()
             # Create a pool of subprocesses
             #with Pool(processes=4) as pool:  # Adjust the number of processes as needed
-            with mp.Pool(processes=int(numProcesses)) as pool:
+            with mp.Pool(processes=int(numProcesses), initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
                 # Map the arguments to the subprocess function
                 #results = pool.map("scripts.cli", [command_args]*4)  # Run the same args in 4 subprocesses
                 multiple_results = pool.starmap_async(run_cli, pool_args)
@@ -2662,7 +2680,7 @@ def run_cli(parameter):
             #    print("STDERR:", stderr)
         problems = tools.merge_partial_results(result_folder+"/", code, quiet=output.none)
         if problems:
-            logging.getLogger(__name__).error(f"{len(problems)} problem(s) when merging the result folder {code}")
+            logger.error(f"{len(problems)} problem(s) when merging the result folder {code}")
         if args.generate_evaluation == 'yes':
             #evaluator.evaluation = {}
             #command_args['mode'] = 'read'

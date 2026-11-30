@@ -24,6 +24,8 @@ import os.path
 import logging
 import threading
 from dbmsbenchmarker import benchmarker, tools  # noqa: F401
+
+logger = logging.getLogger(__name__)
 # https://www.robustperception.io/productive-prometheus-python-parsing
 
 class metrics():
@@ -148,7 +150,7 @@ class metrics():
             return metrics._getMetrics(url, metric, time_start, time_end, step, connection)
     @staticmethod
     def _getMetrics(url, metric, time_start, time_end, step=1, connection=None):
-        logging.debug("getMetrics from "+url)
+        logger.debug("getMetrics from "+url)
         metric_label = "{title} ({code})".format(title=metric.get('title', ''), code=metric.get('query', ''))
         if connection:
             metric_label = f"{metric_label} for connection {connection}"
@@ -162,15 +164,15 @@ class metrics():
                 'end': str(time_end),
                 'step': str(step),
             }
-            logging.debug("Querying metrics: "+url+query, params)
-            logging.debug(params)
+            logger.debug("Querying metrics: "+url+query, params)
+            logger.debug(params)
             # Prometheus evaluates the query at exactly time_start + k * step
             steps = range(time_start, time_end+1, step)
             try:
                 r = requests.get(url+query, params=params)
                 body = r.json()
             except Exception as e:
-                logging.exception(f'Caught an error fetching {metric_label}: {str(e)}')
+                logger.exception(f'Caught an error fetching {metric_label}: {str(e)}')
                 return None
             valid = r.status_code == 200 and isinstance(body, dict) and body.get('status') == 'success' \
                 and isinstance(body.get('data'), dict) and isinstance(body['data'].get('result'), list)
@@ -178,8 +180,8 @@ class metrics():
                 # a point exists only at the steps where the series exists, e.g. not while a container restarts
                 values = {int(float(t)): v for t, v in body['data']['result'][0]['values']}
                 return [(t, values.get(t, nan)) for t in steps]
-            logging.error(f'Metrics missing for {metric_label}: {url}{query}')
-            logging.error(r.text)
+            logger.error(f'Metrics missing for {metric_label}: {url}{query}')
+            logger.error(r.text)
             if valid:
                 # no series in the window: no value, which is not a measured 0
                 return [(t, nan) for t in steps]
@@ -192,7 +194,7 @@ class metrics():
         for i in range(0, intervals):
             time_interval_start = i*max_span_len + time_start
             time_interval_end = min((i+1)*max_span_len-1, span) + time_start
-            print(f"Fetch metric interval {time_interval_start} to {time_interval_end} = {time_interval_end - time_interval_start} s span")
+            logger.debug(f"Fetch metric interval {time_interval_start} to {time_interval_end} = {time_interval_end - time_interval_start} s span")
             list_values_interval = fetch_interval(time_interval_start, time_interval_end, step)
             if list_values_interval is None:
                 # one failed request: the window is incomplete, so nothing is returned for it
@@ -259,7 +261,7 @@ class metrics():
         :param df: DataFrame or None
         """
         if df is not None:
-            logging.debug("saveMetricsDataframe "+filename)
+            logger.debug("saveMetricsDataframe "+filename)
             csv = df.to_csv(index_label=False,index=False)
             # replaced in one step, the dashboard may read the file at the same time
             benchmarker.write_file_atomic(filename, csv)
@@ -272,7 +274,7 @@ class metrics():
         :return: DataFrame, or None if the file does not exist
         """
         if os.path.isfile(filename):
-            logging.debug("loadMetricsDataframe "+filename)
+            logger.debug("loadMetricsDataframe "+filename)
             df = pd.read_csv(filename)
             return df
         else:
@@ -324,7 +326,7 @@ class metrics():
         """
         # metrics_query_path = where to find the promql paths in connectiondata (metrics for components managed by bexhoma, metrics_special otherwise)
         #for m, metric in metrics.metrics.items():
-        logging.debug("Metric "+metric_code)
+        logger.debug("Metric "+metric_code)
         #for c,t in times["starts"].items():
         if 'monitoring' in connectiondata:
             #self.token = self.benchmarker.dbms[c].connectiondata['monitoring']['grafanatoken']
@@ -333,7 +335,7 @@ class metrics():
             url = connectiondata['monitoring']['prometheus_url']
             url_app = connectiondata['monitoring']['prometheus_url_application'] if 'prometheus_url_application' in connectiondata['monitoring'] else ''
             if connectiondata['active'] and url: #
-                logging.debug("Connection "+connection)
+                logger.debug("Connection "+connection)
                 # is there a custom query for this metric and dbms?
                 if metrics_query_path in connectiondata['monitoring'] and metric_code in connectiondata['monitoring'][metrics_query_path]:
                     metric = connectiondata['monitoring'][metrics_query_path][metric_code].copy()
@@ -378,7 +380,7 @@ class metrics():
                 csvfile = path+'/query_'+str(query)+'_metric_'+str(metric_code)+'_'+connection+'.csv'
                 #print(csvfile)
                 if os.path.isfile(csvfile):# and not self.benchmarker.overwrite:
-                    logging.debug("Data exists")
+                    logger.debug("Data exists")
                     df = metrics.loadMetricsDataframe(csvfile)
                     df.columns=[connection]
                 else:
@@ -411,7 +413,7 @@ class metrics():
         """
         times = self.benchmarker.protocol['query'][str(query)]
         for m, metric in metrics.metrics.items():
-            logging.debug("Metric "+m)
+            logger.debug("Metric "+m)
             for c,t in times["starts"].items():
                 time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
@@ -420,9 +422,9 @@ class metrics():
                 #else:
                 #    add_interval = 0
                 #intervals[c] = time_end-time_start #+1# because of ceil()
-                logging.debug(f"Start={time_start} End={time_end}")
+                logger.debug(f"Start={time_start} End={time_end}")
                 df = self.fetchMetric(query, m, c, self.benchmarker.dbms[c].connectiondata, time_start, time_end, self.benchmarker.path)
-                print(df)
+                logger.debug(df)
     def DEPRECATED_generatePlotForQuery(self, query):
         """
         Plots the metrics of a query as PNG files ``query_<query>_metric_<metric>.png``. Deprecated.
@@ -433,7 +435,7 @@ class metrics():
         for m, metric in metrics.metrics.items():
             intervals = {}
             df_all = None
-            logging.debug("Metric "+m)
+            logger.debug("Metric "+m)
             for c,t in times["starts"].items():
                 time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
@@ -540,7 +542,7 @@ class metrics():
                                 csvfile = self.benchmarker.path+'/query_'+str(query)+'_metric_'+str(m)+'_'+c+'.csv'
                                 if os.path.isfile(csvfile):
                                     #print(csvfile)
-                                    logging.debug("Data exists")
+                                    logger.debug("Data exists")
                                     df = self.loadMetricsDataframe(csvfile)
                                     #df = pd.read_csv(csvfile)
                                     #print(df)
@@ -666,7 +668,7 @@ class metrics():
                     connectionname = c
                 #print(connectionname, df_all)
                 if df_all is not None and connectionname in df_all.columns:
-                    print(f"We already have the metrics of this instance {c} as {connectionname}")
+                    logger.info(f"We already have the metrics of this instance {c} as {connectionname}")
                     continue
                 filename_component = f"{self.benchmarker.path}/query_{component}_metric_{metric}_{connectionname}.csv"
                 #filename = self.benchmarker.path+'/query_loading_metric_'+str(metric)+'_'+connectionname+'.csv'

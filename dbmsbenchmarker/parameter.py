@@ -21,6 +21,8 @@ import pandas as pd
 from dateutil.relativedelta import relativedelta
 import logging
 
+logger = logging.getLogger(__name__)
+
 
 demoparameters = {
     'first': {
@@ -65,7 +67,6 @@ def generateParameters(parameters, number):
     :param number: Number of runs
     :return: List with one dict per run, name to value
     """
-    logger = logging.getLogger('parameter')
     result = []
     for i in range(0, number):
         #print(k)
@@ -94,7 +95,6 @@ class randomizer():
     :param parameter: Definition with ``type`` (the name of the method that draws), ``range`` and ``size``
     """
     def __init__(self, parameter):
-        logger = logging.getLogger('parameter')
         f = getattr(self, parameter['type'])
         self.value = f(parameter)
         logger.debug(parameter)

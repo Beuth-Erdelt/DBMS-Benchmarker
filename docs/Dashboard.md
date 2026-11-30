@@ -48,6 +48,9 @@ You will be shown a list of experiments available at the path you have provided.
 Select one experiment.
 Optionally you can activate to have some default panels that will be included at start.
 
+The dashboard holds one experiment at a time, shared by all browser sessions.
+If two people look at different experiments, each selection replaces the other's experiment and it is loaded again.
+
 ## Concept
 
 The dashboard analyzes the data in [three dimensions](Concept.html#evaluation) using various [aggregation functions](Concept.html#aggregation-functions):
