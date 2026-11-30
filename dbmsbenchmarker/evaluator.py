@@ -87,7 +87,6 @@ class evaluator():
 
         :return: Dict of the evaluation
         """
-        #result = self.benchmarker.queryconfig.copy()
         logger.info("Generate Evaluation")
         self.benchmarker.computeTimerRun()
         self.benchmarker.computeTimerSession()
@@ -130,7 +129,6 @@ class evaluator():
             e = [i for i,t in enumerate(self.benchmarker.timers) if t.name=="execution"]
             # list of active queries for timer e[0] = execution
             qs = tools.findSuccessfulQueriesAllDBMS(self.benchmarker, None, self.benchmarker.timers)[e[0]]
-            #print(qs)
             # compute total times: sum of the durations per connection
             times = {}
             for q, d in self.benchmarker.protocol['query'].items():
@@ -198,7 +196,6 @@ class evaluator():
                     evaluation['dbms'][c]['worker'] = self.benchmarker.dbms[c].connectiondata["worker"].copy()
                 evaluation['dbms'][c]['times'] = {}
                 evaluation['dbms'][c]['times']['total'] = self.benchmarker.protocol['total']#['time_start']#self.benchmarker.time_start
-                #evaluation['dbms'][c]['times']['time_end'] = self.benchmarker.protocol['total']['time_end']#self.benchmarker.time_end
                 evaluation['dbms'][c]['prices'] = {}
                 # copy timing information from connection infos (create schema, ingest data, create index, ...)
                 if "timeLoad" in self.benchmarker.dbms[c].connectiondata:
@@ -297,7 +294,6 @@ class evaluator():
                 for connection, error in self.benchmarker.protocol['query'][str(i)]['errors'].items():
                     if len(error) > 0 and self.benchmarker.dbms[connection].connectiondata['active']:
                         evaluation['query'][i]['dbms'][connection]['error'] = error
-            #print(self.benchmarker.dbms)
             if 'warnings' in self.benchmarker.protocol['query'][str(i)]:
                 for connection, warning in self.benchmarker.protocol['query'][str(i)]['warnings'].items():
                     if len(warning) > 0 and self.benchmarker.dbms[connection].connectiondata['active']:
@@ -309,7 +305,6 @@ class evaluator():
             # are there benchmarks for this query?
             numQuery = i
             if self.benchmarker.timerExecution.checkForSuccessfulBenchmarks(numQuery):
-                #evaluation['queryNumber']=numQuery
                 query = tools.query(self.benchmarker.queries[numQuery-1])
                 # format duration
                 evaluation['query'][numQuery]['duration'] = self.benchmarker.protocol['query'][str(numQuery)]['duration']
@@ -338,7 +333,6 @@ class evaluator():
                             evaluation['query'][i]['dbms'][c]['metrics']['throughput_session_total_ph'] = tps*3600.0
                         if c in self.benchmarker.timerRun.stats[numQuery-1]:
                             meantime_run_s = self.benchmarker.timerRun.stats[numQuery-1][c][1]/1000.0
-                            #print(self.benchmarker.timerRun.stats[numQuery-1][c][1])
                             if meantime_run_s > 0:
                                 tps = cm['numProcesses']/meantime_run_s
                                 evaluation['query'][i]['dbms'][c]['metrics']['throughput_run_mean_ps'] = tps
@@ -392,50 +386,36 @@ class evaluator():
                         num[c] = {}
                     if 'metrics' in d:
                         for m, metric in d['metrics'].items():
-                            #print(m, metric)
                             if m not in tps[c]:
                                 tps[c][m] = 1.0
                                 num[c][m] = 0
                             if '_ms' in m:
                                 tps[c][m] += math.log(metric/1000.) # ms too big numbers
-                                #print(metric/1000.)
                             elif '_ph' in m:
                                 tps[c][m] += math.log(metric*3600.) # ph too big numbers
-                                #print(metric*3600.)
                             elif '_ps' in m:
                                 tps[c][m] += math.log(metric/3600.) # ps too big numbers
-                                #print(metric/3600.)
                             else:
                                 tps[c][m] *= metric
                             num[c][m] += 1
-        #print(tps)
-        #print(num)
         for c, t in tps.items():
             if c not in evaluation['dbms']:
                 continue
             evaluation['dbms'][c]['metrics'] = {}
             for m, v in t.items():
                 if '_ps' in m:
-                    #tps[c][m] = math.pow(tps[c][m], 1.0 / num[c][m])
-                    #evaluation['dbms'][c]['metrics'][m] = tps[c][m]
-                    #evaluation['dbms'][c]['metrics'][m.replace('_ps', '_ph')] = tps[c][m]*3600.0
                     evaluation['dbms'][c]['metrics'][m.replace('_ps', '_ph')] = math.exp(tps[c][m]/num[c][m])
                     evaluation['dbms'][c]['metrics'][m] = math.exp(tps[c][m]/num[c][m])/3600.
                 elif '_ph' in m:
-                    #tps[c][m] = math.pow(tps[c][m], 1.0 / num[c][m])
                     evaluation['dbms'][c]['metrics'][m.replace('_ph', '_ps')] = math.exp(tps[c][m]/num[c][m])
                     evaluation['dbms'][c]['metrics'][m] = math.exp(tps[c][m]/num[c][m])*3600.
                 elif '_ms' in m:
-                    #print(tps[c][m])
                     evaluation['dbms'][c]['metrics'][m.replace('_ms', '_s')] = math.exp(tps[c][m]/num[c][m])
                     evaluation['dbms'][c]['metrics'][m] = math.exp(tps[c][m]/num[c][m])*1000.
                 else:
                     tps[c][m] = math.pow(tps[c][m], 1.0 / num[c][m])
                     evaluation['dbms'][c]['metrics'][m] = tps[c][m]
-            #print(evaluation['dbms'][c]['metrics'])
         evaluation['general']['results'] = {}
-        #del evaluation['dbms'][c]['metrics']
-        #print(evaluation)
         def find_non_serializable(obj, path=""):
             """Paths and types of the entries of obj that json.dumps() cannot write."""
             import json
@@ -463,14 +443,8 @@ class evaluator():
         list_nonserializable = find_non_serializable(evaluation)
         if len(list_nonserializable) > 0:
             logger.error(f"Non serializable evaluation: {list_nonserializable}")
-        #print(evaluation['query'][50]['config']['dbms'])
-        #if 'dbms' in evaluation['query'][51]['config']:
-        #    print(evaluation['query'][51]['config']['dbms'])
-        #    del evaluation['query'][51]['config']['dbms']
         # Convert Python to JSON  
-        #json_object = json.dumps(evaluation, indent = 4) 
         # Print JSON object
-        #print(json_object) 
         # total diagrams
         """
         reporterBar = reporter.barer(self.benchmarker)
@@ -493,7 +467,6 @@ class evaluator():
         filename = self.benchmarker.path+'/evaluation.dict'
         with open(filename, 'w') as f:
             f.write(str(evaluation))
-            #pprint.pprint(evaluation, f)
         filename = self.benchmarker.path+'/evaluation.json'
         with open(filename, 'w') as f:
             # NaN is not valid JSON (JSON.parse, jq): a missing value is written as null
@@ -510,10 +483,6 @@ class evaluator():
         filename = self.benchmarker.path+'/evaluation.json'
         with open(filename,'r') as f:
             evaluator.evaluation = json.load(f)
-            #evaluator.evaluation = ast.literal_eval(inp.read())
-        #filename = self.benchmarker.path+'/evaluation.dict'
-        #with open(filename,'r') as f:
-        #    #evaluator.evaluation = ast.literal_eval(inp.read())
     def pretty(self, d="", indent=0):
         """
         Prints a dict as an indented tree, keys and values.
@@ -537,8 +506,6 @@ class evaluator():
             if isinstance(value, dict):
                 print('  ' * indent + str(key))
                 self.structure(value, indent+1)
-            #else:
-            #    print('  ' * indent + str(key) + ":" + str(value))
 
 def finite_or_none(obj):
     """
@@ -581,7 +548,6 @@ def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
     :param cooldown: Number of last runs to leave out
     :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
     """
-    #print("{}:{}".format(query, timer))
     if 'hardwaremetrics' not in evaluator.evaluation['query'][str(query)]:
         logger.info(f'No hardware metrics for query {str(query)}')
         return pd.DataFrame()
@@ -591,7 +557,6 @@ def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
     numRunEnd = len(df.index)-cooldown
     df = df[numRunBegin:numRunEnd].T
     df.index.name = 'DBMS'
-    #print(df)
     return df
 def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
     """
@@ -603,7 +568,6 @@ def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
     :param cooldown: Number of last runs to leave out
     :return: DataFrame in ms, one row per connection, one column per run; empty if the query has no measures
     """
-    #print("{}:{}".format(query, timer))
     if 'benchmarks' in evaluator.evaluation['query'][str(query)]:
         l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks'][timer]['benchmarks'].items()}  # noqa: E741
         df = pd.DataFrame(l, dtype=float)
@@ -611,7 +575,6 @@ def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
         numRunEnd = len(df.index)-cooldown
         df = df[numRunBegin:numRunEnd].T
         df.index.name = 'DBMS'
-        #print(df)
         return df
     else:
         return pd.DataFrame()
@@ -630,7 +593,6 @@ def dfLatQ(query, warmup=0, cooldown=0):
     numRunEnd = len(df.index)-cooldown
     df = df[numRunBegin:numRunEnd].T
     df.index.name = 'DBMS'
-    #print(df)
     return df
 def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     """
@@ -649,7 +611,6 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     # treat 0 as missing value
     df = df.replace(0., np.nan)
     if drop_nan and df.isnull().any().any():
-        #print("Missing!")
         df = df.dropna()
     if df.empty:
         return pd.DataFrame()
@@ -667,12 +628,9 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     stat_first = df.bfill().iloc[0]
     stat_last = df.ffill().iloc[-1]
     stat_sum = df.sum()
-    #stat_geo = np.exp(np.log(df.prod(axis=0))/df.notna().sum(1))
-    #print("Geo", df)
     # remove 0 and nan
     stat_geo = stats.gmean(df.replace(0., np.nan).dropna(), axis=0)
     stat_n = df.count(axis=0).array
-    #df.loc['n']= len(df.index)
     df.loc['n']= stat_n
     df.loc['Mean']= stat_mean
     df.loc['Std Dev']= stat_std
@@ -692,10 +650,6 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     df.loc['P75'] = stat_q3
     df.loc['P90'] = stat_90
     df.loc['P95'] = stat_95
-    #if with_nan:
-    #   print(df)
-    #print(df.T)
-    #dfFactor(df, 'Mean')
     if drop_measures:
         df = df[num_measures:]
     return df.T
@@ -712,7 +666,6 @@ def dfStatisticsQ(query, timer, warmup=0, cooldown=0):
     dataframe = dfMeasuresQ(query, timer, warmup, cooldown)
     numValues = len(dataframe.columns)
     dataframe = addStatistics(dataframe)
-    #df = tools.dataframehelper.addStatistics(df.T)
     return dataframe.iloc[:,numValues:]
 def addFactor(dataframe, factor):
     """
@@ -725,14 +678,10 @@ def addFactor(dataframe, factor):
     :param factor: Name of the column the factor is based on, e.g. ``Mean``
     :return: DataFrame with the column ``factor``, sorted ascending by it
     """
-    #print(dataframe)
-    #dataframe = dfStatistics(evaluation, query, timer)
     if dataframe.empty:
         return dataframe
     # select column 0 = connections
-    #connections = dataframe.iloc[0:,0].values.tolist()
     # only consider not 0, starting after n
-    #dataframe_non_zero = dataframe[(dataframe.T[1:] != 0).any()]
     if dataframe[factor].max() == 0:
         # there are only zero values
         dataframe.insert(loc=0, column='factor', value=[1 for item in range(len(dataframe.index))])
@@ -746,7 +695,6 @@ def addFactor(dataframe, factor):
     if minimum > 0:
         mean_list_normed = [round(float(item/minimum),4) for item in factorlist]
     else:
-        #print(dataframe_non_zero)
         mean_list_normed = [round(float(item),4) for item in factorlist]
     dataframe = dataframe.T
     # insert factor column
@@ -756,13 +704,9 @@ def addFactor(dataframe, factor):
     # replace float by string
     dataframe = dataframe.replace(0.00, "0.00")
     # drop rows of only 0 (starting after factor and n)
-    #dataframe = dataframe[(dataframe.T[3:] != "0.00").any()]
     # replace string by float
     dataframe = dataframe.astype(float)
-    #dataframe = dataframe.replace("0.00", 0.00)
     # anonymize dbms
-    #dataframe.iloc[0:,0] = dataframe.iloc[0:,0].map(dbms.anonymizer)
-    #dataframe = dataframe.set_index(dataframe.columns[0])
     return dataframe
 def dfTPSQ(query, numClients):
     """
@@ -774,7 +718,6 @@ def dfTPSQ(query, numClients):
     """
     df = dfMeasuresQ(query, 'run')
     df = df.T.apply(lambda x: numClients*1000/x)
-    #tools.dataframehelper.addStatistics(df2.T).T
     return df
 def dfHardware():
     """
@@ -793,10 +736,8 @@ def dfHardware():
     if 'instance' in df2.columns:
         df2 = df2.drop(['instance'],axis=1)
     df = df1.merge(df2,left_index=True,right_index=True).drop(['host','CPU','GPU','RAM','Cores'],axis=1)
-    #df3=df1.merge(df2,left_index=True,right_index=True).drop(['CUDA','host','CPU','GPU','instance','RAM','Cores'],axis=1)
     df = df.astype(float)
     df.index = df.index.map(tools.dbms.anonymizer)
-    #df = self.addStatistics(df.T).T
     df = df.map(lambda x: x if not np.isnan(x) else 0.0)
     return df
 def dfSubRows(dataframe, l):  # noqa: E741

@@ -47,7 +47,6 @@ from types import SimpleNamespace
 
 logger = logging.getLogger(__name__)
 
-#activeConnections = []
 
 
 
@@ -262,23 +261,13 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
     :return: returns object of class singleRunOutput
     """
     #global activeConnections
-    #import logging, multiprocessing
-    #logging.basicConfig(format='%(asctime)s %(message)s')
-    #logger = multiprocessing.log_to_stderr()
-    #logger = multiprocessing.get_logger()
-    #logger = logging.getLogger('singleRun')
-    #logger.setLevel(logging.INFO)
     # init list of results
     results = []
-    #print("HELLO!")
     # compute number of (parallel) connection
     # example: 5/6/7/8 yields number 1 (i.e. the second one)
     # this is working, but requires a connection per batch
     numActiveConnection = math.floor(numRuns[0]/len(numRuns))
     numActiveConnection = 0
-    #activeConnections = JUnpickler.loads(activeConnections)
-    #print(numActiveConnection)
-    #print(len(activeConnections))
     if len(activeConnections) > numActiveConnection:
         if BENCHMARKER_VERBOSE_PROCESS:
             print("Found active connection #"+str(numActiveConnection))
@@ -331,7 +320,6 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
     for numRun in numRuns:
         workername = f"numRun {numRun+1:d}: "
         queryString = inputConfig[numRun].queryString
-        #print(workername+queryString)
         query = tools.query(inputConfig[numRun].queryConfig)
         if query.delay_run > 0:
             if BENCHMARKER_VERBOSE_PROCESS:
@@ -341,17 +329,13 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         errorIsTimeout = False
         startAttempt = default_timer()
         try:
-            #start = default_timer()
             if BENCHMARKER_VERBOSE_QUERIES:
-                #logger.info(type(queryString))
                 if isinstance(queryString, list):
                     for queryPart in queryString:
                         print(workername+queryPart)
                 else:
                     print(workername+queryString)
             connection.openCursor()
-            #end = default_timer()
-            #durationConnect += 1000.0*(end - start)
             start = default_timer()
             # if query is given as list of strings
             if isinstance(queryString, list):
@@ -359,7 +343,6 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
                     connection.executeQuery(queryPart)
             else:
                 connection.executeQuery(queryString)
-            #print(connection.getName())
             end = default_timer()
             durationExecute = 1000.0*(end - start)
             if not BENCHMARKER_VERBOSE_NONE:
@@ -372,51 +355,40 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
             if query.withData:
                 if len(queryString) != 0:
                     start = default_timer()
-                    # CHANGE: List of queries also receives 1 result (last query)
-                    if False and isinstance(queryString, list):
+                    # a list of queries also receives a result: that of its last query
+                    data=connection.fetchResult()
+                    end = default_timer()
+                    durationTransfer = 1000.0*(end - start)
+                    if not BENCHMARKER_VERBOSE_NONE:
+                        print(workername+"transfer [ms]: "+str(durationTransfer))
+                    data = [[str(item).strip() for item in sublist] for sublist in data]
+                    size = sys.getsizeof(data)
+                    if not BENCHMARKER_VERBOSE_NONE:
+                        print(workername+"Size of result list retrieved: "+str(size)+" bytes")
+                    try:
+                        # read the column names from meta data labels
+                        # for example: MySQL TPC-DS Q3 needs this
+                        result_set = connection.cursor._rs
+                        meta_data = result_set.getMetaData()
+                        column_count = meta_data.getColumnCount()
+                        columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
+                    except Exception:
+                        # any Java or driver error reading the metadata:
+                        # take the column names as provided directly
+                        columnnames = [[i[0].upper() for i in connection.cursor.description]]
+                    if BENCHMARKER_VERBOSE_RESULTS:
+                        s = columnnames + [[str(e) for e in row] for row in data]
+                        lens = [max(map(len, col)) for col in zip(*s)]
+                        fmt = '\t'.join(f'{{:{x}}}' for x in lens)
+                        table = [fmt.format(*row) for row in s]
+                        if not BENCHMARKER_VERBOSE_NONE:
+                            print(workername+'Result set:')
+                            print('\n'.join(table))
+                    if not query.storeData:
+                        if not BENCHMARKER_VERBOSE_NONE:
+                            print(workername+"Forget result set")
                         data = []
                         columnnames = []
-                        size = 0
-                        durationTransfer = 0
-                    else:
-                        data=connection.fetchResult()
-                        end = default_timer()
-                        durationTransfer = 1000.0*(end - start)
-                        if not BENCHMARKER_VERBOSE_NONE:
-                            print(workername+"transfer [ms]: "+str(durationTransfer))
-                        data = [[str(item).strip() for item in sublist] for sublist in data]
-                        size = sys.getsizeof(data)
-                        if not BENCHMARKER_VERBOSE_NONE:
-                            print(workername+"Size of result list retrieved: "+str(size)+" bytes")
-                        #self.logger.debug(data)
-                        #pprint.pprint(connection.cursor.__dict__)
-                        #pprint.pprint(connection.cursor.description)
-                        try:
-                            # read the column names from meta data labels
-                            # for example: MySQL TPC-DS Q3 needs this
-                            result_set = connection.cursor._rs
-                            meta_data = result_set.getMetaData()
-                            column_count = meta_data.getColumnCount()
-                            columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
-                            #print("Column aliases or names:", columnnames)
-                        except Exception:
-                            # any Java or driver error reading the metadata:
-                            # take the column names as provided directly
-                            columnnames = [[i[0].upper() for i in connection.cursor.description]]
-                        if BENCHMARKER_VERBOSE_RESULTS:
-                            s = columnnames + [[str(e) for e in row] for row in data]
-                            lens = [max(map(len, col)) for col in zip(*s)]
-                            fmt = '\t'.join(f'{{:{x}}}' for x in lens)
-                            table = [fmt.format(*row) for row in s]
-                            if not BENCHMARKER_VERBOSE_NONE:
-                                print(workername+'Result set:')
-                                print('\n'.join(table))
-                        if not query.storeData:
-                            if not BENCHMARKER_VERBOSE_NONE:
-                                print(workername+"Forget result set")
-                            data = []
-                            columnnames = []
-                        #self.logger.debug(columnnames)
         except Exception as e:
             print(workername+f'Caught an error: {str(e)}')
             error = f'{workername}: {e}'
@@ -434,11 +406,7 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
             columnnames = []
             size = 0
         finally:
-            #start = default_timer()
-            #print("close")
             connection.closeCursor()
-            #end = default_timer()
-            #durationExecute += 1000.0*(end - start)
         # EXPLAIN: run configured EXPLAIN templates against the literal query just executed.
         # Kept strictly outside the timed section above. Skipped if the real query failed for
         # any other reason than a timeout (a failed statement typically aborts the transaction,
@@ -487,14 +455,9 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         result.size = size
         result.columnnames = columnnames
         result.explain = explainText
-        #result.size = size
         results.append(result)
     if not len(activeConnections) > numActiveConnection:
-        #start = default_timer()
-        #print("disconnect")
         connection.disconnect()
-        #end = default_timer()
-        #durationConnect += 1000.0*(end - start)
     return results
 
 
@@ -538,27 +501,19 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
             data = inputConfig[numRun].data
             columnnames = inputConfig[numRun].columnnames
             size = 0
-            #print(data)
             if query.result:
                 data = [[str(item).strip() for item in sublist] for sublist in data]
-                #if query.restrict_precision is not None:
-                    #data = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data]
-                    #data = [[tools.convert_to_rounded_float(item, int(query.restrict_precision)) for item in sublist] for sublist in data]
-                    #data = [[tools.convert_to_rounded_float(item, int(query.restrict_precision)) for item in sublist] for sublist in data]
                 if query.restrict_precision is not None:
                     precision = query.restrict_precision
                 else:
                     precision = 10
                 if query.sorted and len(data) > 0:
                     logger.debug(workername+"Begin sorting")
-                    #data = sorted(data, key=itemgetter(*list(range(0,len(data[0])))))
                     data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]
                     data = sorted(data, key=lambda sublist: tools.sort_key_rounded(sublist, precision))
-                    #print(data, precision)
                     logger.debug(workername+"Finished sorting")
                 logger.debug(workername+"Size of processed result list retrieved: "+str(sys.getsizeof(data))+" bytes")
             # convert to dataframe
-            #columnnames = [[i[0].upper() for i in connection.cursor.description]]
             df = pd.DataFrame.from_records(data=data, coerce_float=True)
             logger.debug(workername+f'Data {data}')
             logger.debug(workername+'DataFrame generated')
@@ -592,17 +547,14 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
                 # replace by size information
                 columnnames = [['size']]
                 data = columnnames + [[size]]
-                #data = columnnames + [[sys.getsizeof(data)]]
                 logger.debug(workername+"Compressed by size")
             else:
-                #columnnames = [[n[0].upper() for n in connection.cursor.description]]
                 data = columnnames + data
                 logger.debug(workername+"Uncompressed")
             logger.debug(workername+"Size of sorted result list stored: "+str(sys.getsizeof(data))+" bytes")
         except Exception as e:
             logger.exception(workername+f'Caught an error: {str(e)}')
             error = f'{workername}: processing the result set failed ({type(e).__name__}): {e}'
-            #print(error+"\n", data)
             data = []
             size = 0
         finally:
@@ -661,11 +613,8 @@ class benchmarker():
             singleConnection = True
         self.connectionmanagement = {'numProcesses': numProcesses, 'runsPerConnection': None, 'timeout': None, 'singleConnection': singleConnection, 'numStreams': numStreams}
         # set number of parallel client processes
-        #self.connectionmanagement['numProcesses'] = numProcesses
         if self.connectionmanagement['numProcesses'] is None:
             self.connectionmanagement['numProcesses'] = 1#math.ceil(mp.cpu_count()/2) #If None, half of all available processes is taken
-        #else:
-        #    self.connectionmanagement['numProcesses'] = int(self.numProcesses)
         if self.query_template is not None and 'numRun' in self.query_template:
             self.connectionmanagement['numRun'] = self.query_template['numRun'] # store global setting about number of runs per query for archive purposes
         # connection should be renamed (because of copy to subfolder and parallel processing)
@@ -677,8 +626,6 @@ class benchmarker():
         self.fixed_schema = ""
         # for connections staying active for all benchmarks
         self.activeConnections = []
-        #self.runsPerConnection = 4
-        #self.timeout = 600
         # number of stream, in particular for parallel streams
         # None = ignore this
         self.stream_id = stream_id
@@ -725,14 +672,11 @@ class benchmarker():
                         self.code = str(round(time.time()))
                     else:
                         self.code = str(int(code))
-                    #self.code = str(round(time.time()))
                     self.path = result_path+"/"+self.code
-                    #print("path", self.pathee)
                     if not path.isdir(self.path):
                         makedirs(self.path)
             else:
                 self.logger.exception("Path does not exist: "+result_path)
-            #self.path = str(int(path))
         self.resultfolder_base = None
         self.resultfolder_subfolder = None
         if subfolder is not None:# and fixedConnection is not None:
@@ -758,7 +702,6 @@ class benchmarker():
             if path.isfile(self.resultfolder_base+'/protocol.json'):
                 copyfile(self.resultfolder_base+'/protocol.json', self.path+'/protocol.json')
                 self.continuing = True
-        #print("Results in folder {}".format(self.path))
         self.logger.debug(f"Results in folder {self.path}")
         # querywise or connectionwise
         self.working = working
@@ -798,7 +741,6 @@ class benchmarker():
 
         :param ordering: List of query numbers
         """
-        #print("store_ordering", ordering)
         if self.stream_id is not None:
             self.protocol['ordering'][self.stream_id] = ordering
         else:
@@ -832,9 +774,6 @@ class benchmarker():
         if configfolder is not None:
             self.getConnectionsFromFile(configfolder+'/'+connectionfile)
             self.getQueriesFromFile(configfolder+'/'+queryfile)
-        #elif self.resultfolder_base is not None:
-        #   self.getConnectionsFromFile(self.resultfolder_base+'/connections.config')
-        #   self.getQueriesFromFile(self.resultfolder_base+'/queries.config')
         else:
             self.getConnectionsFromFile(connectionfile)
             self.getQueriesFromFile(queryfile)
@@ -882,14 +821,7 @@ class benchmarker():
         if "factor" not in self.queryconfig:
             self.queryconfig["factor"] = "mean"
         if "connectionmanagement" in self.queryconfig:
-            #self.connectionmanagement = self.queryconfig["connectionmanagement"].copy()
             self.connectionmanagement = tools.joinDicts(self.connectionmanagement, self.queryconfig["connectionmanagement"])
-        #   if "timeout" in self.queryconfig["connectionmanagement"]:
-        #       self.timeout = self.queryconfig["connectionmanagement"]["timeout"]
-        #   if "numProcesses" in self.queryconfig["connectionmanagement"]:
-        #       self.numProcesses = self.queryconfig["connectionmanagement"]["numProcesses"]
-        #   if "runsPerConnection" in self.queryconfig["connectionmanagement"]:
-        #       self.runsPerConnection = self.queryconfig["connectionmanagement"]["runsPerConnection"]
         if "reporting" not in self.queryconfig:
             self.queryconfig["reporting"] = {'resultsetPerQuery': False, 'resultsetPerQueryConnection': False, 'queryparameter': False, 'rowsPerResultset': False}
         if len(parameter.defaultParameters) > 0:
@@ -925,18 +857,13 @@ class benchmarker():
         """
         # If result folder exists: Read from there
         # CHANGE: Do not force using default connection file if exists
-        #if path.isfile(self.path+'/connections.config'):
-        #   filename = self.path+'/connections.config'
         # If nothing is given: Try to read from result folder
-        #print(filename, self.path+'/connections.config')
         if filename is None:
             filename = self.path+'/connections.config'
         # set to default if connection file cannot be found
         if not path.isfile(filename):
             filename = self.path+'/connections.config'
         # If not read from result folder: Copy to result folder
-        #print(filename, self.path+'/connections.config')
-        #if not filename == self.path+'/connections.config':
         if not os.path.abspath(filename) == os.path.abspath(self.path+'/connections.config'):
             if path.isfile(filename):
                 copy_config_atomic(filename, self.path+'/connections.config')
@@ -945,18 +872,14 @@ class benchmarker():
                 if self.fixedConnection is not None and len(self.fixedConnection) > 0 and len(self.rename_connection) > 0:
                     with open(self.path+'/connections.config', "r") as connections_file:
                         connections_content = connections_file.read()
-                    #print(connections_content)
                     connections_content = connections_content.replace(f"'name': '{self.fixedConnection}'", f"'name': '{self.rename_connection}', 'orig_name': '{self.fixedConnection}'")
                     connections_content = connections_content.replace(f"'alias': '{self.fixedAlias}'", f"'alias': '{self.rename_alias}', 'orig_alias': '{self.fixedAlias}'")
                     if self.fixed_database:
                         connections_content = connections_content.replace("DBMSBENCHMARKER_DATABASE", self.fixed_database)
-                        #connections_content = connections_content.replace("{database}", self.fixed_database)
                         self.logger.debug(f"Fixed database to {self.fixed_database}")
                     if self.fixed_schema:
                         connections_content = connections_content.replace("DBMSBENCHMARKER_SCHEMA", self.fixed_schema)
-                        #connections_content = connections_content.replace("{schema}", self.fixed_schema)
                         self.logger.debug(f"Fixed schema to {self.fixed_schema}")
-                    #print(connections_content)
                     write_file_atomic(self.path+'/connections.config', connections_content)
                     self.logger.debug(f"Renamed connection {self.fixedConnection} to {self.rename_connection}")
                     self.logger.debug(f"Renamed alias {self.fixedAlias} to {self.rename_alias}")
@@ -975,17 +898,14 @@ class benchmarker():
             else:
                 anonymous = False
             self.dbms[c['name']] = tools.dbms(c, anonymous, quiet=self.output.none)
-        #self.connectDBMSAll()
     def store_connectiondata(self):
         """Writes the configuration of all connections, as the benchmarker holds it, to connections.config of the result folder."""
         connections_content = []
         for key, dbms in self.dbms.items():
             connections_content.append(dbms.connectiondata)
-        #with open(self.path+'/connections_copy.config', "w") as connections_file:
         write_file_atomic(self.path+'/connections.config', str(connections_content))
     def store_querydata(self):
         """Writes the configuration of the workload to queries.config of the result folder."""
-        #print("store_querydata")
         write_file_atomic(self.path+'/queries.config', str(self.queryconfig))
     def connectDBMSAll(self):
         """
@@ -1093,7 +1013,6 @@ class benchmarker():
                     numSuccessfulQueries = numSuccessfulQueries + 1
                     # convert to DataFrame
                     dataframe = self.statsToDataFrame(numQuery, t)
-                    #print(dataframe)
                     # test if any rows left
                     if (dataframe[(dataframe.T[1:] != 0).any()]).empty:
                         continue
@@ -1103,7 +1022,6 @@ class benchmarker():
                             rank[self.dbms[c].getName()] = numActiveDBMS
                     i = 1
                     for name in dataframe.index:
-                        #if self.dbms[name].connectiondata['active']:
                         rank[name] = i
                         i = i + 1
                     totalRank = dict(Counter(totalRank)+Counter(rank))
@@ -1113,10 +1031,8 @@ class benchmarker():
         sortedRank = sorted(totalRank.items(), reverse=True, key=lambda kv: kv[1])
         # convert to dataframe
         dataframe = pd.DataFrame.from_records(sortedRank)
-        #dataframe = self.removeInactiveConnectionsFromDataframe(dataframe)
         dataframe.columns = ['DBMS', 'Average Position']
         dataframe = dataframe.set_index('DBMS')
-        #dataframe.index = dataframe.index.map(tools.dbms.anonymizer)
         return dataframe, numSuccessfulQueries
     def getQueryString(self, numQuery, connectionname=None, numRun=0):
         """
@@ -1165,20 +1081,11 @@ class benchmarker():
                 else:
                     # not parametrized
                     queryPart.append(queryTemplate)
-            #print(queryPart)
             queryString = queryPart
         else:
             if len(self.protocol['query'][str(numQuery)]['parameter']) > 0:
                 queryString = parametrize(queryString, numQuery, numRun)
         # it is a query template
-        #if len(self.protocol['query'][str(numQuery)]['parameter']) > 0:
-        #   bParametrized = True
-        #   #queryTemplate = queryString
-        #   #params = self.protocol['query'][str(numQuery)]['parameter'][numRun]
-        #   #queryString = queryTemplate.format(**params)
-        #   queryString = parametrize(queryString, numQuery, numRun)
-        #else:
-        #   bParametrized = False
         return queryString
     def getRandomRun(self, numQuery):#, connectionname, numRun=None):
         """
@@ -1190,9 +1097,6 @@ class benchmarker():
         q = self.queries[numQuery-1]
         query = tools.query(q)
         numRun = math.floor(random.uniform(0,query.numRun))
-        #queryString = self.getQueryString(numQuery, connectionname=connectionname, numRun=numRun)
-        #print(queryString)
-        #return queryString, 
         return numRun
     def getConnectionManager(self, numQuery, connectionname):
         """
@@ -1210,7 +1114,6 @@ class benchmarker():
         q = self.queries[numQuery-1]
         # prepare query object
         query = tools.query(q)
-        #print(self.connectionmanagement)
         numProcesses = self.connectionmanagement['numProcesses']#self.numProcesses
         batchsize = self.connectionmanagement['runsPerConnection']#self.runsPerConnection
         timeout = self.connectionmanagement['timeout']#self.timeout
@@ -1262,7 +1165,6 @@ class benchmarker():
             batchsize = math.ceil(query.numRun/numProcesses)
         # unless pickling of java objects is possible
         # we cannot have global connections
-        #singleConnection = False
         return {'numProcesses': numProcesses, 'runsPerConnection': batchsize, 'timeout': timeout, 'singleConnection': singleConnection}
     def runSingleBenchmarkRun(self, numQuery, connectionname, numRun=0):
         """
@@ -1316,7 +1218,6 @@ class benchmarker():
         l_explain = [l.explain for l in lists]  # noqa: E741
         def output(l):  # noqa: E741
             """Prints number, minimum, maximum and mean of a list of numbers."""
-            #print(l)
             logger.info('Num: '+str(len(l)))
             logger.info('Min: '+str(min(l)))
             logger.info('Max: '+str(max(l)))
@@ -1328,15 +1229,8 @@ class benchmarker():
             output(l_execute)
             logger.info("Transfer:")
             output(l_transfer)
-            #print("Error:")
-            #print(l_error)
             logger.info("Size:")
-            #print(l_size)
             output(l_size)
-            #print("Data:")
-            #print(l_data)
-            #print("Column names:")
-            #print(l_columnnames)
         return l_connect, l_execute, l_transfer, l_error, l_data, l_columnnames, l_size, l_explain
     def runBenchmark(self, numQuery, connectionname):
         """
@@ -1389,24 +1283,7 @@ class benchmarker():
         if self.stream_id is not None:
             parameter.defaultParameters['STREAM'] = self.stream_id
         singleConnection = connectionmanagement['singleConnection']
-        #print(connectionmanagement)
         # overwrite by connection
-        #if 'connectionmanagement' in self.dbms[c].connectiondata:
-        #   connectionmanagement = self.dbms[c].connectiondata['connectionmanagement']
-        #   if('numProcesses' in connectionmanagement and connectionmanagement['numProcesses'] != 0):
-        #       numProcesses = self.dbms[c].connectiondata['connectionmanagement']['numProcesses']
-        #   if('runsPerConnection' in connectionmanagement):# and connectionmanagement['runsPerConnection'] != 0):
-        #       # 0=unlimited
-        #       batchsize = self.dbms[c].connectiondata['connectionmanagement']['runsPerConnection']
-        #   if('timeout' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-        #       # 0=unlimited
-        #       timeout = self.dbms[c].connectiondata['connectionmanagement']['timeout']
-        #if numProcesses == 0:
-        #   numProcesses = 1
-        #if timeout == 0:
-        #   timeout = None
-        #if batchsize == 0:
-        #   batchsize = math.ceil(query.numRun/numProcesses)
         numBatches = math.ceil(query.numRun/batchsize)
         runs = list(range(0,query.numRun))
         # prepare protocol for result data
@@ -1481,13 +1358,8 @@ class benchmarker():
                 self.connectDBMS(c)
             else:
                 self.timerConnect.startTimer(numQuery, query, connectionname)
-            #queryString = query.query
-            #if c in query.DBMS:
-            #   queryString = query.DBMS[c]
-            #self.logger.debug(queryString)
             # it is a query template
             if len(self.protocol['query'][str(numQuery)]['parameter']) > 0 or len(self.protocol['query'][str(numQuery)]['runs']) > 0:
-                #queryTemplate = queryString
                 bParametrized = True
             else:
                 bParametrized = False
@@ -1501,15 +1373,8 @@ class benchmarker():
             # prepare input data for processes
             inputConfig = []
             for i in range(query.numRun):
-                #print(self.protocol['query'][str(numQuery)]['runs'])
                 # replace parameter in query template
-                #if len(self.protocol['query'][str(numQuery)]['runs']) > 0:
-                #   queryString = self.getQueryString(query.queryList[i % len(query.queryList)], c, self.protocol['query'][str(numQuery)]['runs'][i])
-                #else:
-                #   queryString = self.getQueryString(numQuery, c, i)
                 queryString = self.getQueryString(numQuery, c, i)
-                #print(queryString)
-                #self.logger.debug(queryString) # shown by singleRun?
                 inputConfig.append(singleRunInput(i, queryString, self.queries[numQuery-1]))
             lists = []
             # perform required number of warmup and benchmark runs of query
@@ -1521,7 +1386,6 @@ class benchmarker():
             if not singleConnection:
                 if self.pool is not None:
                     self.logger.info("POOL of query senders (global pool)")
-                    #multiple_results = [self.pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, JPickler.dumps(self.activeConnections))) for i in range(numBatches)]
                     multiple_results = [self.pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], self.output.queries, self.output.results, self.output.process, self.output.none, self.output.explain, self.output.store_explain)) for i in range(numBatches)]
                     lists = [res.get(timeout=timeout) for res in multiple_results]
                     lists = [i for j in lists for i in j]
@@ -1537,11 +1401,9 @@ class benchmarker():
                     """
                     with mp.Pool(processes=numProcesses, initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
                         self.logger.info(f"POOL of query senders (local pool starmap {numProcesses} workers)")
-                        #multiple_results = [pool.apply_async(singleRun, (self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, JPickler.dumps(self.activeConnections))) for i in range(numBatches)]
                         args = [(self.dbms[c].connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path, [], self.output.queries, self.output.results, self.output.process, self.output.none, self.output.explain, self.output.store_explain) for i in range(numBatches)]
                         multiple_results = pool.starmap_async(singleRun, args)
                         lists = multiple_results.get(timeout=timeout)
-                        #lists = [res.get(timeout=timeout) for res in multiple_results]
                         lists = [i for j in lists for i in j]
                         pool.close()
                         pool.join()
@@ -1565,17 +1427,10 @@ class benchmarker():
                         lists.extend(lists_empty)
                         break
                 # we do not close connections per query but per workload
-                #for con in self.activeConnections:
-                #   print("Closed connection")
-                #   con.disconnect()
-                #self.activeConnections = []
             # store end time for query / connection
             end = default_timer()
             durationBenchmark = 1000.0*(end - start)
             self.protocol['query'][str(numQuery)]['ends'][c] = str(datetime.datetime.now())
-            #pool.close()
-            #pool.join()
-            #lists = [res.get() for res in multiple_results]
             l_connect, l_execute, l_transfer, l_error, l_data, l_columnnames, l_size, l_explain = self.flattenResult(lists)
             error = ""
             for i in range(len(l_error)):
@@ -1599,7 +1454,6 @@ class benchmarker():
             inputConfig = []
             for i in range(query.numRun):
                 inputConfig.append(singleResultInput(i, l_data[i], l_columnnames[i], self.queries[numQuery-1]))
-            #print(inputConfig)
             lists = []
             numProcesses_cpu = self.num_cpu# mp.cpu_count()
             batchsize_data = 1
@@ -1639,10 +1493,6 @@ class benchmarker():
                             self.protocol['query'][str(numQuery)]['errors'][c] = l.error
                             self.logger.info(l.error)
                             break
-            #print("Size:")
-            #print(l_size)
-            #print("Data:")
-            #print(l_data)
             size = int(sum(l_size))
             if self.output.process:
                 self.logger.info("Size of data storage: "+str(size))
@@ -1656,10 +1506,6 @@ class benchmarker():
                     # shall be constant for all runs
                     for i in range(len(l_data)):
                         if not l_data[i] == l_data[0]:
-                            #print("Received data %i:" % i)
-                            #print(l_data[i])
-                            #print("Received data 0:")
-                            #print(l_data[0])
                             self.protocol['query'][str(numQuery)]['warnings'][c] = 'NumRun '+str(i+1)+': Received inconsistent result set'
                             self.logger.debug('Received differing result set')
                             keepResultsets = True
@@ -1674,7 +1520,6 @@ class benchmarker():
                 data = [l_data[0]]
             # store result set for query only
             # shall be the same for all connections
-            #print(self.protocol['query'][str(numQuery)]['dataStorage'])
             if len(self.protocol['query'][str(numQuery)]['dataStorage']) < dataIndex:
                 self.protocol['query'][str(numQuery)]['dataStorage'].extend(data)
             else:
@@ -1687,16 +1532,11 @@ class benchmarker():
                     if self.output.statistics:
                         logger.info("NumRuns to compare: "+str(dataIndex))
                     for i in range(dataIndex):
-                        #print("Stored data #%i:" % i)
-                        #print(self.protocol['query'][str(numQuery)]['dataStorage'][i])#, floatfmt=".10f"))
-                        #print("Received data #%i:" % i)
-                        #print(l_data[i])
                         if not l_data[i] == self.protocol['query'][str(numQuery)]['dataStorage'][i]:
                             self.protocol['query'][str(numQuery)]['warnings'][c] = 'NumRun '+str(i+1)+': Received differing result set'
                             self.logger.debug('Received differing result set')
                             keepResultsets = True
                             break
-                            #raise ValueError('Received differing result set')
             # TODO: why always store complete resultset for subfolders, even if there is none?
             if self.resultfolder_subfolder is not None and len(self.resultfolder_subfolder) > 0:
                 filename = self.path+"/query_"+str(numQuery)+"_resultset_complete_"+connectionname+".pickle"
@@ -1722,8 +1562,6 @@ class benchmarker():
                 # we do benchmark connection time, so we connect every run
                 self.timerConnect.cancelTimer()
             # this means store results even if error happend
-            #self.timerExecution.abortTimer()
-            #self.timerTransfer.abortTimer()
             # tqdm does not support break:
             # https://github.com/tqdm/tqdm/issues/613
         finally:
@@ -1731,14 +1569,10 @@ class benchmarker():
             self.timerTransfer.finishTimer()
             if query.withConnect and not (singleConnection and len(self.activeConnections)):
                 # we do benchmark connection time, so we connect every run
-                #self.disconnectDBMS(c)
                 self.timerConnect.finishTimer()
         if not keepResultsets:
             self.protocol['query'][str(numQuery)]['resultSets'][c] = []
         self.stopBenchmarkingQuery(numQuery)
-        #if self.dbms[c].hasHardwareMetrics():
-        #   metricsReporter = monitor.metrics(self)
-        #   metricsReporter.generatePlotForQuery(numQuery)
         return True
     def generateAllParameters(self, overwrite=False):
         """
@@ -1819,7 +1653,6 @@ class benchmarker():
             else:
                 if not self.output.none:
                     logger.info("We shuffle randomly")
-                #ordered_list_of_queries = list(ordered_list_of_queries)
                 self.init_random_seed(self.stream_id)
                 random.shuffle(ordered_list_of_queries)
                 if not self.output.none:
@@ -1844,30 +1677,21 @@ class benchmarker():
                     # we assume all queries should share a connection
                     numProcesses = 1
                     i = len(connectionpool[connectionname])
-                    #i = 0
-                    #connectionname = c
                     if i == 0:
                         if (self.fixedQuery is not None and self.fixedQuery != numQuery) or (self.fixedConnection is not None and self.fixedConnection != connectionname):
                             continue
                         else:
                             if not self.output.none:
-                                #print("More active connections from {} to {} for {}".format(len(self.activeConnections), numProcesses, connectionname))
                                 logger.info(f"More active connections from {len(connectionpool[connectionname])} to {numProcesses} for {connectionname}")
-                            #self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
                             connectionpool[connectionname].append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
                             if not self.output.none:
                                 logger.info("Establish global connection #"+str(i))
-                            #self.activeConnections[i].connect()
                             connectionpool[connectionname][i].connect()
                     self.activeConnections = connectionpool[connectionname]
                 # run benchmark, current query and connection
                 bBenchmarkDoneForThisQuery = self.runBenchmark(numQuery, connectionname)
                 # close global connection
                 if singleConnection:
-                    #print("Closed connection for", connectionname)
-                    #self.activeConnections[i].disconnect()
-                    #self.activeConnections = []
-                    #connectionpool[connectionname][i].disconnect()
                     self.activeConnections = []
                 # if benchmark has been done: store and generate reports
                 if bBenchmarkDoneForThisQuery:
@@ -1908,7 +1732,6 @@ class benchmarker():
             else:
                 if not self.output.none:
                     logger.info("We shuffle randomly")
-                #ordered_list_of_queries = list(ordered_list_of_queries)
                 self.init_random_seed(self.stream_id)
                 random.shuffle(ordered_list_of_queries)
                 if not self.output.none:
@@ -1926,7 +1749,6 @@ class benchmarker():
                 # we assume all queries should share a connection
                 numProcesses = 1
                 i = 0
-                #connectionname = c
                 if (self.fixedConnection is not None and self.fixedConnection != connectionname):
                     continue
                 else:
@@ -1936,7 +1758,6 @@ class benchmarker():
                     if not self.output.none:
                         logger.info("Establish global connection #"+str(i))
                     self.activeConnections[i].connect()
-            #print(self.activeConnections)
             # work queries
             for numQuery in ordered_list_of_queries:
                 bBenchmarkDone = self.runBenchmark(numQuery, connectionname)
@@ -2028,7 +1849,6 @@ class benchmarker():
         for numQuery,q in enumerate(self.timerExecution.times):
             self.logger.debug("Q"+str(numQuery+1))
             numConnection = 1
-            #if len(q) > 0:
             for c, v in q.items():
                 self.logger.debug("C"+str(numConnection)+" "+c+"="+str(len(v))+" runs")
                 numConnection = numConnection + 1
@@ -2052,15 +1872,10 @@ class benchmarker():
         self.timerRun = tools.timer("run")
         self.timerRun.stackable = False
         for q,t in enumerate(self.timerExecution.times):
-            #print("Q"+str(q+1))
             query = tools.query(self.queries[q])
-            #print(query.timer['sum']['active'])
             self.timerRun.times.append({})
             self.timerRun.stats.append({})
             for c,times in t.items():
-                #print(self.timerExecution.times[q][c])
-                #print(self.timerTransfer.times[q][c])
-                #print(self.timerConnect.times[q][c])
                 l = self.timerExecution.times[q][c]  # noqa: E741
                 def addition_no_null(x,y):
                     """x + y, None if one of them is None."""
@@ -2069,11 +1884,8 @@ class benchmarker():
                     l = list(map(addition_no_null, l, self.timerTransfer.times[q][c]))  # noqa: E741
                 if c in self.timerConnect.times[q]:
                     l = list(map(addition_no_null, l, self.timerConnect.times[q][c]))  # noqa: E741
-                #l = list(map(add, list(map(add, self.timerExecution.times[q][c], self.timerTransfer.times[q][c])), self.timerConnect.times[q][c]))
-                #print(l)
                 self.timerRun.times[q][c] = l
                 self.timerRun.stats[q][c] = self.timerRun.getStats(l[query.numRunBegin:query.numRunEnd])
-        #self.timers = [self.timerRun] + self.timers#, self.timerExecution, self.timerTransfer, self.timerConnect]
         self.timers = [self.timerSession, self.timerRun, self.timerExecution, self.timerTransfer, self.timerConnect]
     def computeTimerSession(self):
         """
@@ -2085,16 +1897,10 @@ class benchmarker():
         self.timerSession.stackable = False
         self.timerSession.perRun = False
         for q,t in enumerate(self.timerExecution.times):
-            #print("Q"+str(q+1))
             query = tools.query(self.queries[q])
             self.timerSession.times.append({})
             self.timerSession.stats.append({})
-            #if query.warmup > 0:
-            #   continue
             for c,times in t.items():
-                #print(self.timerExecution.times[q][c])
-                #print(self.timerTransfer.times[q][c])
-                #print(self.timerConnect.times[q][c])
                 def addition_no_null(x,y):
                     """x + y, None if one of them is None."""
                     return x+y if x is not None and y is not None else None
@@ -2103,7 +1909,6 @@ class benchmarker():
                     l = list(map(addition_no_null, l, self.timerTransfer.times[q][c]))  # noqa: E741
                 if c in self.timerConnect.times[q]:
                     l = list(map(addition_no_null, l, self.timerConnect.times[q][c]))  # noqa: E741
-                #print(l)
                 connectionmanagement = self.getConnectionManager(q+1, c)
                 batchsize = connectionmanagement['runsPerConnection']#self.runsPerConnection
                 numBatches = math.ceil(query.numRun/batchsize)
@@ -2111,14 +1916,10 @@ class benchmarker():
                 if singleConnection:
                     batchsize = len(l)
                     numBatches = 1
-                #print(l)
-                #print(batchsize)
-                #print(numBatches)
                 # aggregation changes number of results (warmup!)
                 l_agg = [sum(filter(None,l[i*batchsize:(i+1)*batchsize])) for i in range(numBatches)]
                 self.timerSession.times[q][c] = l_agg
                 self.timerSession.stats[q][c] = self.timerSession.getStats(l_agg)
-        #self.timers = [self.timerSession] + self.timers#, self.timerExecution, self.timerTransfer, self.timerConnect]
         self.timers = [self.timerSession, self.timerRun, self.timerExecution, self.timerTransfer, self.timerConnect]
     def generateReportsAll(self):
         """
@@ -2439,7 +2240,6 @@ class benchmarker():
         output = self.runIsolatedQuery(connectionname, queryString)
         df = tools.dataframehelper.resultsetToDataFrame(output.data)
         print(df)
-        #print(df)
         if queryName is not None:
             filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".pickle"
             logger.info("Store pickle of result set to "+filename)
@@ -2590,10 +2390,7 @@ def run_cli(parameter):
     #parser.add_argument('-pt', '--timeout', help='Parameter: Timeout in seconds', default=0)
     args = parser.parse_args()
     """
-    #print(parameter)
     args = SimpleNamespace(**parameter)
-    #print(args)
-    #exit()
     # logging is configured by the entry point (scripts/cli.py, see logging_level_of_command_line()), not here:
     # run_cli() may be called by a program that configured logging itself
     bBatch = True if args.debug else args.batch
@@ -2608,7 +2405,6 @@ def run_cli(parameter):
             print(f"Start {numProcesses} independent processes")
         code = str(round(time.time()))
         # make a copy of result folder
-        #if not args.result_folder is None and not path.isdir(args.result_folder):
         if args.result_folder is None:
             result_folder = './'
         else:
@@ -2620,20 +2416,13 @@ def run_cli(parameter):
         if args.connection is not None:
             connections = [args.connection]
         else:
-            #connection = args.connection
-            #print("Parallel execution must be limited to single DBMS")
             with open(result_folder+"/"+code+'/connections.config', "r") as connections_file:
                 connections_content = tools.parse_config(connections_file.read())
-            #print(connections_content)
             connections = [c['name'] for c in connections_content]
             if not args.verbose_none:
                 print(connections)
-            #exit()
         for connection in connections:
             # only neccessary after merge
-            #copyfile(args.config_folder+'/connections.config', result_folder+'/connections.config')#args.connection_file)
-            #copyfile(args.config_folder+'/queries.config', result_folder+'/queries.config')#args.query_file)
-            #del command_args['parallel_processes']
             command_args['parallel_processes'] = False
             command_args['numProcesses'] = None
             command_args['numStreams'] = numProcesses
@@ -2641,8 +2430,6 @@ def run_cli(parameter):
             command_args['copy_subfolder'] = True
             command_args['subfolder'] = connection
             command_args['connection'] = connection
-            #if 'generate_evaluation' in command_args:
-            #    del command_args['generate_evaluation']
             command_args['generate_evaluation'] = 'no'
             # Get the current UTC time
             current_time = utc_now()
@@ -2650,68 +2437,34 @@ def run_cli(parameter):
             seconds = 5 if 5 > numProcesses else numProcesses
             start_time = current_time + datetime.timedelta(seconds=seconds)
             command_args['start_time'] = start_time.strftime('%Y-%m-%d %H:%M:%S')
-            #command_args['stream_id'] = 1
             pool_args = []#(dict(command_args),)]*numProcesses
             for i in range(numProcesses):
                 command_args['stream_id'] = i+1
                 pool_args.append((dict(command_args),))
-                #pool_args[i][0]['stream_id'] = i+1
-            #print(pool_args[0][0]['stream_id'])
-            #exit()
-            #print(command_args)
-            #print(pool_args)
-            #exit()
             # Create a pool of subprocesses
-            #with Pool(processes=4) as pool:  # Adjust the number of processes as needed
             with mp.Pool(processes=int(numProcesses), initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
                 # Map the arguments to the subprocess function
-                #results = pool.map("scripts.cli", [command_args]*4)  # Run the same args in 4 subprocesses
                 multiple_results = pool.starmap_async(run_cli, pool_args)
                 #multiple_results = pool.starmap_async(benchmarker.run_cli, [(k:v) for k,d in command_args.items()])
                 multiple_results.get()#timeout=timeout)
-                #lists = [res.get(timeout=timeout) for res in multiple_results]
-                #lists = [i for j in lists for i in j]
-                #print(lists)
                 pool.close()
                 pool.join()
-            # Print results
-            #for stdout, stderr in multiple_results:
-            #    print("STDOUT:", stdout)
-            #    print("STDERR:", stderr)
         problems = tools.merge_partial_results(result_folder+"/", code, quiet=output.none)
         if problems:
             logger.error(f"{len(problems)} problem(s) when merging the result folder {code}")
         if args.generate_evaluation == 'yes':
-            #evaluator.evaluation = {}
-            #command_args['mode'] = 'read'
-            #command_args['result_folder'] = code
-            #experiments = benchmarker.run_cli(command_args)
             experiments = benchmarker(
                 result_path=result_folder,#args.result_folder,
                 code=code,
-                #working=args.working,
                 batch=bBatch,
-                #subfolder=subfolder,#args.subfolder,
                 fixedQuery=args.query,
                 fixedConnection=args.connection,
                 fixedAlias=args.connection_alias,
-                #rename_connection=rename_connection,
-                #rename_alias=rename_alias,
-                #anonymize=args.anonymize,
-                #unanonymize=args.unanonymize,
-                #numProcesses=args.numProcesses,
-                #stream_id=stream_id,
-                #stream_shuffle=stream_shuffle,
-                #seed=args.seed
                 output=output,
             )
             experiments.getConfig()
             experiments.readBenchmarks()
             run_evaluation(experiments, show_query_statistics=True)
-            #print("Experiment {} has been finished".format(experiments.code))
-            #print(evaluate)
-            #list_connections = evaluate.get_experiment_list_connections()
-            #print(list_connections)
             """
             benchmarker_times = evaluate.get_experiment_connection_properties(list_connections[0])['times']['total']
             # compute min of start and max of end for timespan
@@ -2777,10 +2530,6 @@ def run_cli(parameter):
         # handle parallel streams
         stream_id = args.stream_id
         stream_shuffle = args.stream_shuffle
-        #if stream_shuffle is not None and stream_shuffle:
-        #    print("User wants shuffled queries")
-        #if stream_id is not None and stream_id:
-        #    print("This is stream {}".format(stream_id))
         # overwrite parameters of workload queries
         # settings that override those of every query, for the benchmarker of this call only
         query_template = query_template_from_args(args)
@@ -2799,8 +2548,6 @@ def run_cli(parameter):
             fixedAlias=args.connection_alias,
             rename_connection=rename_connection,
             rename_alias=rename_alias,
-            #anonymize=args.anonymize,
-            #unanonymize=args.unanonymize,
             numProcesses=args.numProcesses,
             numStreams=numStreams,
             stream_id=stream_id,
@@ -2821,20 +2568,14 @@ def run_cli(parameter):
             experiments.fixed_schema = args.fix_schema
             print(f"Replace schema by {experiments.fixed_schema}")
         # why?
-        #if args.result_folder is not None:
-        #    config_folder = args.result_folder
-        #else:
-        #    config_folder = args.config_folder
         experiments.getConfig(args.config_folder, args.connection_file, args.query_file)
         # switch for args.mode
         if args.mode == 'read':
             experiments.readBenchmarks()
         elif args.mode == 'run':
             if experiments.continuing:
-                #experiments.generateAllParameters()
                 experiments.continueBenchmarks(overwrite = True)
             else:
-                #experiments.generateAllParameters()
                 experiments.runBenchmarks()
             if args.connection is None:
                 if stream_id is None:
@@ -2885,16 +2626,11 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         # show some evaluations
         evaluator.evaluator(experiments, load=False, force=True, skip_component_metrics=skip_component_metrics)
         result_folder = experiments.path #args.result_folder if not args.result_folder is None else "./"
-        #num_processes = min(float(args.numProcesses if not args.numProcesses is None else 1), float(args.num_run) if int(args.num_run) > 0 else 1)
         evaluate = dbmsbenchmarker.inspector.inspector(result_folder)
         evaluate.load_experiment("")#experiments.code)
         print("Show Evaluation")
         print("===============")
         # show aggregated statistics per query
-        #evaluate = inspector.inspector(resultfolder)
-        #evaluate.load_experiment(code)
-        #evaluate = inspector.inspector(resultfolder)
-        #evaluate.load_experiment(code)
         list_queries = evaluate.get_experiment_list_queries()
         query_properties = evaluate.get_experiment_query_properties()
         def map_index_to_queryname_simple(numQuery):
@@ -2905,41 +2641,29 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
                 return numQuery
         if show_query_statistics:
             for numQuery in list_queries:
-                #df1, df2 = evaluate.get_measures_and_statistics(numQuery)
-                #print(df2.round(2))
                 df1, df2 = evaluate.get_measures_and_statistics_merged(numQuery)
                 header = df2.columns
                 if not df2.empty:
                     print(f"Q{numQuery}: {map_index_to_queryname_simple(str(numQuery))}")
                     print(tabulate(df2,headers=header, tablefmt="grid", floatfmt=".2f"))
-                #print(df2.round(2))
-                #break        # get workload properties
         workload_properties = evaluate.get_experiment_workload_properties()
-        #query_properties = evaluate.get_experiment_query_properties()
         def map_index_to_queryname(numQuery):
             """Title of a query by its label ``Q<number>``, or the label if it has none."""
             if numQuery[1:] in query_properties and 'config' in query_properties[numQuery[1:]] and 'title' in query_properties[numQuery[1:]]['config']:
                 return query_properties[numQuery[1:]]['config']['title']
             else:
                 return numQuery
-        #query_properties['1']['config']
         print(workload_properties['name'], ":", workload_properties['intro'])
         # get queries and dbms
         list_queries_all = evaluate.get_experiment_list_queries()
-        #print(list_queries_all)
         dbms_filter = []
-        #if not args.connection is None:
-        #    dbms_filter = [args.connection]
         for q in list_queries_all:
             df = evaluate.get_timer(q, "execution")
             if len(list(df.index)) > 0:
                 dbms_filter = list(df.index)
                 print(f"First successful query: Q{q}")
                 break
-        #print(dbms_filter)
-        #list_queries = evaluate.get_experiment_queries_successful() # evaluate.get_experiment_list_queries()
         list_queries = evaluate.get_survey_successful(timername='run', dbms_filter=dbms_filter)
-        #print(list_queries, len(list_queries))
         if 'numRun' in experiments.connectionmanagement:
             num_run = experiments.connectionmanagement['numRun']
         else:
@@ -2961,7 +2685,6 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         print("Number of parallel independent streams:", int(num_streams))
         if 'ordering' in evaluate.benchmarks.protocol:
             print("Ordering of queries:")
-            #print(evaluate.benchmarks.protocol['ordering'])
             if isinstance(evaluate.benchmarks.protocol['ordering'], list):
                 print(evaluate.benchmarks.protocol['ordering'])
             else:
@@ -2974,7 +2697,6 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         pd.set_option('display.max_rows', 500)
         pd.set_option('display.max_columns', 500)
         pd.set_option('display.width', 1000)
-        #print(df)
         num_errors = df.sum().sum()
         print(f"\n### Errors (failed queries): {num_errors}")
         if num_errors > 0:
@@ -2996,7 +2718,6 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         else:
             print("No warnings")
         #####################
-        #df = evaluate.get_aggregated_query_statistics(type='timer', name='connection', query_aggregate='Median', dbms_filter=dbms_filter)
         df = evaluate.get_aggregated_experiment_statistics(type='timer', name='connection', query_aggregate='Median', total_aggregate='Geo', dbms_filter=dbms_filter)
         df = (df/1000.0).sort_index()
         if not df.empty:
@@ -3004,11 +2725,7 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
             df.columns = ['average connection time [s]']
             df = df.reindex(index=tools.natural_sort(df.index))
             print(df.round(2))
-            #print("### Statistics of Timer Connection (only successful) [s]")
-            #df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
-            #print(df_stat.round(2))
         #####################
-        #df = evaluate.get_aggregated_query_statistics(type='timer', name='connection', query_aggregate='Median', dbms_filter=dbms_filter)
         df = evaluate.get_aggregated_experiment_statistics(type='timer', name='connection', query_aggregate='Max', total_aggregate='Max', dbms_filter=dbms_filter)
         df = (df/1000.0).sort_index()
         if not df.empty:
@@ -3016,9 +2733,6 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
             df.columns = ['max connection time [s]']
             df = df.reindex(index=tools.natural_sort(df.index))
             print(df.round(2))
-            #print("### Statistics of Timer Connection (only successful) [s]")
-            #df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
-            #print(df_stat.round(2))
         #####################
         df = evaluate.get_aggregated_experiment_statistics(type='timer', name='run', query_aggregate='Median', total_aggregate='Geo', dbms_filter=dbms_filter)
         df = (df/1000.0).sort_index()
@@ -3047,12 +2761,8 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         times_end = dict()
         times_numbers = dict()
         tpx_sum = dict()
-        #times = experiments.protocol['query']
-        #print(times)
         for connection_nr, connection in evaluate.benchmarks.dbms.items():
             c = connection.connectiondata
-            #print(c)
-            #connection_name = c['name']
             if 'orig_name' in c:
                 orig_name = c['orig_name']
             else:
@@ -3061,13 +2771,9 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
             if len(benchmarker_times_dict) > 0:
                 # raises KeyError if the connection has no times
                 benchmarker_times_dict['times']['total']
-            #print(benchmarker_times)
             if len(orig_name) > 0: #'orig_name' in c:
-                #print(c['name'], orig_name)
                 if orig_name not in tpx_sum:
                     tpx_sum[orig_name] = 0
-                #print(tpx_sum)
-                #print(orig_name)
                 if orig_name not in times_start:
                     times_start[orig_name] = []
                     times_end[orig_name] = []
@@ -3075,28 +2781,13 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
                 if c['name'] in df_tpx.index:
                     tpx_sum[orig_name] = tpx_sum[orig_name] + df_tpx.loc[c['name']]['queries per hour [Qph]']
                     times_numbers[orig_name] = times_numbers[orig_name] + 1
-                #else:
-                #    print("Del", orig_name)
-                #    del tpx_sum[orig_name]
-                #times_numbers[orig_name] = times_numbers[orig_name] + 1
-                #print(times_start)
-                #print(times_end)
                 for q in experiments.protocol['query']:
-                    #print(experiments.protocol['query'][q])
-                    #print(q, experiments.protocol['query'][q]['starts'], experiments.protocol['query'][q]['ends'])
                     times = experiments.protocol['query'][q]
                     if "ends" in times and c['name'] in times["ends"]:
                         time_start = int(datetime.datetime.timestamp(datetime.datetime.strptime(times["starts"][c['name']],'%Y-%m-%d %H:%M:%S.%f')))
                         time_end = int(datetime.datetime.timestamp(datetime.datetime.strptime(times["ends"][c['name']],'%Y-%m-%d %H:%M:%S.%f')))
                         times_start[orig_name].append(time_start)
                         times_end[orig_name].append(time_end)
-                        #times_start[time_start] = i
-                        #times_end[time_end] = i
-                #print(times_start)
-                #print(times_end)
-                #for t in benchmarker_times:
-                #    times_start[orig_name].append(benchmarker_times[t]['time_start'])
-                #    times_end[orig_name].append(benchmarker_times[t]['time_end'])
             if tpx_sum[orig_name] == 0:
                 del tpx_sum[orig_name]
         if len(tpx_sum) > 0:
@@ -3108,7 +2799,6 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         tpx_total = dict()
         if len(times_start) > 0:
             for c in times_start:
-                #print(c, times_start[c], times_end[c])
                 if len(times_start[c]) > 0:
                     time_start = min(times_start[c])
                     time_end = max(times_end[c])
@@ -3118,10 +2808,7 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
                         time_span = 1
                     num_results = times_numbers[c]
                     tpx = round(num_run*num_results*float(len(list_queries))*3600./(time_span), 2)
-                    #print(c, time_start, time_end, time_span, tpx)
-                    #print("{}: {}*{}*3600/{} = {}".format(c, num_results, int(len(list_queries)), time_span, tpx))
                     tpx_total[c] = {'queries per hour [Qph]': tpx, 'formula': f"{num_run}*{num_results}*{int(len(list_queries))}*3600/{time_span}"}
-            #print(tpx_total)
             if len(tpx_total) > 0:
                 print("### Queries per Hour (only successful) [QpH] - (max end - min start)")
                 df = pd.DataFrame.from_dict(tpx_total, orient='index')#, columns=['queries per hour [Qph]'])

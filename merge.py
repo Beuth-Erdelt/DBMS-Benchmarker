@@ -15,31 +15,9 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from dbmsbenchmarker import *  # noqa: F403
-import logging
-import argparse
-import sys
+# Merges the partial results of a result folder; Bexhoma runs this file in its dashboard pod.
+from dbmsbenchmarker.scripts.merge import merge
 
-logging.basicConfig(level=logging.ERROR)
 
 if __name__ == '__main__':
-	description = """Merge partial subfolder of a result folder
-	"""
-	# argparse
-	parser = argparse.ArgumentParser(description=description)
-	parser.add_argument('-r', '--result-folder', help='folder for storing benchmark result files, default is given by timestamp', default=None)
-	parser.add_argument('-c', '--code', help='folder for storing benchmark result files, default is given by timestamp', default=None)
-	args = parser.parse_args()
-	result_path = args.result_folder
-	code = str(args.code)
-	problems = tools.merge_partial_results(result_path, code)  # noqa: F405
-	# the merged result is written anyway; the exit code shows that parts are missing
-	if problems:
-		print(f"{len(problems)} problem(s) when merging, see the errors above", file=sys.stderr)
-		sys.exit(1)
-
-
-
-
-exit()
-
+    merge()

@@ -52,29 +52,6 @@ app = dash.Dash(__name__, external_stylesheets=external_stylesheets, suppress_ca
 
 
 
-# TODO activate caching
-# cache = Cache(app.server, config={
-#     # Note that filesystem cache doesn't work on systems with ephemeral
-#     # filesystems like Heroku.
-#     'CACHE_TYPE': 'filesystem',
-#     'CACHE_DIR': 'cache-directory',
-#
-#     # should be equal to maximum number of users on the app at a single time
-#     # higher numbers will store more data in the filesystem
-#     'CACHE_THRESHOLD': 10
-# })
-
-
-# TODO activate caching by replacing load_experiment function
-# @cache.memoize(50)
-# def load_experiment(code: str, session_id: str) -> inspector.inspector:
-#     """
-#     :return: evaluate object with the desired experiment loaded
-#     """
-#     e = inspector.inspector(result_path)
-#     e.load_experiment(code)
-#     return e
-
 
 def load_experiment(code: str) -> inspector.inspector:  # noqa: F405
     """
@@ -82,7 +59,7 @@ def load_experiment(code: str) -> inspector.inspector:  # noqa: F405
     This doesn't work well with multiple users exploring different experiments,
     because experiments will reload constantly.
     The advantage of changing the global evaluate variable is the memoization of at least one experiment.
-    If the evaluate object works independently, use above load_experiment function.
+    A cache per session (e.g. flask_caching's memoize) would be needed for independent experiments.
 
     :return: evaluate object with the desired experiment loaded
     """
@@ -115,7 +92,6 @@ def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:  
         connections_by_filter = e.get_experiment_list_connections_by_hostsystem('GPU')
     elif filter_by == 'Client':
         connections_by_filter = e.get_experiment_list_connections_by_parameter('client')
-        #connections_by_filter = e.get_experiment_list_connections_by_connectionmanagement('numProcesses')
     elif filter_by == 'CPU':
         connections_by_filter = e.get_experiment_list_connections_by_hostsystem('CPU')
     elif filter_by == 'CPU Limit':
@@ -207,7 +183,6 @@ def get_connection_colors(color_by: str, filter_connections: list, e: inspector.
                 for c in connections:
                     filter_by_connection[c] = filter_
 
-    #return connection_colors, legend_connections, filter_by_connection
     return tools.anonymize_dbms(connection_colors), tools.anonymize_dbms(legend_connections), tools.anonymize_dbms(filter_by_connection)  # noqa: F405
 
 
@@ -669,12 +644,6 @@ class Graph:
                                            **common))
 
 
-        # xaxis_title = ''
-        # if self.total_aggregate is not None:
-        #     xaxis_title += f'Total {self.total_aggregate} of '
-        # if self.query_aggregate is not None:
-        #     xaxis_title += f'Query {self.query_aggregate} of '
-        # xaxis_title += f'{self.type} - {self.name}'
 
         yaxis_title = 'Frequency'
 
@@ -689,7 +658,6 @@ class Graph:
             fig.update_layout(showlegend=False)
 
         fig.update_layout(
-                          #xaxis_title=xaxis_title,
                           yaxis_title=yaxis_title,
                           legend_title_text=legend_title_text)
         return fig
@@ -740,12 +708,6 @@ class Graph:
 
         xaxis_title = ''
 
-        # yaxis_title = ''
-        # if self.total_aggregate is not None:
-        #     yaxis_title += f'Total {self.total_aggregate} of '
-        # if self.query_aggregate is not None:
-        #     yaxis_title += f'Query {self.query_aggregate} of '
-        # yaxis_title += f'{self.type} - {self.name}'
 
         if self.xaxis == 'Query':
             if self.colorby is not None:
@@ -766,7 +728,6 @@ class Graph:
             fig.update_layout(showlegend=False)
 
         fig.update_layout(xaxis_title=xaxis_title,
-                          # yaxis_title=yaxis_title,
                           legend_title_text=legend_title_text)
         return fig
 
@@ -811,21 +772,13 @@ class Graph:
                                      hoverinfo='x+y+text',
                                      hovertext=index))
 
-        # yaxis_title = ''
-        # if self.total_aggregate is not None:
-        #     yaxis_title += f'Total {self.total_aggregate} of '
-        # if self.query_aggregate is not None:
-        #     yaxis_title += f'Query {self.query_aggregate} of '
         #
-        # yaxis_title += f'{self.type} - {self.name}'
 
         xaxis_title = self.xaxis
 
         fig.update_layout(xaxis={'categoryorder': self.order})
 
         fig.update_layout(xaxis_title=xaxis_title,
-                          #yaxis_title=yaxis_title,
-                          #legend_title_text=legend_title_text,
                           barmode='group')
 
         return fig
@@ -894,13 +847,10 @@ class Graph:
             if self.preset in ['heatmap_result_set_size', 'heatmap_total_time']:
 
                 if self.preset == 'heatmap_result_set_size':
-                    # evaluate.get_total_resultsize()
                     df = e.get_total_resultsize_normalized()
 
                 elif self.preset == 'heatmap_total_time':
                     df = e.get_total_times(self.connection_ids)
-                    #e.get_total_times_normalized()
-                    #e.get_total_times_relative()
 
                 if self.query_id:
                     df = df[[f'Q{self.query_id}']]
@@ -1016,12 +966,7 @@ class Graph:
 
             logging.debug(df)
 
-            # fig = go.Figure()
-            # for index, column in df.iteritems():
             #     fig.add_trace(go.Bar(x=df.index,
-            #                          y=column.to_list(),
-            #                          name=index,
-            #                          hovertext=column.name,
             #                          hoverinfo='x+y+text'))
 
             fig = self.render_go_bar_chart(df, e)
@@ -1138,7 +1083,6 @@ class Graph:
 
         fig.update_layout(title=title,
                           autosize=True,
-                          # height=600,
                           margin=dict(
                               l=50,
                               r=50,
@@ -1243,8 +1187,6 @@ class Graph:
         table = dash_table.DataTable(
             id=dict(type='graph', index=index),
             style_cell={'textAlign': 'left'},
-            # fixed_rows={'headers': True},
-            # fixed_columns={'headers': True, 'data': 1},
             style_table={'overflow': 'auto',
                          'maxWidth': '100%',
                          'maxHeight': 'calc(100% - 45px)'},
@@ -1412,7 +1354,6 @@ def show_workflow_name(code, session_id):
 #                                                                                      #
 ########################################################################################
 
-# # # QUERIES # # #
 
 @app.callback(
     [Output('table_query', 'columns'),
@@ -1479,7 +1420,6 @@ def filter_query(btn_deselect_query, active_graph, code, store_dashboard_config,
     raise PreventUpdate
 
 
-# # # CONNECTIONS # # #
 
 @app.callback(
     [Output('table_dbms', 'columns'),
@@ -3180,10 +3120,6 @@ def render_favorites_table(code, favorites):
                  )
         data.append(d)
 
-        # tooltip = {'config': {'type': 'text', 'value': pretty_markdown(value.get('config'), '', indent=2),
-        #                       'delay': 50, 'duration': 36000}}
-        #tooltip_data.append(tooltip)
-
     return data, {'display': 'block'}
 
 
@@ -3274,15 +3210,6 @@ def change_favorites(add_n_clicks, remove_n_clicks, upload_contents, code, selec
 
         favorites[code][fav_key] = fav_data
 
-        # with open(code+'.json') as fr:
-        #     try:
-        #         data = json.load(fr)
-        #     except json.decoder.JSONDecodeError:
-        #         data = dict()
-        #
-        #     with open(code+'.json', 'w', encoding='utf-8') as fw:
-        #         json.dump(data, fw, ensure_ascii=False, indent=2)
-
     elif callback_context == ['upload_favorites.contents']:
 
         if '.json' not in upload_filename:
@@ -3367,7 +3294,6 @@ def startup():
     ``--host`` (default 127.0.0.1, see check_server_settings()).
     """
     global app, preview, evaluate
-    #logging.basicConfig(level=logging.DEBUG)
     logging.basicConfig(level=logging.ERROR)
 
 

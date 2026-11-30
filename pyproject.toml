@@ -104,4 +104,10 @@ select = [
     "A001", "A002",             # shadowed built-ins
     "B006",                     # mutable default argument
     "UP031", "UP032",           # % formatting, .format() instead of f-string
+    "ERA001",                   # commented-out code: git keeps the history
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# examples to read, with alternatives in comments; Sphinx's template settings
+"demo-*.py" = ["ERA001"]
+"docs/conf.py" = ["ERA001"]

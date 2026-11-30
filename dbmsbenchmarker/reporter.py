@@ -23,13 +23,11 @@ matplotlib.use('Agg')
 import os
 import json
 from dbmsbenchmarker import tools, monitor, evaluator  # noqa: F401
-#import datetime
 from datetime import datetime
 from tqdm import tqdm
 import pickle
 
 logger = logging.getLogger(__name__)
-#import math
 
 
 class reporter():
@@ -163,8 +161,6 @@ class storer(reporter):
             else:
                 t.appendTimes({}, query)#.warmup)
                 # timer is missing
-                #logging.debug(filename + " not found")
-                #return False
         return True
     def writeProtocol(self):
         """
@@ -307,14 +303,11 @@ class pickler(reporter):
             # convert statistics to DataFrame
             dataframe = self.benchmarker.statsToDataFrame(numQuery, t)
             # test if any rows left
-            #if (dataframe[(dataframe.T[1:] != 0).any()]).empty:
             if dataframe.empty:
                 # ignore empty dataframes
                 return
             # remove inactive connections
-            #dataframe = tools.dataframehelper.removeInactiveConnections(dataframe, self.benchmarker)
             # add factor column
-            #dataframe = tools.dataframehelper.addFactor(dataframe, self.benchmarker.queryconfig['factor'])
             logger.debug("Pickle Q"+str(numQuery)+" for timer "+t.name)
             # save as plot
             self.save(
@@ -357,7 +350,6 @@ class metricer(reporter):
             if connection.hasHardwareMetrics():
                 logger.debug("Hardware metrics for Q"+str(numQuery))
                 metricsReporter = monitor.metrics(self.benchmarker)
-                #metricsReporter.generatePlotForQuery(numQuery)
                 metricsReporter.fetchMetricPerQuery(numQuery)
                 break
     def generateAll(self, timer):
@@ -381,12 +373,6 @@ class metricer(reporter):
                 if not query.active:
                     continue
                 self.generate(numQuery, [])
-        #for q, d in self.benchmarker.protocol['query'].items():
-        #    query = tools.query(self.benchmarker.queries[int(q)-1])
-        #    # is query active?
-        #    if not query.active:
-        #        continue
-        #    self.generate(q, [])
         # per stream
         if self.per_stream:
             number_of_queries = len(self.benchmarker.protocol['query'].items())
@@ -403,8 +389,6 @@ class metricer(reporter):
                             time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
                             times_start[time_start] = i
                             times_end[time_end] = i
-                            #logging.debug("Last active query is {}".format(i))
-                            #break
                     logger.debug(f"Start times: {times_start}")
                     if len(times_start) == 0:
                         logger.info("No successful query")
@@ -415,17 +399,7 @@ class metricer(reporter):
                     time_end = max(times_end.keys())
                     logger.info(f"Last query Q{times_end[time_end]} at {time_end}")
                     # find highest end time
-                    #times = self.benchmarker.protocol['query'][str(1)]
-                    #time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
-                    #time_end = time_start
                     ## find the last active query (with end time)
-                    #for i in range(number_of_queries, 0, -1):
-                    #    times = self.benchmarker.protocol['query'][str(i)]
-                    #    if "ends" in times and c in times["ends"]:
-                    #        time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
-                    #        logging.debug("Last active query is {}".format(i))
-                    #        break
-                    #logging.debug(connection.connectiondata['monitoring']['prometheus_url'])
                     query='benchmarking'
                     if 'metrics' in connection.connectiondata['monitoring']:
                         metrics_dict = connection.connectiondata['monitoring']['metrics']
