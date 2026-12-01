@@ -2421,44 +2421,14 @@ def query_template_from_args(args):
 
 
 def run_cli(parameter):
-    # argparse
     """
-    parser = argparse.ArgumentParser(description='A benchmark tool for RDBMS. It connects to a given list of RDBMS via JDBC and runs a given list benchmark queries. Optionally some reports are generated.')
-    parser.add_argument('mode', help='run benchmarks and save results, or just read benchmark results from folder, or continue with missing benchmarks only', choices=['run', 'read', 'continue'])
-    parser.add_argument('-d', '--debug', help='dump debug informations', action='store_true')
-    parser.add_argument('-b', '--batch', help='batch mode (more protocol-like output), automatically on for debug mode', action='store_true')
-    parser.add_argument('-qf', '--query-file', help='name of query config file', default='queries.config')
-    parser.add_argument('-cf', '--connection-file', help='name of connection config file', default='connections.config')
-    parser.add_argument('-q', '--query', help='number of query to benchmark', default=None)
-    parser.add_argument('-c', '--connection', help='name of connection to benchmark', default=None)
-    parser.add_argument('-ca', '--connection-alias', help='alias of connection to benchmark', default='')
-    parser.add_argument('-f', '--config-folder', help='folder containing query and connection config files. If set, the names connections.config and queries.config are assumed automatically.', default=None)
-    parser.add_argument('-r', '--result-folder', help='folder for storing benchmark result files, default is given by timestamp', default=None)
-    parser.add_argument('-e', '--generate-evaluation', help='generate new evaluation file', default='no', choices=['no','yes'])
-    parser.add_argument('-w', '--working', help='working per query or connection', default='connection', choices=['query','connection'])
-    #parser.add_argument('-a', '--anonymize', help='anonymize all dbms', action='store_true', default=False)
-    #parser.add_argument('-u', '--unanonymize', help='unanonymize some dbms, only sensible in combination with anonymize', nargs='*', default=[])
-    parser.add_argument('-p', '--numProcesses', help='Number of parallel client processes. Global setting, can be overwritten by connection. Default is 1.', default=None)
-    parser.add_argument('-s', '--seed', help='random seed', default=None)
-    parser.add_argument('-cs', '--copy-subfolder', help='copy subfolder of result folder', action='store_true')
-    parser.add_argument('-ms', '--max-subfolders', help='maximum number of subfolders of result folder', default=None)
-    parser.add_argument('-sl', '--sleep', help='sleep SLEEP seconds before going to work', default=0)
-    parser.add_argument('-st', '--start-time', help='sleep until START-TIME before beginning benchmarking', default=None)
-    parser.add_argument('-sf', '--subfolder', help='stores results in a SUBFOLDER of the result folder', default=None)
-    parser.add_argument('-sd', '--store-data', help='store result of first execution of each query', default=None, choices=[None, 'csv', 'pandas'])
-    parser.add_argument('-vq', '--verbose-queries', help='print every query that is sent', action='store_true', default=False)
-    parser.add_argument('-vs', '--verbose-statistics', help='print statistics about queries that have been sent', action='store_true', default=False)
-    parser.add_argument('-vr', '--verbose-results', help='print result sets of every query that has been sent', action='store_true', default=False)
-    parser.add_argument('-vp', '--verbose-process', help='print result sets of every query that has been sent', action='store_true', default=False)
-    parser.add_argument('-pn', '--num-run', help='Parameter: Number of executions per query', default=0)
-    parser.add_argument('-m', '--metrics', help='collect hardware metrics per query', action='store_true', default=False)
-    parser.add_argument('-mps', '--metrics-per-stream', help='collect hardware metrics per stream', action='store_true', default=False)
-    parser.add_argument('-sid', '--stream-id', help='id of a stream in parallel execution of streams', default=None)
-    parser.add_argument('-ssh', '--stream-shuffle', help='shuffle query execution based on id of stream', default=None)
-    parser.add_argument('-wli', '--workload-intro', help='meta data: intro text for workload description', default='')
-    parser.add_argument('-wln', '--workload-name', help='meta data: name of workload', default='')
-    #parser.add_argument('-pt', '--timeout', help='Parameter: Timeout in seconds', default=0)
-    args = parser.parse_args()
+    Runs, continues or reads an experiment as the command line asks for (scripts/cli.py parses the options).
+
+    With -pp and -p N, the connections are run one after the other, each by N independent processes (streams)
+    in subfolders of a new result folder, which is merged then (run_parallel_processes()).
+
+    :param parameter: Dict of the command line options
+    :return: The benchmarker of the experiment, or None after -pp without evaluation
     """
     args = SimpleNamespace(**parameter)
     # logging is configured by the entry point (scripts/cli.py, see logging_level_of_command_line()), not here:
@@ -2466,219 +2436,202 @@ def run_cli(parameter):
     bBatch = True if args.debug else args.batch
     # what is printed and stored besides the measurements, for the benchmarker objects of this call only
     output = OutputOptions.from_args(args)
+    if args.mode != 'read' and args.parallel_processes and args.numProcesses is not None:
+        return run_parallel_processes(args, bBatch, output)
     subfolder = None
     rename_connection = ''
     rename_alias = ''
-    if args.mode != 'read' and args.parallel_processes and args.numProcesses is not None:
-        numProcesses = int(args.numProcesses)
-        if not args.verbose_none:
-            print(f"Start {numProcesses} independent processes")
-        code = str(round(time.time()))
+    if args.mode != 'read':
+        # sleep before going to work
+        if int(args.sleep) > 0:
+            logger.debug(f"Sleeping {int(args.sleep)} seconds before going to work")
+            time.sleep(int(args.sleep))
         # make a copy of result folder
-        if args.result_folder is None:
-            result_folder = './'
-        else:
-            result_folder = args.result_folder
-        command_args = vars(args).copy()
-        makedirs(result_folder+"/"+code)
-        copy_config_atomic(args.config_folder+'/connections.config', result_folder+"/"+code+'/connections.config')#args.connection_file)
-        copy_config_atomic(args.config_folder+'/queries.config', result_folder+"/"+code+'/queries.config')#args.query_file)
-        if args.connection is not None:
-            connections = [args.connection]
-        else:
-            with open(result_folder+"/"+code+'/connections.config', "r") as connections_file:
-                connections_content = tools.parse_config(connections_file.read())
-            connections = [c['name'] for c in connections_content]
-            if not args.verbose_none:
-                print(connections)
-        for connection in connections:
-            # only neccessary after merge
-            command_args['parallel_processes'] = False
-            command_args['numProcesses'] = None
-            command_args['numStreams'] = numProcesses
-            command_args['result_folder'] = result_folder+"/"+code
-            command_args['copy_subfolder'] = True
-            command_args['subfolder'] = connection
-            command_args['connection'] = connection
-            command_args['generate_evaluation'] = 'no'
-            # Get the current UTC time
-            current_time = utc_now()
-            # Add 5 seconds to the current time
-            seconds = 5 if 5 > numProcesses else numProcesses
-            start_time = current_time + datetime.timedelta(seconds=seconds)
-            command_args['start_time'] = start_time.strftime('%Y-%m-%d %H:%M:%S')
-            pool_args = []#(dict(command_args),)]*numProcesses
-            for i in range(numProcesses):
-                command_args['stream_id'] = i+1
-                pool_args.append((dict(command_args),))
-            # Create a pool of subprocesses
-            with mp.Pool(processes=int(numProcesses), initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
-                # Map the arguments to the subprocess function
-                multiple_results = pool.starmap_async(run_cli, pool_args)
-                #multiple_results = pool.starmap_async(benchmarker.run_cli, [(k:v) for k,d in command_args.items()])
-                multiple_results.get()#timeout=timeout)
-                pool.close()
-                pool.join()
-        problems = tools.merge_partial_results(result_folder+"/", code, quiet=output.none)
-        if problems:
-            logger.error(f"{len(problems)} problem(s) when merging the result folder {code}")
-        if args.generate_evaluation == 'yes':
-            experiments = benchmarker(
-                result_path=result_folder,#args.result_folder,
-                code=code,
-                batch=bBatch,
-                fixedQuery=args.query,
-                fixedConnection=args.connection,
-                fixedAlias=args.connection_alias,
-                output=output,
-            )
-            experiments.getConfig()
-            experiments.readBenchmarks()
-            run_evaluation(experiments, show_query_statistics=True)
-            """
-            benchmarker_times = evaluate.get_experiment_connection_properties(list_connections[0])['times']['total']
-            # compute min of start and max of end for timespan
-            times_start=[]
-            times_end=[]
-            for t in benchmarker_times:
-                times_start.append(benchmarker_times[t]['time_start'])
-                times_end.append(benchmarker_times[t]['time_end'])
-            time_start = min(times_start)
-            time_end = max(times_end)
-            print(time_start, time_end, time_end-time_start)
-            """
-            return experiments
-        return None
-    else:
-        if args.mode != 'read':
-            # sleep before going to work
-            if int(args.sleep) > 0:
-                logger.debug(f"Sleeping {int(args.sleep)} seconds before going to work")
-                time.sleep(int(args.sleep))
-            # make a copy of result folder
-            if args.result_folder is not None and not path.isdir(args.result_folder):
-                makedirs(args.result_folder)
-                copyfile(args.config_folder+'/connections.config', args.result_folder+'/connections.config')#args.connection_file)
-                copyfile(args.config_folder+'/queries.config', args.result_folder+'/queries.config')#args.query_file)
-            subfolder = args.subfolder
-            if args.copy_subfolder and len(subfolder) > 0:
-                if args.result_folder is None:
-                    print("Subfolder logic only makes sense for existing result folders or for parallel processes. Sorry!")
-                    print("Hint: 1) add -pp, or 2) add -r, or 3) remove -cs and -sf")
-                    exit()
-                if args.stream_id is not None:
-                    client = int(args.stream_id)
-                else:
-                    client = 1
-                while True:
-                    if args.max_subfolders is not None and client > int(args.max_subfolders):
-                        exit()
-                    resultpath = args.result_folder+'/'+subfolder+'-'+str(client)
-                    if not args.verbose_none:
-                        print(f"Checking if {resultpath} is suitable folder for free job number")
-                    if path.isdir(resultpath):
-                        client = client + 1
-                        waiting = random.randint(1, 10)
-                        if not args.verbose_none:
-                            print(f"Sleeping {waiting} seconds before checking for next free job number")
-                        time.sleep(waiting)
-                    else:
-                        if not args.verbose_none:
-                            print(f"{resultpath} is a suitable folder for free job number")
-                        makedirs(resultpath)
-                        break
-                subfolder = subfolder+'-'+str(client)
-                rename_connection = args.connection+'-'+str(client)
-                if not args.verbose_none:
-                    print(f"Rename connection {args.connection} to {rename_connection}")
-                rename_alias = args.connection_alias+'-'+str(client)
-                if not args.verbose_none:
-                    print(f"Rename alias {args.connection_alias} to {rename_alias}")
-            # sleep before going to work
-            if args.start_time is not None:
-                wait_until(args.start_time, verbose=not args.verbose_none)
-        # handle parallel streams
-        stream_id = args.stream_id
-        stream_shuffle = args.stream_shuffle
-        # overwrite parameters of workload queries
+        if args.result_folder is not None and not path.isdir(args.result_folder):
+            makedirs(args.result_folder)
+            copyfile(args.config_folder+'/connections.config', args.result_folder+'/connections.config')
+            copyfile(args.config_folder+'/queries.config', args.result_folder+'/queries.config')
+        subfolder = args.subfolder
+        if args.copy_subfolder and len(subfolder) > 0:
+            subfolder, rename_connection, rename_alias = claim_subfolder(args)
+        # sleep before going to work
+        if args.start_time is not None:
+            wait_until(args.start_time, verbose=not args.verbose_none)
+    experiments = benchmarker(
+        result_path=args.result_folder,
+        working=args.working,
+        batch=bBatch,
+        subfolder=subfolder,
+        fixedQuery=args.query,
+        fixedConnection=args.connection,
+        fixedAlias=args.connection_alias,
+        rename_connection=rename_connection,
+        rename_alias=rename_alias,
+        numProcesses=args.numProcesses,
+        numStreams=getattr(args, 'numStreams', 1),
+        stream_id=args.stream_id,
+        stream_shuffle=args.stream_shuffle,
+        seed=args.seed,
+        output=output,
         # settings that override those of every query, for the benchmarker of this call only
-        query_template = query_template_from_args(args)
-        if hasattr(args, 'numStreams'):
-            numStreams = args.numStreams
+        query_template=query_template_from_args(args))
+    # overwrite parameters of workload header
+    if len(args.workload_intro):
+        experiments.workload['intro'] = args.workload_intro
+    if len(args.workload_name):
+        experiments.workload['name'] = args.workload_name
+    # replace templates in url with fixed names?
+    if args.fix_database:
+        experiments.fixed_database = args.fix_database
+        print(f"Replace database by {experiments.fixed_database}")
+    if args.fix_schema:
+        experiments.fixed_schema = args.fix_schema
+        print(f"Replace schema by {experiments.fixed_schema}")
+    experiments.getConfig(args.config_folder, args.connection_file, args.query_file)
+    run_mode(experiments, args)
+    if args.metrics:
+        # collect hardware metrics
+        experiments.reporter.append(reporter.metricer(experiments))
+        experiments.generateReportsAll()
+    if args.metrics_per_stream:
+        # collect hardware metrics
+        experiments.reporter.append(reporter.metricer(experiments, per_stream=True))
+        experiments.generateReportsAll()
+    if args.generate_evaluation == 'yes':
+        # generate evaluation cube
+        experiments.overwrite = True
+        skip_component_metrics = getattr(args, 'skip_component_metrics', False)
+        # run_evaluation() builds the cube itself (evaluator.evaluator(..., force=True));
+        # building it here too would just repeat the same generate()/load() cycle with
+        # nothing in between consuming the first result.
+        run_evaluation(experiments, True, skip_component_metrics=skip_component_metrics)
+    return experiments
+
+
+def run_mode(experiments, args):
+    """
+    Reads, runs or continues the benchmarks of an experiment (-mode); a run of an existing result folder continues
+    it and overwrites its benchmarks.
+
+    :param experiments: Benchmarker of the experiment, with its configuration
+    :param args: Command line options
+    """
+    if args.mode == 'read':
+        experiments.readBenchmarks()
+    elif args.mode == 'run':
+        if experiments.continuing:
+            experiments.continueBenchmarks(overwrite = True)
         else:
-            numStreams = 1
-        # dbmsbenchmarker with reporter
-        experiments = benchmarker(
-            result_path=args.result_folder,
-            working=args.working,
-            batch=bBatch,
-            subfolder=subfolder,#args.subfolder,
-            fixedQuery=args.query,
-            fixedConnection=args.connection,
-            fixedAlias=args.connection_alias,
-            rename_connection=rename_connection,
-            rename_alias=rename_alias,
-            numProcesses=args.numProcesses,
-            numStreams=numStreams,
-            stream_id=stream_id,
-            stream_shuffle=stream_shuffle,
-            seed=args.seed,
-            output=output,
-            query_template=query_template)
-        # overwrite parameters of workload header
-        if len(args.workload_intro):
-            experiments.workload['intro'] = args.workload_intro
-        if len(args.workload_name):
-            experiments.workload['name'] = args.workload_name
-        # replace templates in url with fixed names?
-        if args.fix_database:
-            experiments.fixed_database = args.fix_database
-            print(f"Replace database by {experiments.fixed_database}")
-        if args.fix_schema:
-            experiments.fixed_schema = args.fix_schema
-            print(f"Replace schema by {experiments.fixed_schema}")
-        # why?
-        experiments.getConfig(args.config_folder, args.connection_file, args.query_file)
-        # switch for args.mode
-        if args.mode == 'read':
-            experiments.readBenchmarks()
-        elif args.mode == 'run':
-            if experiments.continuing:
-                experiments.continueBenchmarks(overwrite = True)
-            else:
-                experiments.runBenchmarks()
-            if args.connection is None:
-                if stream_id is None:
-                    print(f'Experiment {experiments.code} has been finished')
-                else:
-                    print(f'Experiment {experiments.code} stream {stream_id} has been finished')
-            else:
-                if stream_id is None:
-                    print(f'Experiment {experiments.code} for {args.connection} has been finished')
-                else:
-                    print(f'Experiment {experiments.code} stream {stream_id} for {args.connection} has been finished')
-        elif args.mode == 'continue':
-            if experiments.continuing:
-                experiments.continueBenchmarks(overwrite = False)
-            else:
-                print("Continue needs result folder")
-        if args.metrics:
-            # collect hardware metrics
-            experiments.reporter.append(reporter.metricer(experiments))
-            experiments.generateReportsAll()
-        if args.metrics_per_stream:
-            # collect hardware metrics
-            experiments.reporter.append(reporter.metricer(experiments, per_stream=True))
-            experiments.generateReportsAll()
-        if args.generate_evaluation == 'yes':
-            # generate evaluation cube
-            experiments.overwrite = True
-            skip_component_metrics = getattr(args, 'skip_component_metrics', False)
-            # run_evaluation() builds the cube itself (evaluator.evaluator(..., force=True));
-            # building it here too would just repeat the same generate()/load() cycle with
-            # nothing in between consuming the first result.
-            run_evaluation(experiments, True, skip_component_metrics=skip_component_metrics)
-        return experiments
+            experiments.runBenchmarks()
+        stream = '' if args.stream_id is None else f' stream {args.stream_id}'
+        connection = '' if args.connection is None else f' for {args.connection}'
+        print(f'Experiment {experiments.code}{stream}{connection} has been finished')
+    elif args.mode == 'continue':
+        if experiments.continuing:
+            experiments.continueBenchmarks(overwrite = False)
+        else:
+            print("Continue needs result folder")
+
+
+def claim_subfolder(args):
+    """
+    Claims the first free subfolder <subfolder>-<client> of the result folder (-cs, -sf), starting at the stream id;
+    several benchmarker pods may look for one at the same time, so they wait a random time between attempts.
+    Exits if there is no result folder, or no free subfolder up to -ms.
+
+    :param args: Command line options
+    :return: The subfolder, and the connection and its alias renamed with the number of the client
+    """
+    if args.result_folder is None:
+        print("Subfolder logic only makes sense for existing result folders or for parallel processes. Sorry!")
+        print("Hint: 1) add -pp, or 2) add -r, or 3) remove -cs and -sf")
+        exit()
+    client = int(args.stream_id) if args.stream_id is not None else 1
+    while True:
+        if args.max_subfolders is not None and client > int(args.max_subfolders):
+            exit()
+        resultpath = args.result_folder+'/'+args.subfolder+'-'+str(client)
+        if not args.verbose_none:
+            print(f"Checking if {resultpath} is suitable folder for free job number")
+        if not path.isdir(resultpath):
+            break
+        client = client + 1
+        waiting = random.randint(1, 10)
+        if not args.verbose_none:
+            print(f"Sleeping {waiting} seconds before checking for next free job number")
+        time.sleep(waiting)
+    if not args.verbose_none:
+        print(f"{resultpath} is a suitable folder for free job number")
+    makedirs(resultpath)
+    rename_connection = args.connection+'-'+str(client)
+    if not args.verbose_none:
+        print(f"Rename connection {args.connection} to {rename_connection}")
+    rename_alias = args.connection_alias+'-'+str(client)
+    if not args.verbose_none:
+        print(f"Rename alias {args.connection_alias} to {rename_alias}")
+    return args.subfolder+'-'+str(client), rename_connection, rename_alias
+
+
+def run_parallel_processes(args, bBatch, output):
+    """
+    Runs every connection by -p independent processes (streams) at the same time, in subfolders of a new result
+    folder, then merges the subfolders and evaluates the experiment if -e yes.
+
+    :param args: Command line options
+    :param bBatch: Batch mode
+    :param output: Output options
+    :return: The benchmarker of the merged experiment if it is evaluated, otherwise None
+    """
+    numProcesses = int(args.numProcesses)
+    if not args.verbose_none:
+        print(f"Start {numProcesses} independent processes")
+    code = str(round(time.time()))
+    # make a copy of result folder
+    result_folder = './' if args.result_folder is None else args.result_folder
+    makedirs(result_folder+"/"+code)
+    copy_config_atomic(args.config_folder+'/connections.config', result_folder+"/"+code+'/connections.config')
+    copy_config_atomic(args.config_folder+'/queries.config', result_folder+"/"+code+'/queries.config')
+    if args.connection is not None:
+        connections = [args.connection]
+    else:
+        with open(result_folder+"/"+code+'/connections.config') as connections_file:
+            connections = [c['name'] for c in tools.parse_config(connections_file.read())]
+        if not args.verbose_none:
+            print(connections)
+    command_args = vars(args).copy()
+    for connection in connections:
+        # each process is a run of one stream of this connection in its own subfolder, merged afterwards
+        command_args.update(parallel_processes=False, numProcesses=None, numStreams=numProcesses,
+                            result_folder=result_folder+"/"+code, copy_subfolder=True, subfolder=connection,
+                            connection=connection, generate_evaluation='no')
+        # the streams start together, a few seconds from now
+        start_time = utc_now() + datetime.timedelta(seconds=max(5, numProcesses))
+        command_args['start_time'] = start_time.strftime('%Y-%m-%d %H:%M:%S')
+        pool_args = [(dict(command_args, stream_id=i+1),) for i in range(numProcesses)]
+        with mp.Pool(processes=numProcesses, initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
+            multiple_results = pool.starmap_async(run_cli, pool_args)
+            multiple_results.get()
+            pool.close()
+            pool.join()
+    problems = tools.merge_partial_results(result_folder+"/", code, quiet=output.none)
+    if problems:
+        logger.error(f"{len(problems)} problem(s) when merging the result folder {code}")
+    if args.generate_evaluation != 'yes':
+        return None
+    experiments = benchmarker(
+        result_path=result_folder,
+        code=code,
+        batch=bBatch,
+        fixedQuery=args.query,
+        fixedConnection=args.connection,
+        fixedAlias=args.connection_alias,
+        output=output,
+    )
+    experiments.getConfig()
+    experiments.readBenchmarks()
+    run_evaluation(experiments, show_query_statistics=True)
+    return experiments
+
 
 def run_evaluation(experiments, show_query_statistics=False, skip_component_metrics=False):
         """
