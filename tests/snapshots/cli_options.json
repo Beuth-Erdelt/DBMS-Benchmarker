@@ -504,6 +504,18 @@
     ],
     "help": "replace schema template with fixed name",
     "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "300",
+    "dest": "reconnect_wait",
+    "flags": [
+     "-rw",
+     "--reconnect-wait"
+    ],
+    "help": "seconds to wait for the DBMS when a connection is broken after a failed query (e.g. the DBMS restarted), then reconnect; 0 does not reconnect",
+    "nargs": null
    }
   ]
  },
@@ -656,6 +668,412 @@
      "--num-run"
     ],
     "help": "number of run to inspect",
+    "nargs": null
+   }
+  ]
+ },
+ "evaluate.py": {
+  "description": "A debug tool for DBMSBenchmarker. It helps to analyze a result folder. It depends on the evaluation cube, so that cube must have been created before.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'./'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder for storing benchmark result files, default is given by timestamp",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of experiment",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "query",
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "help": "number of query to inspect",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "name of DBMS to inspect",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "num_run",
+    "flags": [
+     "-n",
+     "--num-run"
+    ],
+    "help": "number of run to inspect",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "diff",
+    "flags": [
+     "-d",
+     "--diff"
+    ],
+    "help": "show differences in result sets",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "remove_titles",
+    "flags": [
+     "-rt",
+     "--remove-titles"
+    ],
+    "help": "remove titles when comparing result sets",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "'resultsets'",
+     "'errors'",
+     "'warnings'",
+     "'query'"
+    ],
+    "default": "None",
+    "dest": "mode",
+    "flags": [],
+    "help": "show debug infos about which part of the outcome",
+    "nargs": null
+   }
+  ]
+ },
+ "merge.py": {
+  "description": "Merge partial subfolder of a result folder\n\t",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder for storing benchmark result files, default is given by timestamp",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "code",
+    "flags": [
+     "-c",
+     "--code"
+    ],
+    "help": "folder for storing benchmark result files, default is given by timestamp",
+    "nargs": null
+   }
+  ]
+ },
+ "metrics.evaluation.py": {
+  "description": "A benchmark tool for RDBMS. Transforms loading or benchmarking metrics.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder for storing benchmark result folders",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment_code",
+    "flags": [
+     "-e",
+     "--experiment-code"
+    ],
+    "help": "folder for storing benchmark result files, default is given by timestamp",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'loading'",
+    "dest": "component_type",
+    "flags": [
+     "-ct",
+     "--component-type"
+    ],
+    "help": "Type of the component (loading or benchmarking)",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'connections.config'",
+    "dest": "connection_file",
+    "flags": [
+     "-cf",
+     "--connection-file"
+    ],
+    "help": "name of connection config file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-db",
+     "--debug"
+    ],
+    "help": "dump debug informations",
+    "nargs": 0
+   }
+  ]
+ },
+ "metrics.py": {
+  "description": "A benchmark tool for RDBMS. Fetches loading or benchmarking metrics.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder for storing benchmark result folders",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment_code",
+    "flags": [
+     "-e",
+     "--experiment-code"
+    ],
+    "help": "folder for storing benchmark result files, default is given by timestamp",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "config_folder",
+    "flags": [
+     "-f",
+     "--config-folder"
+    ],
+    "help": "folder containing query and connection config files. If set, the names connections.config and queries.config are assumed automatically.",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "Name of the connection (dbms) to use",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "metrics_type",
+    "flags": [
+     "-mt",
+     "--metrics-type"
+    ],
+    "help": "Type of metrics definitions (metrics, metrics_special, metrics_custom)",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "component",
+    "flags": [
+     "-com",
+     "--component"
+    ],
+    "help": "Component name",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'loading'",
+    "dest": "component_type",
+    "flags": [
+     "-ct",
+     "--component-type"
+    ],
+    "help": "Type of the component (loading or benchmarking)",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "container_name",
+    "flags": [
+     "-cn",
+     "--container-name"
+    ],
+    "help": "Name of the container (if not dbms for sut/workers: datagenerator, sensor, dbmsbenchmarker)",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'connections.config'",
+    "dest": "connection_file",
+    "flags": [
+     "-cf",
+     "--connection-file"
+    ],
+    "help": "name of connection config file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "time_start",
+    "flags": [
+     "-ts",
+     "--time-start"
+    ],
+    "help": "Time loading has started",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "time_end",
+    "flags": [
+     "-te",
+     "--time-end"
+    ],
+    "help": "Time loading has ended",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-db",
+     "--debug"
+    ],
+    "help": "dump debug informations",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "4",
+    "dest": "max_workers",
+    "flags": [
+     "-mw",
+     "--max-workers"
+    ],
+    "help": "number of metrics queried at the same time (default 4, 1 = one by one); an application endpoint gets at most 2",
     "nargs": null
    }
   ]

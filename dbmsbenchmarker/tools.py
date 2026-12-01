@@ -15,10 +15,11 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from statistics import *  # noqa: F403
+from statistics import mean, median, stdev
 import numpy as np
 import jaydebeapi
 from timeit import default_timer #as timer
+import time
 import pandas as pd
 import logging
 import math
@@ -27,6 +28,7 @@ import ast
 from os import path
 import matplotlib.pyplot as plt
 import pickle
+from types import SimpleNamespace
 import warnings
 
 from dbmsbenchmarker import inspector, benchmarker
@@ -39,7 +41,6 @@ jaydebeapi.QUERY_TIMEOUT = 0
 def _set_stmt_parms(self, prep_stmt, parameters):
         for i in range(len(parameters)):
             prep_stmt.setObject(i + 1, parameters[i])
-        #print("jaydebeapi.QUERY_TIMEOUT", jaydebeapi.QUERY_TIMEOUT)
         prep_stmt.setQueryTimeout(jaydebeapi.QUERY_TIMEOUT)
 
 jaydebeapi.Cursor._set_stmt_parms = _set_stmt_parms
@@ -108,8 +109,8 @@ class timer():
         :param data: List of numbers
         :return: returns 6 statistical numbers as a list
         """
-        # remove Nones for all statistics
-        data = [x for x in data if x is not None]
+        # remove missing values for all statistics: None, or NaN as read from the CSV files (runs filled in after maxTime)
+        data = [x for x in data if x is not None and x == x]
         # remove zeros for some statistics
         data_no_zeros = list(filter((0.0).__ne__, data))
         if len(data_no_zeros) == 0:
@@ -119,29 +120,16 @@ class timer():
         numRun = len(data)
         if numRun == 0:
             return [0, 0, 0, 0, 0, 0, 0, 0, 0]
-        t_mean = mean(data)  # noqa: F405
-        #print("statistics for n runs: "+str(numRun))
-        if numRun > 1:
-            t_stdev = stdev(data)  # noqa: F405
-        else:
-            t_stdev = 0
-        if t_mean > 0 and t_stdev > 0:
-            t_cv = t_stdev / t_mean * 100.0
-        else:
-            t_cv = 0
-        t_median = median(data_no_zeros)  # noqa: F405
+        t_mean = mean(data)
+        t_stdev = stdev(data) if numRun > 1 else 0
+        t_cv = t_stdev / t_mean * 100.0 if t_mean > 0 and t_stdev > 0 else 0
+        t_median = median(data_no_zeros)
         t_min = min(data_no_zeros)
         t_max = max(data_no_zeros)
         Q1 = np.percentile(data_no_zeros,25)
         Q3 = np.percentile(data_no_zeros,75)
-        if Q3+Q1 > 0:
-            t_qcod = 100.0*(Q3-Q1)/(Q3+Q1)
-        else:
-            t_qcod = 0
-        if Q3-Q1 > 0:
-            t_iqr = (Q3-Q1)
-        else:
-            t_iqr = 0
+        t_qcod = 100.0 * (Q3 - Q1) / (Q3 + Q1) if Q3 + Q1 > 0 else 0
+        t_iqr = Q3 - Q1 if Q3 - Q1 > 0 else 0
         result = [numRun, t_mean, t_stdev, t_cv, t_qcod, t_iqr, t_median, t_min, t_max]
         return result
     def startTimer(self, numQuery, query, nameConnection):
@@ -191,8 +179,6 @@ class timer():
         self.finishTimerQuery()
         self.times[self.currentQuery][self.nameConnection] = self.time_c
         self.stats[self.currentQuery][self.nameConnection] = self.stat_c
-        #if benchmarker.BENCHMARKER_VERBOSE_STATISTICS:
-        #    print("Benchmark "+self.name+" has been stored for "+self.nameConnection+" mean: "+str(self.stats[self.currentQuery][self.nameConnection][0]))
     def skipTimer(self, numQuery, query, nameConnection):
         """
         Skips the timer, that is and empty list of measures is appended.
@@ -242,7 +228,6 @@ class timer():
         :return: returns nothing
         """
         # fill missing runs with 0
-        #self.time_c.extend([0]*(self.numWarmup+self.numRun-len(self.time_c)))
         self.time_c.extend([0]*(self.query.numRun-len(self.time_c)))
     def cancelTimerConnection(self):
         """
@@ -310,7 +295,6 @@ class timer():
                 stats = {k: timer.getStats(v[query.numRunBegin:query.numRunEnd]) for k,v in times.items()}
             else:
                 stats = {k: timer.getStats(v) for k,v in times.items()}
-            #stats = {k: self.getStats(v[numWarmup:]) for k,v in times.items()}
         else:
             stats = {}
         self.times.append(times)
@@ -325,8 +309,7 @@ class timer():
         """
         if nameConnection is None:
             return (len(self.times) >= numQuery)
-        else:
-            return (len(self.times) >= numQuery and nameConnection in self.times[numQuery-1])
+        return (len(self.times) >= numQuery and nameConnection in self.times[numQuery-1])
     def checkForSuccessfulBenchmarks(self, numQuery, nameConnection = None):
         """
         Checks if there is a list of benchmark runs for a given query and connection and not all times are zero.
@@ -338,8 +321,7 @@ class timer():
         existing = self.checkForBenchmarks(numQuery, nameConnection)
         if nameConnection is not None:
             return(existing and not all(v == 0 for v in self.times[numQuery-1][nameConnection]))
-        else:
-            return(existing and not all(v == 0 for k,c in self.times[numQuery-1].items() for v in c))
+        return(existing and not all(v == 0 for k,c in self.times[numQuery-1].items() for v in c))
     def tolist(self, numQuery):
         """
         Returns benchmarks of a given query as a list of lists.
@@ -431,8 +413,6 @@ class query():
         self.delay_connect = 0
         self.delay_run = 0
         # legacy naming
-        #self.timer['transfer'] = {}
-        #self.timer['transfer']['active'] = self.timer['datatransfer']['active']#False
         self.dictToObject(querydict)
         if self.numRun == 0:
             self.numRun = self.numRunStd
@@ -440,7 +420,7 @@ class query():
         self.numRunEnd = self.numRun-self.cooldown
         self.timer['run'] = {'active': True}
         self.timer['session'] = {'active': True}
-    def dictToObject(self, query):
+    def dictToObject(self, query):  # noqa: C901
         """
         Converts dict into object.
         Sets missing values to defaults.
@@ -479,8 +459,6 @@ class query():
         if 'datatransfer' in self.timer:
             if self.timer['datatransfer']['active']:
                 self.withData = True
-            #if 'store' in self.timer['datatransfer'] and self.timer['datatransfer']['store'] == True:
-            #    self.storeData = True
             if 'compare' in self.timer['datatransfer'] and self.timer['datatransfer']['compare']:
                 self.result = self.timer['datatransfer']['compare']
                 self.storeData = True
@@ -528,18 +506,16 @@ def formatDuration(ms):
     :param ms: Time given in ms
     :return: returns formatted string
     """
-    # truncate version
-    #seconds = int((ms/1000)%60)
-    #minutes = int((ms/(1000*60))%60)
-    #hours = int((ms/(1000*60*60))%24)
-    #s = "{:,.2f}ms = {:0>2d}:{:0>2d}:{:0>2d}".format(ms,hours,minutes,seconds)
-    # ceil() version:
+    # rounded up
     seconds = int(math.ceil(ms/1000)%60)
     minutes = int(math.ceil((ms-1000*seconds)/(1000*60))%60)
     hours = int(math.ceil((ms-1000*seconds-1000*60*minutes)/(1000*60*60)))#%24)
     s = f"{ms:,.2f}ms = {hours:0>2d}:{minutes:0>2d}:{seconds:0>2d}"
     return s
 
+
+class DBMSNotReachable(ConnectionError):
+    """The DBMS did not accept a connection within the time to wait for it (e.g. it is restarting)."""
 
 
 class dbms():
@@ -571,14 +547,13 @@ class dbms():
         self.version = "unknown"
         self.driver = "unknown"
         self.driverversion = "unknown"
-        if 'JDBC' in connectiondata:
-            if connectiondata['JDBC']['jar'] not in dbms.jars:
-                if isinstance(connectiondata['JDBC']['jar'], list):
-                    # accept list of jars
-                    dbms.jars.extend(connectiondata['JDBC']['jar'])
-                else:
-                    # append single jar
-                    dbms.jars.append(connectiondata['JDBC']['jar'])
+        if 'JDBC' in connectiondata and connectiondata['JDBC']['jar'] not in dbms.jars:
+            if isinstance(connectiondata['JDBC']['jar'], list):
+                # accept list of jars
+                dbms.jars.extend(connectiondata['JDBC']['jar'])
+            else:
+                # append single jar
+                dbms.jars.append(connectiondata['JDBC']['jar'])
         if 'version' not in self.connectiondata:
             self.connectiondata['version'] = "-"
         if 'info' not in self.connectiondata:
@@ -616,7 +591,6 @@ class dbms():
             self.name = self.connectiondata['name']
         dbms.anonymizer[self.connectiondata['name']] = self.name
         dbms.deanonymizer[self.name] = self.connectiondata['name']
-        #print(dbms.anonymizer)
         # is there a limit for parallel processes?
         # =1 means: not parallel
         # =0 means: take global setting
@@ -667,7 +641,7 @@ class dbms():
                 self.connectiondata['driverversion'] = self.driverversion
                 if not self.quiet:
                     logger.info(f"Connected to {self.product} version {self.version} using {self.driver} version {self.driverversion}")
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.info("Product and version not implemented in JDBC driver {}".format(self.connectiondata['JDBC']['jar']))
             else:
                 pass
@@ -687,7 +661,6 @@ class dbms():
                     # The connection would run with other session settings than configured;
                     # raising makes it an error of the connection in the protocol.
                     raise RuntimeError(f"init_SQL failed: {query_init}: {e}") from e
-            #self.connection.jconn.setAutoCommit(True)
         else:
             raise ValueError('No connection data for '+self.getName())
     def openCursor(self):
@@ -724,8 +697,7 @@ class dbms():
         """
         if self.cursor is not None:
             return self.cursor.fetchall()
-        else:
-            return []
+        return []
     def disconnect(self):
         """
         Disconnects from one single dbms.
@@ -735,6 +707,56 @@ class dbms():
         if self.connection is not None:
             self.connection.close()
             self.connection = None
+    def isAlive(self, timeout=5):
+        """
+        Whether the connection can still be used: JDBC isValid(), or not isClosed() if the driver has no isValid().
+        A connection of a driver that has neither counts as alive.
+
+        :param timeout: Seconds isValid() may take
+        :return: False if there is no connection or it is broken
+        """
+        if self.connection is None:
+            return False
+        jconn = self.connection.jconn
+        try:
+            return bool(jconn.isValid(timeout))
+        except Exception:  # noqa: BLE001
+            # a Java error of a driver without isValid()
+            pass
+        try:
+            return not jconn.isClosed()
+        except Exception:  # noqa: BLE001
+            return True
+    def reconnect(self, max_wait, sleep=time.sleep, clock=default_timer):
+        """
+        Closes the connection and connects again, retrying with growing pauses (1 s, doubled up to 30 s) until it
+        works or max_wait seconds have passed. There is at least one attempt.
+
+        :param max_wait: Seconds to wait at most for the DBMS
+        :param sleep: Function that sleeps (tests replace it)
+        :param clock: Function that gives seconds (tests replace it)
+        :return: Seconds waited until connected
+        :raises DBMSNotReachable: If the DBMS did not accept a connection in time
+        """
+        try:
+            self.disconnect()
+        except Exception:  # noqa: BLE001
+            # closing a broken connection may fail; it is dropped anyway
+            self.connection = None
+        self.cursor = None
+        start = clock()
+        pause = 1.0
+        while True:
+            try:
+                self.connect()
+                return clock() - start
+            except Exception as e:  # noqa: BLE001
+                waited = clock() - start
+                if waited + pause > max_wait:
+                    raise DBMSNotReachable(f'{self.getName()}: no connection after {waited:.0f} s: {e}') from e
+                logger.info(f"{self.getName()}: no connection after {waited:.0f} s, next attempt in {pause:.0f} s: {e}")
+                sleep(pause)
+                pause = min(2 * pause, 30.0)
     def getName(self):
         """
         Returns name of dbms, or alias if anonymous.
@@ -752,10 +774,9 @@ class dbms():
         if 'monitoring' in self.connectiondata and 'grafanatoken' in self.connectiondata['monitoring'] and 'grafanaurl' in self.connectiondata['monitoring'] and self.connectiondata['monitoring']['grafanatoken'] and self.connectiondata['monitoring']['grafanaurl']:
             return True
         # should hardware metrics be fetched from prometheus
-        elif 'monitoring' in self.connectiondata and 'prometheus_url' in self.connectiondata['monitoring'] and len(self.connectiondata['monitoring']['prometheus_url']):
+        if 'monitoring' in self.connectiondata and 'prometheus_url' in self.connectiondata['monitoring'] and len(self.connectiondata['monitoring']['prometheus_url']):
             return True
-        else:
-            return False
+        return False
     def isActive(self):
         """True if the connection to the DBMS and its cursor are open."""
         return self.connection is not None and self.cursor is not None
@@ -789,7 +810,6 @@ class dataframehelper():
         if minimum > 0:
             mean_list_normed = [round(float(item/minimum),2) for item in factorlist]
         else:
-            #print(dataframe_non_zero)
             mean_list_normed = [round(float(item),2) for item in factorlist]
         # transpose for conversion to dict
         dft = dataframe.transpose()
@@ -821,7 +841,6 @@ class dataframehelper():
         dataframe = dataframe[(dataframe.T[3:] != "0.00").any()]
         # replace string by float, except for first column (dbms names)
         dataframe = dataframe.astype({col: float for col in dataframe.columns[1:]})
-        #dataframe = dataframe.replace("0.00", 0.00)
         # anonymize dbms
         dataframe.iloc[0:,0] = dataframe.iloc[0:,0].map(dbms.anonymizer)
         dataframe = dataframe.set_index(dataframe.columns[0])
@@ -858,7 +877,6 @@ class dataframehelper():
                     continue
                 logger.debug("timer "+str(numTimer)+" is valid for query Q"+str(i+1))
                 df = benchmarker.statsToDataFrame(i+1, t)
-                #print(df)
                 queryObject = query(benchmarker.queries[i])
                 # no active dbms missing for this timer and query
                 numQueriesEvaluated = numQueriesEvaluated + 1
@@ -886,7 +904,6 @@ class dataframehelper():
         df = df[(df.T[0:] != 0).any()]
         d = df.transpose()
         # anonymize dbms
-        #d.index = d.index.map(dbms.anonymizer)
         # add column total timer
         d['total']=d.sum(axis=1)
         # remove zero rows (dbms missing)
@@ -913,7 +930,7 @@ class dataframehelper():
             title = "Q"+str(numQuery)+": "+chartlabel+" [ms] in "+str(queryObject.numRun-queryObject.warmup-queryObject.cooldown)+" benchmark test runs"
         return d, title
     @staticmethod
-    def multiplyPerTimer(benchmarker, numQuery, timer):
+    def multiplyPerTimer(benchmarker, numQuery, timer):  # noqa: C901
         """
         Generates a dataframe (for bar charts) of the time series of a benchmarker.
         Rows=dbms, cols=timer, values=product of factors of times
@@ -924,7 +941,6 @@ class dataframehelper():
         :param timer: Timer containing benchmark results
         :return: returns dataframe and title
         """
-        #logging.basicConfig(level=logging.DEBUG)
         sums = list(range(0,len(timer)))
         timerNames = [t.name for t in timer]
         bValuesFound = False
@@ -937,9 +953,6 @@ class dataframehelper():
             logger.debug("multiplyPerTimer: Check timer "+t.name)
             sums[numTimer] = {}
             # we want to keep not stackable for table chart
-            #if not t.stackable:
-            #    logging.debug(t.name+" is not stackable")
-            #    continue
             # are there benchmarks for this query?
             for i,q in enumerate(t.times):
                 # does this timer contribute?
@@ -951,27 +964,17 @@ class dataframehelper():
                 # at least one DBMS does not contribute (because of zero value)
                 bMissingFound = False
                 # mean value (i.e. sum of all values)
-                for c,values in q.items():
-                    #print(values)
+                for c in q:
                     if benchmarker.dbms[c].connectiondata['active']:
                         dbmsname = benchmarker.dbms[c].getName()
                         if dbmsname in df.index:
-                            #print(df.loc[dbmsname].loc['factor'])
-                            #print(df)
                             value_to_multiply = float(df.loc[dbmsname].loc['factor'])
-                            #print(value_to_multiply)
                             if value_to_multiply == 0:
                                 # we have some values, but none counting because of warmup
-                                #print("Remove")
-                                #print(dbmsname)
                                 bMissingFound = True
                                 break
-                #print(t.name)
-                #print(str(i+1))
                 if bMissingFound or df.empty:
-                    #numQueriesEvaluated = numQueriesEvaluated - 1
                     continue
-                #print("OK")
                 # no active dbms missing for this timer and query
                 numQueriesEvaluated = numQueriesEvaluated + 1
                 if numQuery is None:
@@ -985,7 +988,6 @@ class dataframehelper():
                             if value_to_multiply == 0:
                                 # we have some values, but none counting because of warmup
                                 # this should not happen here
-                                # bMissingFound = True
                                 continue
                             if t.perRun:
                                 numBenchmarks += len(values[queryObject.numRunBegin:queryObject.numRunEnd])
@@ -997,7 +999,6 @@ class dataframehelper():
                                 sums[numTimer][dbmsname] = sums[numTimer][dbmsname] * value_to_multiply
                             else:
                                 sums[numTimer][dbmsname] = value_to_multiply
-            #logging.debug(str(numFactors[dbmsname])+" factors")
             sums[numTimer] = {c: x ** (1/numFactors[c]) for c,x in sums[numTimer].items()}
         if not bValuesFound:
             return None, ''
@@ -1007,7 +1008,6 @@ class dataframehelper():
         df = df[(df.T[0:] != 0).any()]
         d = df.transpose()
         # anonymize dbms
-        #d.index = d.index.map(dbms.anonymizer)
         # add column total timer
         d['total']=d.sum(axis=1)
         # remove zero rows (dbms missing)
@@ -1030,7 +1030,6 @@ class dataframehelper():
             title = chartlabel+" in "+str(numQueriesEvaluated)+" benchmarks"# ("+str(numBenchmarks)+" runs)"
         else:
             title = "Q"+str(numQuery)+": "+chartlabel+" in "+str(queryObject.numRun-queryObject.warmup-queryObject.cooldown)+" benchmark test runs"
-        #logging.basicConfig(level=logging.ERROR)
         return d, title
     @staticmethod
     def totalTimes(benchmarker, dbms_filter=[]):  # noqa: B006
@@ -1054,7 +1053,7 @@ class dataframehelper():
         times1 = dict.fromkeys(cs, list())
         times = {c:[] for c,l in times1.items()}  # noqa: E741
         for i in range(len(qs)):
-            for q,c in enumerate(cs):
+            for c in cs:
                 if c in benchmarker.protocol['query'][str(qs[i]+1)]['durations']:
                     times[c].append(benchmarker.protocol['query'][str(qs[i]+1)]['durations'][c])
                 else:
@@ -1113,7 +1112,6 @@ class dataframehelper():
         if 'instance' in df2.columns:
             df2 = df2.drop(['instance'],axis=1)
         df = df1.merge(df2,left_index=True,right_index=True).drop(['host','CPU','GPU','RAM','Cores'],axis=1)
-        #df3=df1.merge(df2,left_index=True,right_index=True).drop(['CUDA','host','CPU','GPU','instance','RAM','Cores'],axis=1)
         df = df.astype(float)
         df.index = df.index.map(dbms.anonymizer)
         df = dataframehelper.addStatistics(df)
@@ -1131,15 +1129,9 @@ class dataframehelper():
         :param df: Dataframe, one row per connection
         :return: Dataframe with the statistics rows appended
         """
-        #print("Compute statistics")
-        #print(df)
-        #with_nan = False
-        #print(df)
         if df.isnull().any().any():
-            #print("Missing!")
             df = df.dropna()
         stat_mean = df.mean()
-        #print(stat_mean)
         stat_std = df.std()
         stat_q1 = df.quantile(0.25)
         stat_q2 = df.quantile(0.5)
@@ -1147,8 +1139,6 @@ class dataframehelper():
         stat_min = df.min()
         stat_max = df.max()
         stat_n = len(df.index)
-        #print(stat_q1)
-        #print(stat_q3)
         df.loc['n']=stat_n
         df.loc['Mean']= stat_mean
         df.loc['Std Dev']= stat_std
@@ -1159,8 +1149,6 @@ class dataframehelper():
         df.loc['qcod [%]']=(stat_q3-stat_q1)/(stat_q3+stat_q1)*100.0
         df.loc['Min']=stat_min
         df.loc['Max']=stat_max
-        #if with_nan:
-        #    print(df)
         return df
     # name of addStatistics() from 0.11.22 to 0.16.1, kept for callers outside the package
     DEPRECATED_addStatistics = addStatistics
@@ -1179,7 +1167,6 @@ class dataframehelper():
         if df.empty:
             return df
         df.index = df.index.map(dbms.anonymizer)
-        #df = pd.DataFrame.from_dict({c:d['hardwaremetrics'] if 'hardwaremetrics' in d else [] for c,d in evaluation['dbms'].items()}).transpose()
         df = df.astype(float)
         df = dataframehelper.addStatistics(df)
         df = df.map(lambda x: x if not np.isnan(x) else 0.0)
@@ -1195,10 +1182,8 @@ class dataframehelper():
         :return: DataFrame, one row per connection and the statistics rows; empty without host system or prices
         """
         df1 = pd.DataFrame.from_dict({c:d['hostsystem'] for c,d in evaluation['dbms'].items() if 'hostsystem' in d}).transpose()
-        #print(df1)
         if df1.empty:
             return df1
-        #print({c:d['prices']['benchmark_usd'] for c,d in evaluation['dbms'].items()})
         df2 = pd.DataFrame.from_dict({c:{'benchmark_usd':d['prices']['benchmark_usd'],'benchmark_time_s':d['times']['benchmark_ms']/1000.0,'total_time_s':(d['times']['load_ms']+d['times']['benchmark_ms'])/1000.0} for c,d in evaluation['dbms'].items() if 'prices' in d and 'benchmark_usd' in d['prices']}).transpose()
         if df2.empty:
             return df2
@@ -1240,21 +1225,16 @@ class dataframehelper():
         :param timer: Timer, an object with the attribute ``name``
         :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); None where a query has no result
         """
-        #l=e.evaluation['query'][1]['benchmarks']['execution']['statistics']
         factors = {}
         rows = []
-        #print(timer.name)
         connections = [c for c, v in evaluation['dbms'].items()]
-        #print(connections)
         for i,q in evaluation['query'].items():
-            #print(q)
             if q['config']['active']:
-                #print(i)
                 rows.append('Q'+str(i))
                 if 'benchmarks' in q and 'statistics' in q['benchmarks'][timer.name]:
                     # there are (some) results for this query
                     stats = q['benchmarks'][timer.name]['statistics']
-                    for j, c in enumerate(connections):
+                    for c in connections:
                         if c not in factors:
                             factors[c] = []
                         if c in stats:
@@ -1265,17 +1245,14 @@ class dataframehelper():
                             factors[c].append(None)
                 else:
                     # there are no results for this (active) query
-                    for j, c in enumerate(connections):
+                    for c in connections:
                         if c not in factors:
                             factors[c] = []
                         factors[c].append(None)
-        #l={c:len(k) for c,k in factors.items()}
-        #print(l)
         df = pd.DataFrame(factors)
         df.columns = df.columns.map(dbms.anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         df.index = rows
-        #print(df)
         return df
     @staticmethod
     def evaluateTPSToDataFrame(evaluation):
@@ -1299,15 +1276,10 @@ class dataframehelper():
                             factors[c].append(d['metrics']['throughput_run_mean_ps'])
                         else:
                             factors[c].append(None)
-                        #print(c)
-                        #print(d['factor'])
-        #print(factors)
         df = pd.DataFrame(factors)
         df.columns = df.columns.map(dbms.anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
-        #df.index = df.index.map(lambda x: 'Q'+str(x+1))
         df.index = rows
-        #print(df)
         return df
     @staticmethod
     def evaluateLatToDataFrame(evaluation):
@@ -1321,7 +1293,6 @@ class dataframehelper():
         rows = []
         for i,q in evaluation['query'].items():
             if q['config']['active']:
-                #print(q)
                 rows.append('Q'+str(i))
                 for c,d in q['dbms'].items():
                     if c in evaluation['dbms']:
@@ -1329,21 +1300,14 @@ class dataframehelper():
                             if c not in factors:
                                 factors[c] = []
                             factors[c].append(d['metrics']['latency_run_mean_ms']/1000.0)
-                            #print(c)
-                            #print(d['factor'])
                         else:
                             if c not in factors:
                                 factors[c] = []
                             factors[c].append(None)
-                            #print(i)
-                            #print(c)
-        #print(factors)
         df = pd.DataFrame(factors)
         df.columns = df.columns.map(dbms.anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
-        #df.index = df.index.map(lambda x: 'Q'+str(x+1))
         df.index = rows
-        #print(df)
         return df
     @staticmethod
     def evaluateQueuesizeToDataFrame(evaluation):
@@ -1357,7 +1321,6 @@ class dataframehelper():
         rows = []
         for i,q in evaluation['query'].items():
             if q['config']['active']:
-                #print(q)
                 rows.append('Q'+str(i))
                 for c,d in q['dbms'].items():
                     if c in evaluation['dbms']:
@@ -1365,21 +1328,14 @@ class dataframehelper():
                             if c not in factors:
                                 factors[c] = []
                             factors[c].append(d['metrics']['queuesize_run']/d['connectionmanagement']['numProcesses']*100.0)
-                            #print(c)
-                            #print(d['factor'])
                         else:
                             if c not in factors:
                                 factors[c] = []
                             factors[c].append(None)
-                            #print(i)
-                            #print(c)
-        #print(factors)
         df = pd.DataFrame(factors)
         df.columns = df.columns.map(dbms.anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
-        #df.index = df.index.map(lambda x: 'Q'+str(x+1))
         df.index = rows
-        #print(df)
         return df
     @staticmethod
     def evaluateResultsizeToDataFrame(evaluation):
@@ -1390,7 +1346,7 @@ class dataframehelper():
         :return: DataFrame in bytes, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
         # heatmap of resultsize
-        l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
+        l = {i: {c: d.get('received_size_byte', 0) for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
         df = df.T
         df.index = ['Q'+j for i,j in enumerate(df.index)]
@@ -1408,7 +1364,7 @@ class dataframehelper():
         :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); 1.0 is the smallest, NaN for size 0
         """
         # heatmap of (normalized) resultsize
-        l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
+        l = {i: {c: d.get('received_size_byte', 0) for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
         d = df.replace(0, np.nan).min()
         # normalization
@@ -1482,13 +1438,11 @@ class dataframehelper():
             # nothing to add
             if dataframe_collect is not None:
                 return dataframe_collect
-            else:
-                return pd.DataFrame()
+            return pd.DataFrame()
         df = pd.DataFrame(dataframe[column]).rename(columns = {column:alias})
         if dataframe_collect is not None:
             return dataframehelper.merge(dataframe_collect, df)
-        else:
-            return df
+        return df
     @staticmethod
     def getWorkflow(benchmarker):
         """
@@ -1498,7 +1452,6 @@ class dataframehelper():
         :return: DataFrame, one row per step: step, instance, volume, dbms, script, connection, delay, clients, rpc
             (runs per connection); None if there is no such file
         """
-        #print("getWorkflow")
         filename = benchmarker.path+'/experiments.config'
         if path.isfile(filename):
             logger.debug("config found")
@@ -1512,14 +1465,8 @@ class dataframehelper():
             clients = ''
             rpc = ''
             for i,step in enumerate(d):
-                if 'connection' in step:
-                    connection = step['connection']
-                else:
-                    connection = ''
-                if 'delay' in step:
-                    delay = step['delay']
-                else:
-                    delay = ''
+                connection = step.get('connection', '')
+                delay = step.get('delay', '')
                 if 'instance' in step:
                     instance = step['instance']
                 if 'docker' in step:
@@ -1537,10 +1484,8 @@ class dataframehelper():
                         rpc = step['connectionmanagement']['runsPerConnection']
                 workflow[i] = [step['step'], instance, volume, docker, script, connection, delay, clients, rpc]
             df = pd.DataFrame.from_dict(workflow, orient='index', columns=['step', 'instance', 'volume', 'dbms', 'script', 'connection', 'delay', 'clients', 'rpc'])
-            #print(df)
             return df
-        else:
-            return None
+        return None
 
 
 def findSuccessfulQueriesAllDBMS(benchmarker, numQuery, timer, dbms_filter=[]):  # noqa: B006
@@ -1606,18 +1551,11 @@ def convertToFloat(var):
     :param var: Some variable
     :return: returns float converted variable
     """
-    #print(var)
-    #print(type(var))
     try:
         if isinstance(var, float):
-            #print(var)
-            #print("is float")
             return float
         return type(ast.literal_eval(var))
-    except Exception:
-        #print(str(e))
-        #print("Not convertible")
-        #print(var)
+    except Exception:  # noqa: BLE001
         return str
 
 def is_float(value):
@@ -1664,14 +1602,9 @@ def convertToInt(var):
     :param var: Some variable
     :return: returns float converted variable
     """
-    #print(var)
-    #print(type(var))
     try:
         return int(var)
-    except Exception:
-        #print(str(e))
-        #print("Not convertible")
-        #print(var)
+    except Exception:  # noqa: BLE001
         return var
 
 
@@ -1709,15 +1642,10 @@ def convert_to_rounded_float_2(var, decimals=2):
         # only a single number is converted (bool too: True and 1 compare equal);
         # other literals stay text, e.g. a description "False," is the tuple (False,)
         if isinstance(evaluated_var, (int, float)):
-            # Convert the evaluated variable to a float and round it
-            rounded_float = round(float(evaluated_var), decimals)
-        else:
-            rounded_float = var
-        #print("rounded", var, rounded_float)
-        return rounded_float
+            return round(float(evaluated_var), decimals)
+        return var
     except (ValueError, SyntaxError):
         # Return the original value if conversion is not possible
-        #print("not rounded", var)
         return var
 
 
@@ -1786,7 +1714,7 @@ def joinDicts(d1, d2):
     :return: Merged dict
     """
     result = d1.copy()
-    for k, v in d2.items():
+    for k in d2:
         if (k in d1 and isinstance(d1[k], dict)):
             result[k] = joinDicts(d1[k], d2[k])
         else:
@@ -1802,12 +1730,12 @@ def anonymize_dbms(dbms_names):
     """
     if type(dbms_names) == list:  # noqa: E721
         return anonymize_list(dbms_names)
-    elif type(dbms_names) == dict:  # noqa: E721
+    if type(dbms_names) == dict:  # noqa: E721
         return anonymize_dict(dbms_names)
-    elif type(dbms_names) == pd.core.frame.DataFrame:  # noqa: E721
+    if type(dbms_names) == pd.core.frame.DataFrame:  # noqa: E721
         anonymize_dataframe(dbms_names)
         return dbms_names
-    elif type(dbms_names) == str:  # noqa: E721
+    if type(dbms_names) == str:  # noqa: E721
         return dbms.anonymizer[dbms_names]
     return dbms_names
  
@@ -1818,7 +1746,7 @@ def anonymize_list(list_dbms):
     :param list_dbms: Names of connections
     :return: List of names
     """
-    list_mapped = [dbms.anonymizer[l] if l in dbms.anonymizer else l for l in list_dbms]  # noqa: E741
+    list_mapped = [dbms.anonymizer.get(l, l) for l in list_dbms]  # noqa: E741
     return list_mapped
 
 def anonymize_dict(dict_dbms):
@@ -1840,10 +1768,8 @@ def anonymize_dataframe(dataframe_dbms):
     if not dataframe_dbms.empty:
         if dataframe_dbms.index[0] in dbms.anonymizer:
             dataframe_dbms.index = dataframe_dbms.index.map(dbms.anonymizer)
-            #dataframe_dbms.index = anonymize_list(dataframe_dbms.index)
         elif dataframe_dbms.columns[0] in dbms.anonymizer:
             dataframe_dbms.columns = dataframe_dbms.columns.map(dbms.anonymizer)
-            #dataframe_dbms.columns = anonymize_list(dataframe_dbms.columns)
 
 def natural_sort(l):  # noqa: E741
     """
@@ -1863,8 +1789,23 @@ from os import listdir  # noqa: E402
 from shutil import copyfile  # noqa: E402
 from operator import itemgetter  # noqa: E402
 
-#result_path = '/results/'
-#code = '1613110870'
+
+def join_dicts(d1, d2):
+    """
+    Merges two dicts, recursively for values that are dicts; for other values d2 wins.
+
+    :param d1: Dict
+    :param d2: Dict
+    :return: New dict
+    """
+    result = d1.copy()
+    for k, v in d2.items():
+        if k in d1 and isinstance(d1[k], dict):
+            result[k] = join_dicts(d1[k], v)
+        else:
+            result[k] = v
+    return result
+
 
 def merge_partial_results(result_path, code, quiet=False):
     """
@@ -1886,27 +1827,59 @@ def merge_partial_results(result_path, code, quiet=False):
     # connection subfolders, in a fixed order: listdir() has none on Linux, and the
     # merged connections and protocol depend on the order
     list_connections = natural_sort([f for f in listdir(folder) if isdir(join(folder, f))])
-    def joinDicts(d1, d2):
-        """Merges two dicts, recursively for values that are dicts; for other values d2 wins."""
-        result = d1.copy()
-        for k, v in d2.items():
-            if (k in d1 and isinstance(d1[k], dict)):
-                result[k] = joinDicts(d1[k], d2[k])
-            else:
-                result[k] = d2[k]
-        return result
-    # merging connection configs
-    # list of content of connection config files
+    connection_config = merge_connection_configs(folder, list_connections, problems)
+    if not quiet:
+        for connection in connection_config:
+            logger.info(f"Merged connection: {connection['name']}")
+    with open(folder+'/connections.config', 'w') as inf:
+        inf.write(str(connection_config))
+    if not quiet:
+        logger.info("Merge protocols")
+    protocols = []
+    for connection in list_connections:
+        with open(f'{folder}/{connection}/protocol.json') as f:
+            protocols.append(json.load(f))
+    protocol = merge_protocols(list_connections, protocols)
+    filename_protocol = f'{folder}/protocol.json'
+    with open(filename_protocol, 'w') as f:
+        json.dump(protocol, f)
+    if not quiet:
+        logger.info("Merge result sets")
+    for numQuery, query in protocol['query'].items():
+        compare_result_sets_of_query(folder, list_connections, numQuery, query, problems)
+    with open(filename_protocol, 'w') as f:
+        json.dump(protocol, f)
+    if not quiet:
+        logger.info("Merge timers")
+    merge_timers(folder, list_connections, protocols[0]['query'])
+    # copy partial metrics
+    for connection in list_connections:
+        folder_connection = folder+'/'+connection
+        files_metrics = [f for f in listdir(folder_connection) if isfile(join(folder_connection, f)) and 'metric' in f]
+        if not quiet:
+            logger.info(f"Copy Metrics {folder_connection}")
+        for file in files_metrics:
+            copyfile(folder_connection+'/'+file, folder+'/'+file)
+    return problems
+
+
+def merge_connection_configs(folder, list_connections, problems):
+    """
+    The connections of the subfolders, each name once; copies queries.config of a subfolder if the result folder
+    has none.
+
+    :param folder: Result folder
+    :param list_connections: Names of the subfolders
+    :param problems: List the problems are appended to
+    :return: List of connection data
+    """
     connections = []
     for connection in list_connections:
         filename = f'{folder}/{connection}/connections.config'
-        #print(filename)
         try:
             if isfile(filename):
-                with open(filename,'r') as inf:
-                    content=parse_config(inf.read())
-                    #print(content)
-                    connections.append(content)
+                with open(filename) as inf:
+                    connections.append(parse_config(inf.read()))
             # queries.config is the same experiment-level config shared by every
             # connection subfolder; only fall back to a subfolder's copy when the
             # top-level one is missing. Unconditionally re-copying it on every merge
@@ -1916,267 +1889,164 @@ def merge_partial_results(result_path, code, quiet=False):
             if not isfile(folder+'/queries.config'):
                 filename = f'{folder}/{connection}/queries.config'
                 copyfile(filename, folder+'/queries.config')
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             problems.append(f"Connection {connection}: cannot merge {filename}: {e}")
             logger.error(problems[-1])
-    # join to single list
     # no connection name must be doubled
     connection_config = []
     connection_names = []
     for connection in connections:
-        #print(len(connection))
         for c in connection:
-            #print(c['name'])
             if c['name'] not in connection_names:
                 connection_config.append(c)
                 connection_names.append(c['name'])
-    if not quiet:
-        for connection in connection_config:
-            logger.info(f"Merged connection: {connection['name']}")
-    # store merged config
-    filename = folder+'/connections.config'
-    with open(filename,'w') as inf:
-        inf.write(str(connection_config))
-    # merging protocols
-    if not quiet:
-        logger.info("Merge protocols")
-    # load partial protocols
-    protocols = []
-    for connection in list_connections:
-        filename = f'{folder}/{connection}/protocol.json'
-        with open(filename, 'r') as f:
-            protocols.append(json.load(f))
-    # merged protocol
-    protocol = {}
-    protocol['query'] = {}
-    protocol['connection'] = {}
-    protocol['total'] = {}
-    protocol['ordering'] = {}
-    for k,v in protocols[0]['query'].items():
+    return connection_config
+
+
+def merge_protocols(list_connections, protocols):
+    """
+    One protocol of the protocols of the subfolders: queries and total times joined, the orderings per subfolder.
+
+    :param list_connections: Names of the subfolders
+    :param protocols: Their protocols, in the same order
+    :return: Dict with query, connection, total, ordering
+    """
+    protocol = {'query': {}, 'connection': {}, 'total': {}, 'ordering': {}}
+    for k, v in protocols[0]['query'].items():
         if isinstance(v, dict):
             protocol['query'][k] = {}
             for p in protocols:
-                protocol['query'][k] = joinDicts(protocol['query'][k], p['query'][k])
+                protocol['query'][k] = join_dicts(protocol['query'][k], p['query'][k])
     for p in protocols:
-        protocol['total'] = joinDicts(protocol['total'], p['total'])
+        protocol['total'] = join_dicts(protocol['total'], p['total'])
     for connection, p in zip(list_connections, protocols):
         if 'ordering' in p:
             ordering = p['ordering']
             if isinstance(ordering, list):
                 # a run without stream id (-sid) stores its ordering as a plain list
                 ordering = {connection: ordering}
-            protocol['ordering'] = joinDicts(protocol['ordering'], ordering)
-    filename_protocol = f'{folder}/protocol.json'
-    with open(filename_protocol, 'w') as f:
-        json.dump(protocol, f)
-    # compare result sets
-    if not quiet:
-        logger.info("Merge result sets")
-    for numQuery, query in protocol['query'].items():
-        #if int(numQuery) > 3:
-        #    exit()
-        #print(query)
-        data_first = None
-        df_first = None
-        connection_first = None
-        titles_result = []
-        for connection in list_connections:
-            try:
-                filename = f'{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.pickle'
-                logger.debug(f"Looking for {filename}")
-                if isfile(filename):
-                    # result set of all runs
-                    #print(connection+": ", end='')#, df)
-                    with open(filename, 'rb') as f:
-                        data = pickle.load(f)
-                        if data_first is None:
-                            protocol['query'][numQuery]['dataStorage'] = data.copy()
-                            protocol['query'][numQuery]['warnings'][connection] = ''
-                            if len(protocol['query'][numQuery]['dataStorage'][0]) > 0:
-                                titles_result = protocol['query'][numQuery]['dataStorage'][0][0]
-                            #print(protocol['query'][numQuery]['dataStorage'][0])
-                            data_first = data.copy()
-                            #print(data_first)
-                            connection_first = connection
-                        else:
-                            different = False
-                            for numRun, resultset in enumerate(data):
-                                #print("numRun {}".format(numRun), end='')
-                                result = data[numRun].copy()
-                                # remove titles
-                                if len(data[numRun]) > 0:
-                                    titles_result = data[numRun][0]#list(range(len(result[0])))
-                                else:
-                                    continue
-                                #print(titles_result)
-                                #print("####", data[numRun])
-                                result.pop(0)
-                                #print("****1", result)
-                                # convert datatypes
-                                #precision = query.restrict_precision
-                                precision = 2
-                                #result = [[round(float(item), int(precision)) if convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in result]
-                                result = [[convert_to_rounded_float(item, int(precision)) for item in sublist] for sublist in result]
-                                #print("****2", result)
-                                if len(result) > 0:
-                                    df = pd.DataFrame(sorted(result, key=itemgetter(*list(range(0,len(result[0]))))), columns=titles_result)
-                                else:
-                                    df = pd.DataFrame([], columns=titles_result)
-                                #df = pd.DataFrame(result)
-                                #new_header = df.iloc[0] #grab the first row for the header
-                                #df = df[1:] #take the data less the header row
-                                #df.columns = new_header #set the header row as the df header
-                                #print(df)
-                                #df.reset_index(inplace=True, drop=True)
-                                #print(df)
-                                storage = data_first[numRun].copy()
-                                # remove titles
-                                titles_storage = data_first[numRun][0]#list(range(len(storage[0])))
-                                #print(titles_storage)
-                                storage.pop(0)
-                                # convert datatypes
-                                #precision = query.restrict_precision
-                                precision = 2
-                                #storage = [[round(float(item), int(precision)) if convertToFloat(item) == float else convertToInt(item) if convertToInt(item) == item else item for item in sublist] for sublist in storage]
-                                storage = [[convert_to_rounded_float(item, int(precision)) for item in sublist] for sublist in storage]
-                                if len(storage) > 0:
-                                    df_first = pd.DataFrame(sorted(storage, key=itemgetter(*list(range(0,len(storage[0]))))), columns=titles_storage)
-                                else:
-                                    df_first = pd.DataFrame([], columns=titles_storage)
-                                #if df.empty and df_first.empty:
-                                #    logger.debug("all empty")
-                                #    continue
-                                #df_first = pd.DataFrame(data_first[numRun])
-                                #new_header = df_first.iloc[0] #grab the first row for the header
-                                #df_first = df_first[1:] #take the data less the header row
-                                #df_first.columns = new_header #set the header row as the df header
-                                #df_first.reset_index(inplace=True, drop=True)
-                                #print(numQuery, connection, df_first, df)
-                                # Check for duplicate column names
-                                duplicates = df.columns[df.columns.duplicated()]
-                                if not duplicates.empty:
-                                    logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely): {duplicates.tolist()}")
-                                    #print("Duplicate column names found in Q{} (cannot compare results uniquely): {}".format(numQuery, duplicates.tolist()))
-                                    protocol['query'][numQuery]['warnings'][connection] = 'Not sortable at run #'+str(numRun+1)
-                                    protocol['query'][numQuery]['resultSets'][connection] = data
-                                    protocol['query'][numQuery]['resultSets'][connection_first] = data_first
-                                    different = True
-                                    break
-                                else:
-                                    duplicates = df_first.columns[df_first.columns.duplicated()]
-                                    if not duplicates.empty:
-                                        logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely): {duplicates.tolist()}")
-                                        #print("Duplicate column names found in Q{} (cannot compare results uniquely): {}".format(numQuery, duplicates.tolist()))
-                                        protocol['query'][numQuery]['warnings'][connection] = 'Not sortable at run #'+str(numRun+1)
-                                        protocol['query'][numQuery]['resultSets'][connection] = data
-                                        protocol['query'][numQuery]['resultSets'][connection_first] = data_first
-                                        different = True
-                                        break
-                                df_1 = inspector.getDifference12(df_first, df)
-                                df_2 = inspector.getDifference12(df, df_first)
-                                #print("result", result)
-                                #print("storage", storage)
-                                if result == storage:
-                                    logger.debug("same")
-                                    pass
-                                #    #exit()
-                                #if numQuery=='3':
-                                #    print(df_first)
-                                #    print(df)
-                                if not df_1.empty or not df_2.empty:
-                                    logger.debug("different")#, df_1, df_2)
-                                    #print("result", result)
-                                    #print("storage", storage)
-                                    #exit()
-                                    protocol['query'][numQuery]['warnings'][connection] = 'Different at run #'+str(numRun+1)
-                                    #result_as_list = [[i for i in list(df.columns)]]
-                                    #result_as_list.extend(df.values.tolist())
-                                    #print(result_as_list)
-                                    #exit()
-                                    protocol['query'][numQuery]['resultSets'][connection] = data
-                                    protocol['query'][numQuery]['resultSets'][connection_first] = data_first
-                                    different = True
-                                    break
-                            if not different:
-                                #print("OK")
-                                protocol['query'][numQuery]['resultSets'][connection] = []
-                                protocol['query'][numQuery]['warnings'][connection] = ""
-                else:
-                    # result set of first run only
-                    filename = f'{folder}/{connection}/query_{numQuery}_resultset_{connection}.pickle'
-                    #print(connection+": ", end='')#, df)
-                    if isfile(filename):
-                        df = pd.read_pickle(filename)
-                        #print(connection)#, df)
-                        if df_first is None:
-                            df_first = df.copy()
-                            #print("first\n", df_first)
-                            result_as_list = [[i[0] for i in list(df_first.columns)]]
-                            result_as_list.extend(df_first.values.tolist())
-                            protocol['query'][numQuery]['dataStorage'] = [result_as_list] # list, because this is (only) first run
-                            protocol['query'][numQuery]['warnings'][connection] = ""
-                        else:
-                            df_1 = inspector.getDifference12(df_first, df)
-                            df_2 = inspector.getDifference12(df, df_first)
-                            if not df_1.empty or not df_2.empty:
-                                #print("different\n", df)
-                                protocol['query'][numQuery]['warnings'][connection] = 'Different'
-                                result_as_list = [[i[0] for i in list(df.columns)]]
-                                result_as_list.extend(df.values.tolist())
-                                protocol['query'][numQuery]['resultSets'][connection] = [result_as_list] # list, because this is (only) first run
-                            else:
-                                #print("OK")
-                                protocol['query'][numQuery]['resultSets'][connection] = []
-                                protocol['query'][numQuery]['warnings'][connection] = ""
-            except Exception as e:
-                # result sets of any shape and type are compared, so any error is possible here;
-                # the query gets the warning 'Missing' and the merge goes on
-                problems.append(f"Connection {connection}, query {numQuery}: cannot compare result sets: {e}")
-                logger.exception(problems[-1])
-                protocol['query'][numQuery]['warnings'][connection] = 'Missing'
-            finally:
-                pass
-    #print("warnings", protocol['query']['3']['warnings'])
-    #print("storage", protocol['query']['3']['dataStorage'])
-    #print("result", protocol['query']['3']['resultSets']['MySQL'])
-    #print("result", protocol['query']['3']['resultSets']['MonetDBNew'])
-    with open(filename_protocol, 'w') as f:
-        json.dump(protocol, f)
-    # merge timers
-    if not quiet:
-        logger.info("Merge timers")
-    # load partial timers, join and save
-    timer = ['connection', 'execution', 'datatransfer']
-    numQuery = 1
-    for numQuery, query in protocols[0]['query'].items():
-        for t in timer:
-            connection = list_connections[0]
+            protocol['ordering'] = join_dicts(protocol['ordering'], ordering)
+    return protocol
+
+
+def _rounded_sorted_frame(run):
+    """The rows of a result set of a run without its titles, rounded to 2 digits, and as a sorted DataFrame."""
+    titles = run[0]
+    rows = run.copy()
+    rows.pop(0)
+    rows = [[convert_to_rounded_float(item, 2) for item in row] for row in rows]
+    if len(rows) > 0:
+        return rows, pd.DataFrame(sorted(rows, key=itemgetter(*list(range(0, len(rows[0]))))), columns=titles)
+    return rows, pd.DataFrame([], columns=titles)
+
+
+def _first_run_as_list(df):
+    """The result set of a first run (DataFrame with tuples as column names) as a list, titles first."""
+    result_as_list = [[i[0] for i in list(df.columns)]]
+    result_as_list.extend(df.values.tolist())
+    # list, because this is (only) the first run
+    return [result_as_list]
+
+
+def compare_result_sets_of_query(folder, list_connections, numQuery, query, problems):
+    """
+    Compares the result sets of the connections at a query with those of the first connection that has some.
+
+    A subfolder has either the complete result sets of all runs (query_<n>_resultset_complete_<connection>.pickle) or
+    the first run only (query_<n>_resultset_<connection>.pickle). The first stays as dataStorage of the query; a
+    connection that differs gets a warning, and its result sets and those of the first are kept in resultSets.
+    A result set that cannot be compared gives the warning 'Missing' and a problem.
+
+    :param folder: Result folder
+    :param list_connections: Names of the subfolders
+    :param numQuery: Number of the query (str)
+    :param query: Protocol of the query, changed
+    :param problems: List the problems are appended to
+    """
+    first = SimpleNamespace(data=None, df=None, connection=None)
+    for connection in list_connections:
+        try:
+            filename = f'{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.pickle'
+            logger.debug(f"Looking for {filename}")
+            if isfile(filename):
+                # result set of all runs
+                with open(filename, 'rb') as f:
+                    data = pickle.load(f)
+                if first.data is None:
+                    query['dataStorage'] = data.copy()
+                    query['warnings'][connection] = ''
+                    first.data = data.copy()
+                    first.connection = connection
+                elif not _compare_complete_result_sets(numQuery, query, connection, data, first):
+                    query['resultSets'][connection] = []
+                    query['warnings'][connection] = ""
+                continue
+            # result set of first run only
+            filename = f'{folder}/{connection}/query_{numQuery}_resultset_{connection}.pickle'
+            if not isfile(filename):
+                continue
+            df = pd.read_pickle(filename)
+            if first.df is None:
+                first.df = df.copy()
+                query['dataStorage'] = _first_run_as_list(first.df)
+                query['warnings'][connection] = ""
+            elif not inspector.getDifference12(first.df, df).empty or not inspector.getDifference12(df, first.df).empty:
+                query['warnings'][connection] = 'Different'
+                query['resultSets'][connection] = _first_run_as_list(df)
+            else:
+                query['resultSets'][connection] = []
+                query['warnings'][connection] = ""
+        except Exception as e:
+            # result sets of any shape and type are compared, so any error is possible here;
+            # the query gets the warning 'Missing' and the merge goes on
+            problems.append(f"Connection {connection}, query {numQuery}: cannot compare result sets: {e}")
+            logger.exception(problems[-1])
+            query['warnings'][connection] = 'Missing'
+
+
+def _compare_complete_result_sets(numQuery, query, connection, data, first):
+    """
+    Compares the complete result sets of a connection run by run with those of the first connection.
+
+    :return: True if they differ or cannot be sorted (then the warning is set and the result sets are kept)
+    """
+    for numRun in range(len(data)):
+        if len(data[numRun]) == 0:
+            continue
+        _, df = _rounded_sorted_frame(data[numRun])
+        _, first.df = _rounded_sorted_frame(first.data[numRun])
+        if not df.columns[df.columns.duplicated()].empty or not first.df.columns[first.df.columns.duplicated()].empty:
+            logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely)")
+            warning = 'Not sortable at run #'+str(numRun+1)
+        elif not inspector.getDifference12(first.df, df).empty or not inspector.getDifference12(df, first.df).empty:
+            logger.debug("different")
+            warning = 'Different at run #'+str(numRun+1)
+        else:
+            continue
+        query['warnings'][connection] = warning
+        query['resultSets'][connection] = data
+        query['resultSets'][first.connection] = first.data
+        return True
+    return False
+
+
+def merge_timers(folder, list_connections, queries):
+    """
+    Joins the timer files (connection, execution, datatransfer) of the subfolders into the result folder.
+
+    :param folder: Result folder
+    :param list_connections: Names of the subfolders
+    :param queries: Protocol of the queries, by number
+    """
+    for numQuery in queries:
+        for t in ['connection', 'execution', 'datatransfer']:
             d = {}
             for connection in list_connections:
-                # load execution benchmarks
                 filename = f'{folder}/{connection}/query_{numQuery}_{t}.csv'
                 if isfile(filename):
-                    df1 = pd.read_csv(filename)
-                    d1 = df1.to_dict(orient="list")
-                else:
-                    continue
-                d = joinDicts(d,d1)
+                    d = join_dicts(d, pd.read_csv(filename).to_dict(orient="list"))
             if len(d) > 0:
-                df = pd.DataFrame(d)
-                # convert to csv
-                csv = df.to_csv(index_label=False,index=False,lineterminator='\n')
-                # save
+                csv = pd.DataFrame(d).to_csv(index_label=False, index=False, lineterminator='\n')
                 filename = f'{folder}/query_{numQuery}_{t}.csv'
                 benchmarker.write_file_atomic(filename, csv)
                 logger.debug(f"Merged timer {filename}")
-    # merge metrics
-    # copy partial metrics
-    for connection in list_connections:
-        folder_connection = folder+'/'+connection
-        files_metrics = [f for f in listdir(folder_connection) if isfile(join(folder_connection, f)) and 'metric' in f]
-        #print(folder_connection, files_metrics)
-        if not quiet:
-            logger.info(f"Copy Metrics {folder_connection}")
-        for file in files_metrics:
-            copyfile(folder_connection+'/'+file, folder+'/'+file)
-    return problems

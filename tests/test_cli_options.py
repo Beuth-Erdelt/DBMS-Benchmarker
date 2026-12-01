@@ -29,11 +29,17 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SNAPSHOT = os.path.join(REPO, 'tests', 'snapshots', 'cli_options.json')
 UPDATE = os.environ.get('DBMSBENCHMARKER_UPDATE_SNAPSHOTS') == '1'
 
-#: command name: (root script, module and function of the command the package installs)
+#: command name: (root script, module and function of the command the package installs,
+#: or of the package function the root script calls)
 COMMANDS = {
     'dbmsbenchmarker': ('benchmark.py', 'dbmsbenchmarker.scripts.cli', 'run_benchmarker'),
     'dbmsdashboard': ('dashboard.py', 'dbmsbenchmarker.scripts.dashboardcli', 'startup'),
     'dbmsinspect': ('inspect.resultsets.py', 'dbmsbenchmarker.scripts.inspect', 'result'),
+    # Bexhoma runs these in its dashboard pod
+    'metrics.py': ('metrics.py', 'dbmsbenchmarker.scripts.monitoring', 'fetch'),
+    'metrics.evaluation.py': ('metrics.evaluation.py', 'dbmsbenchmarker.scripts.monitoring', 'combine'),
+    'merge.py': ('merge.py', 'dbmsbenchmarker.scripts.merge', 'merge'),
+    'evaluate.py': ('evaluate.py', 'dbmsbenchmarker.scripts.evaluate', 'evaluate'),
 }
 
 

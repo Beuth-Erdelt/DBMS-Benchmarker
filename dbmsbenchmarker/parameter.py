@@ -53,9 +53,6 @@ demoparameters = {
 
 defaultParameters = {}
 
-# example usage:
-# defaultParameters = {'SF': 10}
-
 def generateParameters(parameters, number):
     """
     Draws random values for the parameters of a query, once per run.
@@ -69,24 +66,19 @@ def generateParameters(parameters, number):
     """
     result = []
     for i in range(0, number):
-        #print(k)
         result.append({})
         for k, v in parameters.items():
             if 'size' not in v:
                 v['size'] = 1
-            #print(i)
             w = randomizer(v).value
-            #print(w)
             if type(w) == list:  # noqa: E721
                 for j, value in enumerate(w):
                     result[i][k+str(j+1)] = value
             else:
                 result[i][k] = w
-        #result[i] = tools.joinDicts(result[i], defaultParameters)
     logger.debug(result)
     return result
 
-# generateParameters(demoparameters,1)
 
 class randomizer():
     """
@@ -109,12 +101,8 @@ class randomizer():
         size = parameter['size']
         l2 = list(range(l[0],l[1]+1))
         resultlist = random.sample(l2,size)
-        if size == 1:
-            value = resultlist[0]
-        else:
-            value = resultlist
+        value = resultlist[0] if size == 1 else resultlist
         return value
-        #return random.randrange(l[0],l[1]+1)
     def float(self, parameter):
         """
         A float from ``range = [min, max]``, uniformly distributed.
@@ -134,10 +122,7 @@ class randomizer():
         l = parameter['range']  # noqa: E741
         size = parameter['size']
         resultlist = random.sample(l,size)
-        if size == 1:
-            value = resultlist[0]
-        else:
-            value = resultlist
+        value = resultlist[0] if size == 1 else resultlist
         return value
     def date(self, parameter):
         """
@@ -147,7 +132,6 @@ class randomizer():
         :return: Date as ``YYYY-MM-DD``
         """
         # inspired by
-        # # https://stackoverflow.com/questions/553303/generate-a-random-date-between-two-other-dates
         l = parameter['range']  # noqa: E741
         dateformat = '%Y-%m-%d'
         stime = time.mktime(time.strptime(l[0], dateformat))
@@ -193,10 +177,7 @@ class randomizer():
         l2 = list(range(l[0],l[1]+1))
         resultlist = random.sample(l2,size)
         resultlist = [str(hex(i)).upper()[2:] for i in resultlist]
-        if size == 1:
-            value = resultlist[0]
-        else:
-            value = resultlist
+        value = resultlist[0] if size == 1 else resultlist
         return value
     def dict(self, parameter):
         """

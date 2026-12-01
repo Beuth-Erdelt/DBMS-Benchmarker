@@ -18,7 +18,7 @@
 import logging
 import argparse
 
-from dbmsbenchmarker import *  # noqa: F403
+from dbmsbenchmarker import benchmarker
 
 
 def run_benchmarker():
@@ -43,8 +43,6 @@ def run_benchmarker():
     parser.add_argument('-e', '--generate-evaluation', help='generate new evaluation file', default='no', choices=['no','yes'])
     parser.add_argument('-scm', '--skip-component-metrics', help='skip collecting per-component (loading/streaming/loader/benchmarker/datagenerator) hardware metric aggregates when generating the evaluation cube; only affects the interactive evaluation notebooks, not the core cube', action='store_true', default=False)
     parser.add_argument('-w', '--working', help='working per query or connection', default='connection', choices=['query','connection'])
-    #parser.add_argument('-a', '--anonymize', help='anonymize all dbms', action='store_true', default=False)
-    #parser.add_argument('-u', '--unanonymize', help='unanonymize some dbms, only sensible in combination with anonymize', nargs='*', default=[])
     parser.add_argument('-p', '--numProcesses', help='Number of parallel client processes. Global setting, can be overwritten by connection. Default is 1.', default=None)
     parser.add_argument('-pp', '--parallel-processes', help='if parallel execution should be organized as independent processes', action='store_true')
     parser.add_argument('-s', '--seed', help='random seed', default=None)
@@ -72,9 +70,9 @@ def run_benchmarker():
     parser.add_argument('-wln', '--workload-name', help='meta data: name of workload', default='')
     parser.add_argument('-fixdb', '--fix-database', help='replace database template with fixed name', default='')
     parser.add_argument('-fixs', '--fix-schema', help='replace schema template with fixed name', default='')
-    #parser.add_argument('-pt', '--timeout', help='Parameter: Timeout in seconds', default=0)
+    parser.add_argument('-rw', '--reconnect-wait', help='seconds to wait for the DBMS when a connection is broken after a failed query (e.g. the DBMS restarted), then reconnect; 0 does not reconnect', type=float, default=300)
     args = parser.parse_args()
     # logging is configured here, not in the library: DEBUG with -d, ERROR with -vn, INFO otherwise
-    logging.basicConfig(level=benchmarker.logging_level_of_command_line(args))  # noqa: F405
+    logging.basicConfig(level=benchmarker.logging_level_of_command_line(args))
     command_args = vars(args)
-    benchmarker.run_cli(command_args)  # noqa: F405
+    benchmarker.run_cli(command_args)

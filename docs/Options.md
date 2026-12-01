@@ -38,6 +38,7 @@ How to configure the benchmarker can be illustrated best by looking at the sourc
 usage: dbmsbenchmarker [-h] [-d] [-b] [-qf QUERY_FILE] [-cf CONNECTION_FILE] [-q QUERY] [-c CONNECTION] [-ca CONNECTION_ALIAS] [-f CONFIG_FOLDER] [-r RESULT_FOLDER] [-e {no,yes}] [-w {query,connection}]
                        [-p NUMPROCESSES] [-pp] [-s SEED] [-cs] [-ms MAX_SUBFOLDERS] [-sl SLEEP] [-st START_TIME] [-sf SUBFOLDER] [-sd {None,csv,pandas}] [-dd] [-vq] [-vs] [-vr] [-vp] [-vn] [-pn NUM_RUN]
                        [-m] [-mps] [-sid STREAM_ID] [-ssh STREAM_SHUFFLE] [-wli WORKLOAD_INTRO] [-wln WORKLOAD_NAME] [-fixdb FIX_DATABASE] [-fixs FIX_SCHEMA]
+                       [-rw RECONNECT_WAIT]
                        {run,read,continue}
 
 A benchmark tool for RDBMS. It connects to a given list of RDBMS via JDBC and runs a given list benchmark queries. Optionally some reports are generated.
@@ -115,6 +116,8 @@ options:
                         replace database template with fixed name
   -fixs FIX_SCHEMA, --fix-schema FIX_SCHEMA
                         replace schema template with fixed name
+  -rw RECONNECT_WAIT, --reconnect-wait RECONNECT_WAIT
+                        seconds to wait for the DBMS when a connection is broken after a failed query (e.g. the DBMS restarted), then reconnect; 0 does not reconnect
 ```
 
 ### Result Folder
@@ -419,6 +422,17 @@ The first `connectionmanagement` options set global values valid for all DBMS. T
   * `numProcesses`: Number of parallel client processes. Default is 1.
   * `runsPerConnection`: Number of runs performed before connection is closed. Default is None, i.e. no limit.
   * `singleConnection`: This indicates if the connection should be used for the complete stream of queries. Default is True. Switch this off, if you want to have reconnects during the stream, for example to inspect the effect of reconnection of execution times.
+
+#### Broken Connections
+
+A connection can break during a stream, for example when the DBMS is killed for lack of memory and restarts. After a query with an error, the benchmarker checks the connection before the next query (with the JDBC method isValid). If it is broken, it connects again and waits for the DBMS, with growing pauses of up to 30 seconds, at most `-rw` seconds (default 300). The query that failed stays an error; the following queries are measured again.
+
+  * The wait comes before the next query starts, so it is in no time of a query (run times, `durations`). It is in the time span of the stream, for example in the queries per hour computed from the first start to the last end.
+  * Each reconnect is stored in the protocol, at `total`, `<connection>`, `reconnects`: the query before which it reconnected, the time, the seconds waited and, if the DBMS did not come back in time, the error. The summary lists them.
+  * If the DBMS does not come back in time, that query fails, and the following queries try once to connect, without waiting again.
+  * Without `singleConnection` every batch of runs opens its own connection; after a query with an error, a probe connection waits for the DBMS in the same way.
+  * Measurements after a reconnect ran on a restarted DBMS (e.g. with empty caches) and are not comparable to those before.
+  * `-rw 0` switches this off: a broken connection then stays broken for the rest of the stream.
 
 
 #### Connection Latency

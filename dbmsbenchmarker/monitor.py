@@ -250,7 +250,6 @@ class metrics():
         df.iloc[0:,0] = df.iloc[0:,0].map(lambda x: x-minimum)
         df = df.set_index(df.columns[0])
         df.iloc[0:,0] = df.iloc[0:,0].map(float)
-        #df.iloc[:, 0] = pd.to_numeric(df.iloc[:, 0], errors="coerce")
         return df
     @staticmethod
     def saveMetricsDataframe(filename, df):
@@ -277,8 +276,7 @@ class metrics():
             logger.debug("loadMetricsDataframe "+filename)
             df = pd.read_csv(filename)
             return df
-        else:
-            return None
+        return None
     def generateLatexForQuery(self, parameter):
         """
         LaTeX figure with the plots of the metrics of a query that exist as PNG files.
@@ -299,8 +297,7 @@ class metrics():
         if numPlots > 0:
             latex += "\\caption{{Query {queryNumber}: Server Hardware Metrics}}\\end{{figure}}"
             return latex.format(**parameter)
-        else:
-            return ""
+        return ""
     @staticmethod
     def fetchMetric(query, metric_code, connection, connectiondata, time_start, time_end, path, container=None, metrics_query_path='metrics', component=''):
         """
@@ -325,15 +322,10 @@ class metrics():
             monitoring, is inactive, the metric is inactive or of another component, or the request failed
         """
         # metrics_query_path = where to find the promql paths in connectiondata (metrics for components managed by bexhoma, metrics_special otherwise)
-        #for m, metric in metrics.metrics.items():
         logger.debug("Metric "+metric_code)
-        #for c,t in times["starts"].items():
         if 'monitoring' in connectiondata:
-            #self.token = self.benchmarker.dbms[c].connectiondata['monitoring']['grafanatoken']
-            #self.url = self.benchmarker.dbms[c].connectiondata['monitoring']['grafanaurl']
-            #self.url = connectiondata['monitoring']['prometheus_url']
             url = connectiondata['monitoring']['prometheus_url']
-            url_app = connectiondata['monitoring']['prometheus_url_application'] if 'prometheus_url_application' in connectiondata['monitoring'] else ''
+            url_app = connectiondata['monitoring'].get('prometheus_url_application', '')
             if connectiondata['active'] and url: #
                 logger.debug("Connection "+connection)
                 # is there a custom query for this metric and dbms?
@@ -341,23 +333,19 @@ class metrics():
                     metric = connectiondata['monitoring'][metrics_query_path][metric_code].copy()
                 else:
                     metric = metrics.metrics[metric_code].copy()
-                type = metric['type'] if 'type' in metric else ''  # noqa: A001
-                active = metric['active'] if 'active' in metric else True
+                type = metric.get('type', '')  # noqa: A001
+                active = metric.get('active', True)
                 if not active:
                     df = pd.DataFrame()
                     return df
                 if len(component) > 0 and 'component' in metric and metric['component'] != component:
                     df = pd.DataFrame()
                     return df
-                #print(metric)
                 if container is not None:
                     metric['query'] = metric['query'].replace('container_label_io_kubernetes_container_name="dbms"', f'container_label_io_kubernetes_container_name="{container}"')
                     metric['query'] = metric['query'].replace('container_label_io_kubernetes_container_name!="dbms"', f'container_label_io_kubernetes_container_name!="{container}"')
                     metric['query'] = metric['query'].replace('container="dbms"', f'container="{container}"')
                     metric['query'] = metric['query'].replace('container!="dbms"', f'container!="{container}"')
-                    # open TODO:
-                    # container_label_component="worker"
-                    # container_label_component="sut"
                 # this yields seconds
                 # is there a global timeshift
                 if 'grafanashift' in connectiondata['monitoring']:
@@ -372,13 +360,9 @@ class metrics():
                     add_interval = int(connectiondata['monitoring']['extend'])
                 else:
                     add_interval = 0
-                #add_interval = int(connectiondata['monitoring']['extend'])
-                #add_interval = int(connectiondata['monitoring']['grafanaextend'])
                 time_start = time_start - add_interval
                 time_end = time_end + add_interval
-                #print(time_end-time_start)
                 csvfile = path+'/query_'+str(query)+'_metric_'+str(metric_code)+'_'+connection+'.csv'
-                #print(csvfile)
                 if os.path.isfile(csvfile):# and not self.benchmarker.overwrite:
                     logger.debug("Data exists")
                     df = metrics.loadMetricsDataframe(csvfile)
@@ -401,7 +385,6 @@ class metrics():
                     df = metrics.metricsToDataframe(metric, values)
                     df.columns=[connection]
                     metrics.saveMetricsDataframe(csvfile, df)
-                #print(df)
                 return df
         df = pd.DataFrame()
         return df
@@ -412,16 +395,11 @@ class metrics():
         :param query: Number of the query, starting at 1
         """
         times = self.benchmarker.protocol['query'][str(query)]
-        for m, metric in metrics.metrics.items():
+        for m in metrics.metrics:
             logger.debug("Metric "+m)
-            for c,t in times["starts"].items():
+            for c in times["starts"]:
                 time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
-                #if 'extend' in self.benchmarker.dbms[c].connectiondata['monitoring']:
-                #    add_interval = int(self.benchmarker.dbms[c].connectiondata['monitoring']['extend'])
-                #else:
-                #    add_interval = 0
-                #intervals[c] = time_end-time_start #+1# because of ceil()
                 logger.debug(f"Start={time_start} End={time_end}")
                 df = self.fetchMetric(query, m, c, self.benchmarker.dbms[c].connectiondata, time_start, time_end, self.benchmarker.path)
                 logger.debug(df)
@@ -436,22 +414,18 @@ class metrics():
             intervals = {}
             df_all = None
             logger.debug("Metric "+m)
-            for c,t in times["starts"].items():
+            for c in times["starts"]:
                 time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 if 'extend' in self.benchmarker.dbms[c].connectiondata['monitoring']:
                     add_interval = int(self.benchmarker.dbms[c].connectiondata['monitoring']['extend'])
                 else:
                     add_interval = 0
-                #add_interval = int(self.benchmarker.dbms[c].connectiondata['monitoring']['extend'])
                 intervals[c] = time_end-time_start #+1# because of ceil()
                 df = metrics.fetchMetric(query, m, c, self.benchmarker.dbms[c].connectiondata, time_start, time_end, self.benchmarker.path)
                 if df.empty or len(df.index)==1:
                     continue
-                if df_all is None:
-                    df_all = df
-                else:
-                    df_all = df_all.merge(df,how='outer', left_index=True,right_index=True)
+                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             if df_all is None:
                 continue
             # options
@@ -468,14 +442,11 @@ class metrics():
             df_all.index.name = "Seconds"
             if add_interval > 0:
                 df_all.index = df_all.index.map(mapper=(lambda i: i-add_interval))
-                #print(df_all.index)
-            #print(df_all)
             title=metric['title']
             # remove zeros to compensate monitoring shifts
             # plot lines
             ax = df_all.plot(title=title, color=[tools.dbms.dbmscolors.get(x, '#333333') for x in df_all.columns], legend=False)
             ax.set_ylim(bottom=0, top=df_all.max().max()*1.10+0.00001)
-            #plt.legend(title="Metric")
             # show start line
             plt.axvline(x=int(queryObject.delay_connect), linestyle="--", color="black")
             # show shift line
@@ -484,7 +455,6 @@ class metrics():
             # show first connection
             if show_first_connection_line and queryObject.delay_connect > 0:
                 plt.axvline(x=queryObject.delay_connect, linestyle=":", color="black")
-            #if add_interval > 0:
             # show end line
             if show_end_line:
                 i = 0
@@ -492,7 +462,6 @@ class metrics():
                     if self.benchmarker.dbms[c].getName() in df_all.columns:
                         plt.axvline(x=end, linestyle="--", color=tools.dbms.dbmscolors[self.benchmarker.dbms[c].getName()])#list_of_colors[i])
                         i = i + 1
-                #plt.axvline(x=len(df_all.index)-2*add_interval-1, linestyle="--", color="black")
             plt.ticklabel_format(useOffset=False)
             plt.savefig(self.benchmarker.path+'/query_'+str(query)+'_metric_'+str(m)+'.png', bbox_inches='tight')
             plt.close()
@@ -516,48 +485,35 @@ class metrics():
         # list of active queries for timer e[0] = execution
         qs = tools.findSuccessfulQueriesAllDBMS(self.benchmarker, None, self.benchmarker.timers)[e[0]]
         numContribute = 0
-        #print(qs)
         for query, protocol in self.benchmarker.protocol['query'].items():
             if int(query)-1 in qs:
-                for c,t in protocol["starts"].items():
+                for c in protocol["starts"]:
                     if 'monitoring' in self.benchmarker.dbms[c].connectiondata:
-                        #self.token = self.benchmarker.dbms[c].connectiondata['monitoring']['grafanatoken']
-                        #self.url = self.benchmarker.dbms[c].connectiondata['monitoring']['grafanaurl']
                         self.url = self.benchmarker.dbms[c].connectiondata['monitoring']['prometheus_url']
                         if self.benchmarker.dbms[c].connectiondata['active'] and self.url: # and self.token
                             numContribute = numContribute + 1
                             if c not in m_n:
                                 m_n[c] = {}
                                 m_sum[c] = {}
-                            for m, metric in metrics.metrics.items():
+                            for m in metrics.metrics:
                                 if m not in m_n[c]:
                                     m_n[c][m] = 0
                                     m_sum[c][m] = 0
-                                #logging.debug("Connection "+c)
                                 if 'extend' in self.benchmarker.dbms[c].connectiondata['monitoring']:
                                     add_interval = int(self.benchmarker.dbms[c].connectiondata['monitoring']['extend'])
                                 else:
                                     add_interval = 0
-                                #add_interval = int(self.benchmarker.dbms[c].connectiondata['monitoring']['extend'])
                                 csvfile = self.benchmarker.path+'/query_'+str(query)+'_metric_'+str(m)+'_'+c+'.csv'
                                 if os.path.isfile(csvfile):
-                                    #print(csvfile)
                                     logger.debug("Data exists")
                                     df = self.loadMetricsDataframe(csvfile)
-                                    #df = pd.read_csv(csvfile)
-                                    #print(df)
                                     # without the extension interval at both ends; one column, the connection
                                     values = df.iloc[add_interval:max(add_interval, len(df.index)-add_interval), 0]
                                     # a second without a value (NaN, a gap) counts neither in the sum nor in the number
                                     m_n[c][m] += int(values.count())
                                     m_sum[c][m] += float(values.sum())
-                                    #print(m_n)
         metrics.m_avg = {c:{m:float(m_sum[c][m]/v) if v > 0 else 0 for m,v in a.items()} for c,a in m_n.items()}
         metrics.m_avg_of = self.benchmarker
-        #print(m_n)
-        #print(m_sum)
-        #print(metrics.m_avg)
-        #print(numContribute)
         return metrics.m_avg
     def dfHardwareMetrics(self, numQuery, metric):
         """
@@ -571,7 +527,6 @@ class metrics():
         :return: DataFrame, one row per connection, one column per second; empty if there are no files
         """
         filename = self.benchmarker.path+'/query_'+str(numQuery)+'_metric_'+str(metric)+'.csv'
-        #print(filename)
         if os.path.isfile(filename) and not self.benchmarker.overwrite:
             df_all = metrics.loadMetricsDataframe(filename)
         else:
@@ -584,10 +539,7 @@ class metrics():
                 if df is None:
                     continue
                 df.columns=[c]
-                if df_all is None:
-                    df_all = df
-                else:
-                    df_all = df_all.merge(df, how='outer', left_index=True,right_index=True)
+                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             filename = self.benchmarker.path+'/query_'+str(numQuery)+'_metric_'+str(metric)+'.csv'
             metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
@@ -595,17 +547,8 @@ class metrics():
         # remove connection delay (metrics are collected, but nothing happens here)
         query = tools.query(self.benchmarker.queries[numQuery-1])
         df_all = df_all.iloc[int(query.delay_connect):]
-        #print(df_all)
         # remove extend
-        #for c, connection in self.benchmarker.dbms.items():
-        #    add_interval = int(connection.connectiondata['monitoring']['grafanaextend'])
-        #    #print(add_interval)
-        #    #print(c)
-        #    #print(df_all[c])
-        #    #df_all[c] = list(df_all[c])[add_interval:-add_interval].extend([0]*(2*add_interval))
         # take last extend value
-        #df_all = df_all.iloc[add_interval:-add_interval]
-        #print(df_all)
         return df_all.T
     def dfHardwareMetricsLoader(self, metric):
         """
@@ -651,9 +594,7 @@ class metrics():
         :param component: ``loading``, ``benchmarking``, ``loader``, ``benchmarker`` or ``datagenerator``
         :return: DataFrame, one row per original connection, one column per second; empty if there are no files
         """
-        #filename = self.benchmarker.path+'/query_loading_metric_'+str(metric)+'.csv'
         filename = f"{self.benchmarker.path}/query_{component}_metric_{metric}.csv"
-        #print(filename)
         if os.path.isfile(filename) and not self.benchmarker.overwrite:
             df_all = metrics.loadMetricsDataframe(filename)
         else:
@@ -666,40 +607,22 @@ class metrics():
                     connectionname = self.benchmarker.dbms[c].connectiondata['orig_name']
                 else:
                     connectionname = c
-                #print(connectionname, df_all)
                 if df_all is not None and connectionname in df_all.columns:
                     logger.info(f"We already have the metrics of this instance {c} as {connectionname}")
                     continue
                 filename_component = f"{self.benchmarker.path}/query_{component}_metric_{metric}_{connectionname}.csv"
-                #filename = self.benchmarker.path+'/query_loading_metric_'+str(metric)+'_'+connectionname+'.csv'
                 df = metrics.loadMetricsDataframe(filename_component)
                 if df is None:
                     continue
                 df.columns=[connectionname]
-                if df_all is None:
-                    df_all = df
-                else:
-                    # produces suffixes because of duplicate columns 
-                    df_all = df_all.merge(df, how='outer', left_index=True,right_index=True)
-            #filename = self.benchmarker.path+'/query_loading_metric_'+str(metric)+'.csv'
+                # produces suffixes because of duplicate columns
+                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
             return pd.DataFrame()
         # remove connection delay (metrics are collected, but nothing happens here)
-        #query = tools.query(self.benchmarker.queries[numQuery-1])
-        #df_all = df_all.iloc[int(query.delay_connect):]
-        #print(df_all)
         # remove extend
-        #for c, connection in self.benchmarker.dbms.items():
-        #    add_interval = int(connection.connectiondata['monitoring']['grafanaextend'])
-        #    #print(add_interval)
-        #    #print(c)
-        #    #print(df_all[c])
-        #    #df_all[c] = list(df_all[c])[add_interval:-add_interval].extend([0]*(2*add_interval))
         # take last extend value
-        #df_all = df_all.iloc[add_interval:-add_interval]
-        #print(df_all)
-        #print(df_all)
         return df_all.T
     def dfHardwareMetricsBenchmarking(self, metric):
         """
@@ -728,16 +651,12 @@ class metrics():
             dbms_filter = self.benchmarker.dbms.keys()#self.benchmarker.protocol['query'][str(numQuery)]["starts"].keys()
             for c in dbms_filter:
                 connectionname = c
-                #print(connectionname, df_all)
                 filename_component = f"{self.benchmarker.path}/query_{component}_metric_{metric}_{connectionname}.csv"
                 df = metrics.loadMetricsDataframe(filename_component)
                 if df is None:
                     continue
                 df.columns=[connectionname]
-                if df_all is None:
-                    df_all = df
-                else:
-                    df_all = df_all.merge(df, how='outer', left_index=True,right_index=True)
+                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
             return pd.DataFrame()

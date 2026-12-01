@@ -23,13 +23,11 @@ matplotlib.use('Agg')
 import os
 import json
 from dbmsbenchmarker import tools, monitor, evaluator  # noqa: F401
-#import datetime
 from datetime import datetime
 from tqdm import tqdm
 import pickle
 
 logger = logging.getLogger(__name__)
-#import math
 
 
 class reporter():
@@ -163,8 +161,6 @@ class storer(reporter):
             else:
                 t.appendTimes({}, query)#.warmup)
                 # timer is missing
-                #logging.debug(filename + " not found")
-                #return False
         return True
     def writeProtocol(self):
         """
@@ -239,26 +235,24 @@ class printer(reporter):
         data = []
         for c in sorted(self.benchmarker.dbms.keys()):
             # is dbms active and we have data
-            if self.benchmarker.dbms[c].connectiondata['active']:
-                if c in stats_output and c in times_output:
-                    l = list([self.benchmarker.dbms[c].getName()])  # noqa: E741
-                    l.extend(*stats_output[c])
-                    if include_benchmarks:
-                        l.extend(*times_output[c])
-                    data.append(l)
+            if self.benchmarker.dbms[c].connectiondata['active'] and c in stats_output and c in times_output:
+                l = list([self.benchmarker.dbms[c].getName()])  # noqa: E741
+                l.extend(*stats_output[c])
+                if include_benchmarks:
+                    l.extend(*times_output[c])
+                data.append(l)
         # print table
         if not self.benchmarker.output.none:
             print('Q'+str(numQuery)+': '+query.title+" - timerExecution")
             print(tabulate(data,headers=header, tablefmt="grid", floatfmt=".2f"))
             # print errors
             for key, value in self.benchmarker.protocol['query'][str(numQuery)]['errors'].items():
-                if key in self.benchmarker.dbms and self.benchmarker.dbms[key].connectiondata['active']:
-                    if len(value) > 0:
-                        firstpos = value.find(': ')
-                        if firstpos > 0:
-                            print(key + ': ' + value[firstpos:])
-                        else:
-                            print(key + ': ' + value)
+                if key in self.benchmarker.dbms and self.benchmarker.dbms[key].connectiondata['active'] and len(value) > 0:
+                    firstpos = value.find(': ')
+                    if firstpos > 0:
+                        print(key + ': ' + value[firstpos:])
+                    else:
+                        print(key + ': ' + value)
         return data
 
 
@@ -307,14 +301,11 @@ class pickler(reporter):
             # convert statistics to DataFrame
             dataframe = self.benchmarker.statsToDataFrame(numQuery, t)
             # test if any rows left
-            #if (dataframe[(dataframe.T[1:] != 0).any()]).empty:
             if dataframe.empty:
                 # ignore empty dataframes
                 return
             # remove inactive connections
-            #dataframe = tools.dataframehelper.removeInactiveConnections(dataframe, self.benchmarker)
             # add factor column
-            #dataframe = tools.dataframehelper.addFactor(dataframe, self.benchmarker.queryconfig['factor'])
             logger.debug("Pickle Q"+str(numQuery)+" for timer "+t.name)
             # save as plot
             self.save(
@@ -353,11 +344,10 @@ class metricer(reporter):
         :param timer: Timer containing benchmark results
         :return: returns nothing
         """
-        for connectionname, connection in self.benchmarker.dbms.items():
+        for connection in self.benchmarker.dbms.values():
             if connection.hasHardwareMetrics():
                 logger.debug("Hardware metrics for Q"+str(numQuery))
                 metricsReporter = monitor.metrics(self.benchmarker)
-                #metricsReporter.generatePlotForQuery(numQuery)
                 metricsReporter.fetchMetricPerQuery(numQuery)
                 break
     def generateAll(self, timer):
@@ -373,20 +363,14 @@ class metricer(reporter):
         # per query
         if not self.per_stream:
             if self.benchmarker.bBatch:
-                range_runs = self.benchmarker.protocol['query'].items()
+                range_runs = self.benchmarker.protocol['query']
             else:
-                range_runs = tqdm(self.benchmarker.protocol['query'].items())
-            for numQuery, protocol in range_runs:
+                range_runs = tqdm(self.benchmarker.protocol['query'])
+            for numQuery in range_runs:
                 query = tools.query(self.benchmarker.queries[int(numQuery)-1])
                 if not query.active:
                     continue
                 self.generate(numQuery, [])
-        #for q, d in self.benchmarker.protocol['query'].items():
-        #    query = tools.query(self.benchmarker.queries[int(q)-1])
-        #    # is query active?
-        #    if not query.active:
-        #        continue
-        #    self.generate(q, [])
         # per stream
         if self.per_stream:
             number_of_queries = len(self.benchmarker.protocol['query'].items())
@@ -403,8 +387,6 @@ class metricer(reporter):
                             time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
                             times_start[time_start] = i
                             times_end[time_end] = i
-                            #logging.debug("Last active query is {}".format(i))
-                            #break
                     logger.debug(f"Start times: {times_start}")
                     if len(times_start) == 0:
                         logger.info("No successful query")
@@ -415,23 +397,13 @@ class metricer(reporter):
                     time_end = max(times_end.keys())
                     logger.info(f"Last query Q{times_end[time_end]} at {time_end}")
                     # find highest end time
-                    #times = self.benchmarker.protocol['query'][str(1)]
-                    #time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
-                    #time_end = time_start
                     ## find the last active query (with end time)
-                    #for i in range(number_of_queries, 0, -1):
-                    #    times = self.benchmarker.protocol['query'][str(i)]
-                    #    if "ends" in times and c in times["ends"]:
-                    #        time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
-                    #        logging.debug("Last active query is {}".format(i))
-                    #        break
-                    #logging.debug(connection.connectiondata['monitoring']['prometheus_url'])
                     query='benchmarking'
                     if 'metrics' in connection.connectiondata['monitoring']:
                         metrics_dict = connection.connectiondata['monitoring']['metrics']
                     else:
                         metrics_dict = monitor.metrics.metrics
-                    for m, metric in metrics_dict.items():
+                    for m in metrics_dict:
                         logger.debug(f"Metric {m}")
                         monitor.metrics.fetchMetric(query, m, c, connection.connectiondata, time_start, time_end, f'{self.benchmarker.path}/')
 
