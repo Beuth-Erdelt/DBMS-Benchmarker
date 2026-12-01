@@ -105,7 +105,11 @@ select = [
     "B006",                     # mutable default argument
     "UP031", "UP032",           # % formatting, .format() instead of f-string
     "ERA001",                   # commented-out code: git keeps the history
+    "C901",                     # complexity, limit below; the functions above it carry a noqa (#302)
 ]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
 
 [tool.ruff.lint.per-file-ignores]
 # examples to read, with alternatives in comments; Sphinx's template settings

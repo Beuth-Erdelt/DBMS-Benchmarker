@@ -1603,7 +1603,7 @@ def fill_name_dropdown(value):
      Input('store_dashboard_config', 'data')],
     [State('store_loaded_experiment', 'data')]
 )
-def toggle_settings_visibility(active_graph, store_dashboard_config, code):
+def toggle_settings_visibility(active_graph, store_dashboard_config, code):  # noqa: C901
     """
     Show/hide settings elements depending on graph type.
     """
@@ -1824,7 +1824,7 @@ def set_settings(radio_preset_graph, signal_pre_settings, store_dashboard_config
      State('table_query', 'data'),
      State('radio_preset_graph', 'value')]
 )
-def process_settings_input(type, name, query_aggregate, total_aggregate, connection_aggregate, graph_type, graph_xaxis,  # noqa: A002
+def process_settings_input(type, name, query_aggregate, total_aggregate, connection_aggregate, graph_type, graph_xaxis,  # noqa: A002, C901
                            graph_color, warmup, cooldown, boxpoints, order, connections_selected_rows,
                            query_selected_rows, checklist_annotate, connections_table_data,
                            query_table_data, radio_preset_graph):
@@ -2267,7 +2267,7 @@ def toggle_side_menus(btn_toggle_filter, btn_toggle_settings, graph_grid_class_n
      State('table_query', 'active_cell'),
      State('table_dbms', 'active_cell')]
 )
-def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_cell, connection_active_cell):
+def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_cell, connection_active_cell):  # noqa: C901
     """
     Open/close and adjust content of the query/connection/experiment information modal.
     """
@@ -2672,7 +2672,7 @@ def process_add_graph(code, btn_add_empty, btn_duplicate_graph, btn_add_preset, 
      State('store_dashboard_config', 'data'),
      State('store_loaded_experiment', 'data')]
 )
-def update_store(signal_resize, signal_move, signal_update_settings, signal_delete, signal_add_graph,
+def update_store(signal_resize, signal_move, signal_update_settings, signal_delete, signal_add_graph,  # noqa: C901
                  active_graph, store_dashboard_config, code):
     """
     Process all signals that lead to a change in stored dashboard config.

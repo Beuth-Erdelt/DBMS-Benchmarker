@@ -629,7 +629,7 @@ class benchmarker():
     """
     Class for running benchmarks
     """
-    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None):  # noqa: B006
+    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None):  # noqa: B006, C901
         """
         Construct a new 'benchmarker' object.
         Allocated the reporters store (always called) and printer (if reports are to be generated).
@@ -833,7 +833,7 @@ class benchmarker():
         else:
             self.getConnectionsFromFile(connectionfile)
             self.getQueriesFromFile(queryfile)
-    def getQueriesFromFile(self,filename=None):
+    def getQueriesFromFile(self,filename=None):  # noqa: C901
         """
         Reads all queries from a given file in json format and stores them for further usage.
         The file is copied to the result folder if not there already.
@@ -1154,7 +1154,7 @@ class benchmarker():
         query = tools.query(q)
         numRun = math.floor(random.uniform(0,query.numRun))
         return numRun
-    def getConnectionManager(self, numQuery, connectionname):
+    def getConnectionManager(self, numQuery, connectionname):  # noqa: C901
         """
         Connection management of a query at a connection.
 
@@ -1293,7 +1293,7 @@ class benchmarker():
             logger.info("Size:")
             output(l_size)
         return l_connect, l_execute, l_transfer, l_error, l_data, l_columnnames, l_size, l_explain
-    def runBenchmark(self, numQuery, connectionname):
+    def runBenchmark(self, numQuery, connectionname):  # noqa: C901
         """
         Performs a benchmark run (fixed query and connection) and stores results.
         This only happens if we haven't already benchmarked that pair or it is explicitly wished to rerun the benchmark.
@@ -1698,7 +1698,7 @@ class benchmarker():
         # add to protocol
         self.protocol['query'][str(numQuery)]['duration'] += 1000.0*duration_query
         self.protocol['query'][str(numQuery)]['end'] = str(datetime.datetime.now())
-    def runBenchmarksQuery(self):
+    def runBenchmarksQuery(self):  # noqa: C901
         """
         Performs querywise benchmark runs.
         Stores results and generates reports immediately after completion of a query (all connections, all runs).
@@ -1777,7 +1777,7 @@ class benchmarker():
             for connectionname in connectionpool.keys():
                 for i in range(len(connectionpool[connectionname])):
                     connectionpool[connectionname][i].disconnect()
-    def runBenchmarksConnection(self):
+    def runBenchmarksConnection(self):  # noqa: C901
         """
         Performs connectionwise benchmark runs.
         Stores results and generates reports immediately after completion of a query (all runs).

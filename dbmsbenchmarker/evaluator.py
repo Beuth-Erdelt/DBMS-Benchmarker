@@ -73,7 +73,7 @@ def times_of_connection(connectiondata, total):
     return times
 
 
-def metrics_over_queries(queries, successful_queries):
+def metrics_over_queries(queries, successful_queries):  # noqa: C901
     """
     Metrics of the connections over the queries all connections ran successfully: geometric means.
 

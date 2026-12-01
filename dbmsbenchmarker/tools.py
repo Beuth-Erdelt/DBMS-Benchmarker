@@ -433,7 +433,7 @@ class query():
         self.numRunEnd = self.numRun-self.cooldown
         self.timer['run'] = {'active': True}
         self.timer['session'] = {'active': True}
-    def dictToObject(self, query):
+    def dictToObject(self, query):  # noqa: C901
         """
         Converts dict into object.
         Sets missing values to defaults.
@@ -893,7 +893,7 @@ class dataframehelper():
             title = "Q"+str(numQuery)+": "+chartlabel+" [ms] in "+str(queryObject.numRun-queryObject.warmup-queryObject.cooldown)+" benchmark test runs"
         return d, title
     @staticmethod
-    def multiplyPerTimer(benchmarker, numQuery, timer):
+    def multiplyPerTimer(benchmarker, numQuery, timer):  # noqa: C901
         """
         Generates a dataframe (for bar charts) of the time series of a benchmarker.
         Rows=dbms, cols=timer, values=product of factors of times
