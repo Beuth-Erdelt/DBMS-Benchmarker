@@ -270,206 +270,252 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
     :param path: Result path, for optional storing received data
     :return: returns object of class singleRunOutput
     """
-    #global activeConnections
-    # init list of results
+    output = SimpleNamespace(queries=BENCHMARKER_VERBOSE_QUERIES, results=BENCHMARKER_VERBOSE_RESULTS,
+                             process=BENCHMARKER_VERBOSE_PROCESS, none=BENCHMARKER_VERBOSE_NONE,
+                             explain=BENCHMARKER_VERBOSE_EXPLAIN, store_explain=BENCHMARKER_STORE_EXPLAIN)
     results = []
-    # compute number of (parallel) connection
-    # example: 5/6/7/8 yields number 1 (i.e. the second one)
-    # this is working, but requires a connection per batch
-    numActiveConnection = math.floor(numRuns[0]/len(numRuns))
+    # the global connection of this process, if there is one
+    # (one per batch would be numRuns[0] // len(numRuns))
     numActiveConnection = 0
-    if len(activeConnections) > numActiveConnection:
-        if BENCHMARKER_VERBOSE_PROCESS:
+    hasGlobalConnection = len(activeConnections) > numActiveConnection
+    if hasGlobalConnection:
+        if output.process:
             print("Found active connection #"+str(numActiveConnection))
         connection = activeConnections[numActiveConnection]
         durationConnect = 0.0
     else:
-        # look at first run to determine if there should be sleeping
-        query = tools.query(inputConfig[numRuns[0]].queryConfig)
-        if query.delay_connect > 0:
-            if BENCHMARKER_VERBOSE_PROCESS:
-                print("Delay Connection by "+str(query.delay_connect)+" seconds")
-            time.sleep(query.delay_connect)
-        # connect to dbms
-        connection = tools.dbms(connectiondata, quiet=BENCHMARKER_VERBOSE_NONE)
-        start = default_timer()
-        connection.connect()
-        end = default_timer()
-        durationConnect = 1000.0*(end - start)
-    if BENCHMARKER_VERBOSE_PROCESS:
+        connection, durationConnect = connect_for_runs(connectiondata, inputConfig[numRuns[0]].queryConfig, output)
+    if output.process:
         print(f"singleRun batch size {len(numRuns):d}: ")
     if durationConnect > 0:
-        if not BENCHMARKER_VERBOSE_NONE:
+        if not output.none:
             print(f"numRun {'/'.join([str(i+1) for i in numRuns])}: connection [ms]: {durationConnect}")
-    # normalize EXPLAIN templates configured for this connection (once per batch)
-    explainTemplates = []
-    if (BENCHMARKER_VERBOSE_EXPLAIN or BENCHMARKER_STORE_EXPLAIN) and 'JDBC' in connectiondata and 'explain' in connectiondata['JDBC']:
-        explainTemplates = connectiondata['JDBC']['explain']
-        if isinstance(explainTemplates, str):
-            explainTemplates = [explainTemplates]
-    def explainValueToText(value):
-        """
-        Text of a value of an EXPLAIN result. JDBC drivers return some types (e.g. PostgreSQL json) as Java objects;
-        their getValue() or toString() gives the text.
-        """
-        # JDBC drivers often wrap non-primitive column types (e.g. Postgres json/jsonb,
-        # returned by EXPLAIN (FORMAT JSON)) as a generic Java object (e.g. PGobject)
-        # that jaydebeapi has no default converter for, so plain str() on it just yields
-        # JPype's "<java object 'org.postgresql.util.PGobject'>" instead of the JSON text.
-        # PGobject.getValue()/toString() return the actual text.
-        for method_name in ("getValue", "toString"):
-            method = getattr(value, method_name, None)
-            if callable(method):
-                try:
-                    return str(method())
-                except Exception:
-                    # a Java exception from the driver object; try the next method, then str()
-                    pass
-        return str(value)
+    explainTemplates = explain_templates(connectiondata, output)
     # perform runs for this connection
     for numRun in numRuns:
         workername = f"numRun {numRun+1:d}: "
         queryString = inputConfig[numRun].queryString
         query = tools.query(inputConfig[numRun].queryConfig)
         if query.delay_run > 0:
-            if BENCHMARKER_VERBOSE_PROCESS:
+            if output.process:
                 print(workername+"Delay Run by "+str(query.delay_run)+" seconds")
             time.sleep(query.delay_run)
-        error = ""
-        errorIsTimeout = False
-        startAttempt = default_timer()
-        try:
-            if BENCHMARKER_VERBOSE_QUERIES:
-                if isinstance(queryString, list):
-                    for queryPart in queryString:
-                        print(workername+queryPart)
-                else:
-                    print(workername+queryString)
-            connection.openCursor()
-            start = default_timer()
-            # if query is given as list of strings
-            if isinstance(queryString, list):
-                for queryPart in queryString:
-                    connection.executeQuery(queryPart)
-            else:
-                connection.executeQuery(queryString)
-            end = default_timer()
-            durationExecute = 1000.0*(end - start)
-            if not BENCHMARKER_VERBOSE_NONE:
-                print(workername+"execution [ms]: "+str(durationExecute))
-            # transfer
-            data = []
-            columnnames = []
-            size = 0
-            durationTransfer = 0
-            if query.withData:
-                if len(queryString) != 0:
-                    start = default_timer()
-                    # a list of queries also receives a result: that of its last query
-                    data=connection.fetchResult()
-                    end = default_timer()
-                    durationTransfer = 1000.0*(end - start)
-                    if not BENCHMARKER_VERBOSE_NONE:
-                        print(workername+"transfer [ms]: "+str(durationTransfer))
-                    data = [[str(item).strip() for item in sublist] for sublist in data]
-                    size = sys.getsizeof(data)
-                    if not BENCHMARKER_VERBOSE_NONE:
-                        print(workername+"Size of result list retrieved: "+str(size)+" bytes")
-                    try:
-                        # read the column names from meta data labels
-                        # for example: MySQL TPC-DS Q3 needs this
-                        result_set = connection.cursor._rs
-                        meta_data = result_set.getMetaData()
-                        column_count = meta_data.getColumnCount()
-                        columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
-                    except Exception:
-                        # any Java or driver error reading the metadata:
-                        # take the column names as provided directly
-                        columnnames = [[i[0].upper() for i in connection.cursor.description]]
-                    if BENCHMARKER_VERBOSE_RESULTS:
-                        s = columnnames + [[str(e) for e in row] for row in data]
-                        lens = [max(map(len, col)) for col in zip(*s)]
-                        fmt = '\t'.join(f'{{:{x}}}' for x in lens)
-                        table = [fmt.format(*row) for row in s]
-                        if not BENCHMARKER_VERBOSE_NONE:
-                            print(workername+'Result set:')
-                            print('\n'.join(table))
-                    if not query.storeData:
-                        if not BENCHMARKER_VERBOSE_NONE:
-                            print(workername+"Forget result set")
-                        data = []
-                        columnnames = []
-        except Exception as e:
-            print(workername+f'Caught an error: {str(e)}')
-            error = f'{workername}: {e}'
-            # heuristic: classify as a (statement) timeout if a timeout is configured and the
-            # failed attempt ran for about as long as that timeout. This is driver-agnostic
-            # (JDBC drivers phrase timeout/cancellation errors very differently per DBMS), and
-            # avoids relying on setQueryTimeout()'s exact wording.
-            elapsedAttempt = default_timer() - startAttempt
-            if jaydebeapi.QUERY_TIMEOUT:
-                errorIsTimeout = elapsedAttempt >= 0.9 * jaydebeapi.QUERY_TIMEOUT
+        result = run_query(connection, queryString, query, workername, output)
+        if len(result.error) > 0:
+            # a failed run has no connection time, nor have the following runs
             durationConnect = 0
-            durationExecute = 0
-            durationTransfer = 0
-            data = []
-            columnnames = []
-            size = 0
-        finally:
-            connection.closeCursor()
-        # EXPLAIN: run configured EXPLAIN templates against the literal query just executed.
-        # Kept strictly outside the timed section above. Skipped if the real query failed for
-        # any other reason than a timeout (a failed statement typically aborts the transaction,
-        # so more SQL would just cascade errors) - but a timeout is exactly the case where the
-        # plan is most useful, and connections here run autocommit (no open transaction to
-        # cascade into), so it's safe to still run EXPLAIN in that case.
-        explainText = ""
         # EXPLAIN plans are constant across immediate repetitions of the same query, so
         # storing (as opposed to printing) only ever runs it once, on the very first run.
-        runExplainNow = explainTemplates and (error == "" or errorIsTimeout) and (BENCHMARKER_VERBOSE_EXPLAIN or (BENCHMARKER_STORE_EXPLAIN and numRun == 0))
-        if runExplainNow:
-            if errorIsTimeout and BENCHMARKER_STORE_EXPLAIN and numRun == 0:
-                explainText += "(EXPLAIN captured after a query timeout)\n"
-            queryParts = queryString if isinstance(queryString, list) else [queryString]
-            for queryPart in queryParts:
-                for explainTemplate in explainTemplates:
-                    try:
-                        explainQuery = explainTemplate.format(query=queryPart)
-                        connection.openCursor()
-                        connection.executeQuery(explainQuery)
-                        explainData = connection.fetchResult()
-                        if BENCHMARKER_VERBOSE_EXPLAIN:
-                            print(workername+"EXPLAIN: "+explainQuery)
-                            for row in explainData:
-                                print(workername+"EXPLAIN result: "+" | ".join(explainValueToText(v) for v in row))
-                        if BENCHMARKER_STORE_EXPLAIN and numRun == 0:
-                            rows = "\n".join(" | ".join(explainValueToText(v) for v in row) for row in explainData)
-                            explainText += f"EXPLAIN: {explainQuery}\n{rows}\n"
-                    except Exception as explainException:
-                        if BENCHMARKER_VERBOSE_EXPLAIN:
-                            print(workername+"EXPLAIN failed: "+str(explainException))
-                        if BENCHMARKER_STORE_EXPLAIN and numRun == 0:
-                            explainText += f"EXPLAIN failed: {explainException}\n"
-                    finally:
-                        connection.closeCursor()
-        result = singleRunOutput()
+        storeExplain = output.store_explain and numRun == 0
+        if explainTemplates and (result.error == "" or result.errorIsTimeout) and (output.explain or storeExplain):
+            result.explain = explain_query(connection, queryString, explainTemplates, workername, output,
+                                           storeExplain, result.errorIsTimeout)
         # connection time is valid only for first run (making the connection)
         if numRun==numRuns[0] and query.withConnect:
             result.durationConnect = durationConnect
         else:
             result.durationConnect = 0.0
-        result.durationExecute = durationExecute
-        result.durationTransfer = durationTransfer
-        result.error = error
-        result.data = data
-        result.size = size
-        result.columnnames = columnnames
-        result.explain = explainText
+        del result.errorIsTimeout
         results.append(result)
-    if not len(activeConnections) > numActiveConnection:
+    if not hasGlobalConnection:
         connection.disconnect()
     return results
 
+
+def connect_for_runs(connectiondata, queryConfig, output):
+    """
+    Opens a connection for a batch of runs, after the delay of the connection timer of the query.
+
+    :param connectiondata: Data about the connection
+    :param queryConfig: Configuration of the query (of the first run)
+    :param output: Output options (queries, results, process, none, explain, store_explain)
+    :return: The connection (tools.dbms) and the time it took to connect [ms]
+    """
+    # look at first run to determine if there should be sleeping
+    query = tools.query(queryConfig)
+    if query.delay_connect > 0:
+        if output.process:
+            print("Delay Connection by "+str(query.delay_connect)+" seconds")
+        time.sleep(query.delay_connect)
+    connection = tools.dbms(connectiondata, quiet=output.none)
+    start = default_timer()
+    connection.connect()
+    end = default_timer()
+    return connection, 1000.0*(end - start)
+
+
+def explain_templates(connectiondata, output):
+    """
+    The EXPLAIN templates of a connection (JDBC ``explain``), if EXPLAIN is printed (-ve) or stored (-se).
+
+    :param connectiondata: Data about the connection
+    :param output: Output options
+    :return: List of templates with the placeholder ``{query}``; empty if there are none or they are not needed
+    """
+    if not (output.explain or output.store_explain) or 'JDBC' not in connectiondata or 'explain' not in connectiondata['JDBC']:
+        return []
+    templates = connectiondata['JDBC']['explain']
+    return [templates] if isinstance(templates, str) else templates
+
+
+def explain_value_to_text(value):
+    """
+    Text of a value of an EXPLAIN result. JDBC drivers return some types (e.g. PostgreSQL json) as Java objects;
+    their getValue() or toString() gives the text.
+    """
+    # JDBC drivers often wrap non-primitive column types (e.g. Postgres json/jsonb,
+    # returned by EXPLAIN (FORMAT JSON)) as a generic Java object (e.g. PGobject)
+    # that jaydebeapi has no default converter for, so plain str() on it just yields
+    # JPype's "<java object 'org.postgresql.util.PGobject'>" instead of the JSON text.
+    # PGobject.getValue()/toString() return the actual text.
+    for method_name in ("getValue", "toString"):
+        method = getattr(value, method_name, None)
+        if callable(method):
+            try:
+                return str(method())
+            except Exception:
+                # a Java exception from the driver object; try the next method, then str()
+                pass
+    return str(value)
+
+
+def run_query(connection, queryString, query, workername, output):
+    """
+    Runs a query once at a connection: executes it and, if the data transfer is measured, fetches the result set.
+
+    :param connection: Open connection (tools.dbms)
+    :param queryString: The query, or a list of queries (the result set is that of the last one)
+    :param query: tools.query of the query
+    :param workername: Prefix of the output, e.g. ``numRun 3: ``
+    :param output: Output options
+    :return: singleRunOutput, with ``errorIsTimeout``: the failed run took about as long as the query timeout
+    """
+    result = singleRunOutput()
+    result.durationTransfer = 0
+    result.errorIsTimeout = False
+    startAttempt = default_timer()
+    try:
+        if output.queries:
+            for queryPart in (queryString if isinstance(queryString, list) else [queryString]):
+                print(workername+queryPart)
+        connection.openCursor()
+        start = default_timer()
+        # if query is given as list of strings
+        for queryPart in (queryString if isinstance(queryString, list) else [queryString]):
+            connection.executeQuery(queryPart)
+        end = default_timer()
+        result.durationExecute = 1000.0*(end - start)
+        if not output.none:
+            print(workername+"execution [ms]: "+str(result.durationExecute))
+        if query.withData and len(queryString) != 0:
+            fetch_result(connection, query, workername, output, result)
+    except Exception as e:
+        print(workername+f'Caught an error: {str(e)}')
+        result.error = f'{workername}: {e}'
+        # heuristic: classify as a (statement) timeout if a timeout is configured and the
+        # failed attempt ran for about as long as that timeout. This is driver-agnostic
+        # (JDBC drivers phrase timeout/cancellation errors very differently per DBMS), and
+        # avoids relying on setQueryTimeout()'s exact wording.
+        elapsedAttempt = default_timer() - startAttempt
+        if jaydebeapi.QUERY_TIMEOUT:
+            result.errorIsTimeout = elapsedAttempt >= 0.9 * jaydebeapi.QUERY_TIMEOUT
+        result.durationExecute = 0
+        result.durationTransfer = 0
+        result.data = []
+        result.columnnames = []
+        result.size = 0
+    finally:
+        connection.closeCursor()
+    return result
+
+
+def fetch_result(connection, query, workername, output, result):
+    """
+    Fetches the result set of a run and its column names into result; keeps them only if the query stores data.
+
+    :param connection: Connection with the open cursor of the run
+    :param query: tools.query of the query
+    :param workername: Prefix of the output
+    :param output: Output options
+    :param result: singleRunOutput of the run, filled
+    """
+    start = default_timer()
+    # a list of queries also receives a result: that of its last query
+    data = connection.fetchResult()
+    end = default_timer()
+    result.durationTransfer = 1000.0*(end - start)
+    if not output.none:
+        print(workername+"transfer [ms]: "+str(result.durationTransfer))
+    result.data = [[str(item).strip() for item in sublist] for sublist in data]
+    result.size = sys.getsizeof(result.data)
+    if not output.none:
+        print(workername+"Size of result list retrieved: "+str(result.size)+" bytes")
+    try:
+        # read the column names from meta data labels
+        # for example: MySQL TPC-DS Q3 needs this
+        meta_data = connection.cursor._rs.getMetaData()
+        column_count = meta_data.getColumnCount()
+        result.columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
+    except Exception:
+        # any Java or driver error reading the metadata:
+        # take the column names as provided directly
+        result.columnnames = [[i[0].upper() for i in connection.cursor.description]]
+    if output.results and not output.none:
+        s = result.columnnames + [[str(e) for e in row] for row in result.data]
+        lens = [max(map(len, col)) for col in zip(*s)]
+        fmt = '\t'.join(f'{{:{x}}}' for x in lens)
+        print(workername+'Result set:')
+        print('\n'.join(fmt.format(*row) for row in s))
+    if not query.storeData:
+        if not output.none:
+            print(workername+"Forget result set")
+        result.data = []
+        result.columnnames = []
+
+
+def explain_query(connection, queryString, explainTemplates, workername, output, store, afterTimeout):
+    """
+    Runs the EXPLAIN templates for the query of a run (for every part of a list of queries); prints the plans (-ve)
+    and returns them as text (-se).
+
+    It runs outside the timed section. It is not run after an error other than a timeout: a failed statement
+    typically aborts the transaction, but a timeout is the case where the plan is most useful, and the connections
+    run in autocommit mode.
+
+    :param connection: Open connection
+    :param queryString: The query, or a list of queries
+    :param explainTemplates: Templates with the placeholder ``{query}``
+    :param workername: Prefix of the output
+    :param output: Output options
+    :param store: Return the plans as text
+    :param afterTimeout: The query ran into the timeout
+    :return: Text of the plans and of failed EXPLAINs, if stored
+    """
+    explainText = ""
+    if afterTimeout and store:
+        explainText += "(EXPLAIN captured after a query timeout)\n"
+    for queryPart in (queryString if isinstance(queryString, list) else [queryString]):
+        for explainTemplate in explainTemplates:
+            try:
+                explainQuery = explainTemplate.format(query=queryPart)
+                connection.openCursor()
+                connection.executeQuery(explainQuery)
+                explainData = connection.fetchResult()
+                if output.explain:
+                    print(workername+"EXPLAIN: "+explainQuery)
+                    for row in explainData:
+                        print(workername+"EXPLAIN result: "+" | ".join(explain_value_to_text(v) for v in row))
+                if store:
+                    rows = "\n".join(" | ".join(explain_value_to_text(v) for v in row) for row in explainData)
+                    explainText += f"EXPLAIN: {explainQuery}\n{rows}\n"
+            except Exception as explainException:
+                if output.explain:
+                    print(workername+"EXPLAIN failed: "+str(explainException))
+                if store:
+                    explainText += f"EXPLAIN failed: {explainException}\n"
+            finally:
+                connection.closeCursor()
+    return explainText
 
 
 class singleResultInput:
