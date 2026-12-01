@@ -106,6 +106,10 @@ select = [
     "UP031", "UP032",           # % formatting, .format() instead of f-string
     "ERA001",                   # commented-out code: git keeps the history
     "C901",                     # complexity, limit below; the functions above it carry a noqa (#302)
+    "RET505", "RET506", "RET507", "RET508",  # else after return, raise, continue, break
+    "B007", "PERF102",          # unused loop variable, .items() with one part unused
+    "SIM102", "SIM108", "SIM115", "SIM401",  # nested if, if-else for a value, open without with, dict.get
+    "BLE001", "PLW0603",        # blind except Exception, global; the existing cases carry a noqa
 ]
 
 [tool.ruff.lint.mccabe]

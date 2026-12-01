@@ -18,7 +18,6 @@
 from timeit import default_timer as timer
 from tabulate import tabulate
 import pandas as pd
-from tqdm import tqdm
 import logging
 from os import makedirs, path
 import os
@@ -287,9 +286,8 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         connection, durationConnect = connect_for_runs(connectiondata, inputConfig[numRuns[0]].queryConfig, output)
     if output.process:
         print(f"singleRun batch size {len(numRuns):d}: ")
-    if durationConnect > 0:
-        if not output.none:
-            print(f"numRun {'/'.join([str(i+1) for i in numRuns])}: connection [ms]: {durationConnect}")
+    if durationConnect > 0 and not output.none:
+        print(f"numRun {'/'.join([str(i+1) for i in numRuns])}: connection [ms]: {durationConnect}")
     explainTemplates = explain_templates(connectiondata, output)
     # perform runs for this connection
     for numRun in numRuns:
@@ -373,7 +371,7 @@ def explain_value_to_text(value):
         if callable(method):
             try:
                 return str(method())
-            except Exception:
+            except Exception:  # noqa: BLE001
                 # a Java exception from the driver object; try the next method, then str()
                 pass
     return str(value)
@@ -409,7 +407,7 @@ def run_query(connection, queryString, query, workername, output):
             print(workername+"execution [ms]: "+str(result.durationExecute))
         if query.withData and len(queryString) != 0:
             fetch_result(connection, query, workername, output, result)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(workername+f'Caught an error: {str(e)}')
         result.error = f'{workername}: {e}'
         # heuristic: classify as a (statement) timeout if a timeout is configured and the
@@ -456,7 +454,7 @@ def fetch_result(connection, query, workername, output, result):
         meta_data = connection.cursor._rs.getMetaData()
         column_count = meta_data.getColumnCount()
         result.columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
-    except Exception:
+    except Exception:  # noqa: BLE001
         # any Java or driver error reading the metadata:
         # take the column names as provided directly
         result.columnnames = [[i[0].upper() for i in connection.cursor.description]]
@@ -508,7 +506,7 @@ def explain_query(connection, queryString, explainTemplates, workername, output,
                 if store:
                     rows = "\n".join(" | ".join(explain_value_to_text(v) for v in row) for row in explainData)
                     explainText += f"EXPLAIN: {explainQuery}\n{rows}\n"
-            except Exception as explainException:
+            except Exception as explainException:  # noqa: BLE001
                 if output.explain:
                     print(workername+"EXPLAIN failed: "+str(explainException))
                 if store:
@@ -559,10 +557,7 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
             size = 0
             if query.result:
                 data = [[str(item).strip() for item in sublist] for sublist in data]
-                if query.restrict_precision is not None:
-                    precision = query.restrict_precision
-                else:
-                    precision = 10
+                precision = query.restrict_precision if query.restrict_precision is not None else 10
                 if query.sorted and len(data) > 0:
                     logger.debug(workername+"Begin sorting")
                     data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]
@@ -581,18 +576,17 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
             logger.debug(workername+f'DataFrame size: {str(size)}')
             # store result set for connection and query
             storeResultSet = query.storeResultSet
-            if storeResultSet and numRun==0:
-                if path is not None:
-                    if 'dataframe' in query.storeResultSetFormat:
-                        filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".pickle"
-                        logger.debug(workername+"Store pickle of result set to "+filename)
-                        with open(filename, "wb") as f:
-                            pickle.dump(df, f)
-                    if 'csv' in query.storeResultSetFormat:
-                        filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".csv"
-                        logger.debug(workername+"Store csv of result set to "+filename)
-                        with open(filename, "w") as f:
-                            f.write(df.to_csv(index_label=False,index=False))
+            if storeResultSet and numRun==0 and path is not None:
+                if 'dataframe' in query.storeResultSetFormat:
+                    filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".pickle"
+                    logger.debug(workername+"Store pickle of result set to "+filename)
+                    with open(filename, "wb") as f:
+                        pickle.dump(df, f)
+                if 'csv' in query.storeResultSetFormat:
+                    filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".csv"
+                    logger.debug(workername+"Store csv of result set to "+filename)
+                    with open(filename, "w") as f:
+                        f.write(df.to_csv(index_label=False,index=False))
             # store (compressed) data for comparison
             if query.result == 'hash':
                 # replace by hash information
@@ -948,16 +942,12 @@ class benchmarker():
         self.connections = tools.parse_config(read_file(filename))
         # add all dbms
         for c in self.connections:
-            if self.anonymize and c['name'] not in self.unanonymize:
-                # this dbms shoud be anonymized
-                anonymous = True
-            else:
-                anonymous = False
+            anonymous = bool(self.anonymize) and c['name'] not in self.unanonymize
             self.dbms[c['name']] = tools.dbms(c, anonymous, quiet=self.output.none)
     def store_connectiondata(self):
         """Writes the configuration of all connections, as the benchmarker holds it, to connections.config of the result folder."""
         connections_content = []
-        for key, dbms in self.dbms.items():
+        for dbms in self.dbms.values():
             connections_content.append(dbms.connectiondata)
         write_file_atomic(self.path+'/connections.config', str(connections_content))
     def store_querydata(self):
@@ -1351,12 +1341,6 @@ class benchmarker():
             # it is a query template
             bParametrized = len(protocol['parameter']) > 0 or len(protocol['runs']) > 0
             protocol['errors'][c] = []
-            # tqdm does not allow break
-            if self.bBatch:
-                range_runs = range(0, query.numRun)  # noqa: F841
-            else:
-                # shows a progress bar
-                range_runs = tqdm(range(0, query.numRun))  # noqa: F841
             # prepare input data for processes: replace parameter in query template
             inputConfig = [singleRunInput(i, self.getQueryString(numQuery, c, i), self.queries[numQuery-1])
                            for i in range(query.numRun)]
@@ -1750,13 +1734,12 @@ class benchmarker():
                     if i == 0:
                         if (self.fixedQuery is not None and self.fixedQuery != numQuery) or (self.fixedConnection is not None and self.fixedConnection != connectionname):
                             continue
-                        else:
-                            if not self.output.none:
-                                logger.info(f"More active connections from {len(connectionpool[connectionname])} to {numProcesses} for {connectionname}")
-                            connectionpool[connectionname].append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
-                            if not self.output.none:
-                                logger.info("Establish global connection #"+str(i))
-                            connectionpool[connectionname][i].connect()
+                        if not self.output.none:
+                            logger.info(f"More active connections from {len(connectionpool[connectionname])} to {numProcesses} for {connectionname}")
+                        connectionpool[connectionname].append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
+                        if not self.output.none:
+                            logger.info("Establish global connection #"+str(i))
+                        connectionpool[connectionname][i].connect()
                     self.activeConnections = connectionpool[connectionname]
                 # run benchmark, current query and connection
                 bBenchmarkDoneForThisQuery = self.runBenchmark(numQuery, connectionname)
@@ -1821,13 +1804,12 @@ class benchmarker():
                 i = 0
                 if (self.fixedConnection is not None and self.fixedConnection != connectionname):
                     continue
-                else:
-                    if not self.output.none:
-                        logger.info(f"More active connections from {len(self.activeConnections)} to {numProcesses} for {connectionname}")
-                    self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
-                    if not self.output.none:
-                        logger.info("Establish global connection #"+str(i))
-                    self.activeConnections[i].connect()
+                if not self.output.none:
+                    logger.info(f"More active connections from {len(self.activeConnections)} to {numProcesses} for {connectionname}")
+                self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
+                if not self.output.none:
+                    logger.info("Establish global connection #"+str(i))
+                self.activeConnections[i].connect()
             # work queries
             for numQuery in ordered_list_of_queries:
                 bBenchmarkDone = self.runBenchmark(numQuery, connectionname)
@@ -1945,7 +1927,7 @@ class benchmarker():
             query = tools.query(self.queries[q])
             self.timerRun.times.append({})
             self.timerRun.stats.append({})
-            for c,times in t.items():
+            for c in t:
                 l = self.timerExecution.times[q][c]  # noqa: E741
                 def addition_no_null(x,y):
                     """x + y, None if one of them is None."""
@@ -1970,7 +1952,7 @@ class benchmarker():
             query = tools.query(self.queries[q])
             self.timerSession.times.append({})
             self.timerSession.stats.append({})
-            for c,times in t.items():
+            for c in t:
                 def addition_no_null(x,y):
                     """x + y, None if one of them is None."""
                     return x+y if x is not None and y is not None else None
@@ -2132,8 +2114,7 @@ class benchmarker():
         """
         if connection is None:
             return self.protocol['query'][str(query)]['errors']
-        else:
-            return self.protocol['query'][str(query)]['errors'][connection]
+        return self.protocol['query'][str(query)]['errors'][connection]
     def getWarning(self, query, connection=None):
         """
         Warnings of a query, e.g. a result set that differs from that of the other connections.
@@ -2144,8 +2125,7 @@ class benchmarker():
         """
         if connection is None:
             return self.protocol['query'][str(query)]['warnings']
-        else:
-            return self.protocol['query'][str(query)]['warnings'][connection]
+        return self.protocol['query'][str(query)]['warnings'][connection]
     def getExplain(self, query, connection=None):
         """
         Query plans (EXPLAIN) of a query; only collected with ``-se``.
@@ -2156,8 +2136,7 @@ class benchmarker():
         """
         if connection is None:
             return self.protocol['query'][str(query)]['explain']
-        else:
-            return self.protocol['query'][str(query)]['explain'][connection]
+        return self.protocol['query'][str(query)]['explain'][connection]
     def printErrors(self):
         """Prints the error messages of every active query."""
         for numQuery in range(1, len(self.queries)+1):

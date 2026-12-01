@@ -101,10 +101,7 @@ class randomizer():
         size = parameter['size']
         l2 = list(range(l[0],l[1]+1))
         resultlist = random.sample(l2,size)
-        if size == 1:
-            value = resultlist[0]
-        else:
-            value = resultlist
+        value = resultlist[0] if size == 1 else resultlist
         return value
     def float(self, parameter):
         """
@@ -125,10 +122,7 @@ class randomizer():
         l = parameter['range']  # noqa: E741
         size = parameter['size']
         resultlist = random.sample(l,size)
-        if size == 1:
-            value = resultlist[0]
-        else:
-            value = resultlist
+        value = resultlist[0] if size == 1 else resultlist
         return value
     def date(self, parameter):
         """
@@ -183,10 +177,7 @@ class randomizer():
         l2 = list(range(l[0],l[1]+1))
         resultlist = random.sample(l2,size)
         resultlist = [str(hex(i)).upper()[2:] for i in resultlist]
-        if size == 1:
-            value = resultlist[0]
-        else:
-            value = resultlist
+        value = resultlist[0] if size == 1 else resultlist
         return value
     def dict(self, parameter):
         """

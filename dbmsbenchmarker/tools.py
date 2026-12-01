@@ -15,7 +15,7 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from statistics import *  # noqa: F403
+from statistics import mean, median, stdev
 import numpy as np
 import jaydebeapi
 from timeit import default_timer #as timer
@@ -119,28 +119,16 @@ class timer():
         numRun = len(data)
         if numRun == 0:
             return [0, 0, 0, 0, 0, 0, 0, 0, 0]
-        t_mean = mean(data)  # noqa: F405
-        if numRun > 1:
-            t_stdev = stdev(data)  # noqa: F405
-        else:
-            t_stdev = 0
-        if t_mean > 0 and t_stdev > 0:
-            t_cv = t_stdev / t_mean * 100.0
-        else:
-            t_cv = 0
-        t_median = median(data_no_zeros)  # noqa: F405
+        t_mean = mean(data)
+        t_stdev = stdev(data) if numRun > 1 else 0
+        t_cv = t_stdev / t_mean * 100.0 if t_mean > 0 and t_stdev > 0 else 0
+        t_median = median(data_no_zeros)
         t_min = min(data_no_zeros)
         t_max = max(data_no_zeros)
         Q1 = np.percentile(data_no_zeros,25)
         Q3 = np.percentile(data_no_zeros,75)
-        if Q3+Q1 > 0:
-            t_qcod = 100.0*(Q3-Q1)/(Q3+Q1)
-        else:
-            t_qcod = 0
-        if Q3-Q1 > 0:
-            t_iqr = (Q3-Q1)
-        else:
-            t_iqr = 0
+        t_qcod = 100.0 * (Q3 - Q1) / (Q3 + Q1) if Q3 + Q1 > 0 else 0
+        t_iqr = Q3 - Q1 if Q3 - Q1 > 0 else 0
         result = [numRun, t_mean, t_stdev, t_cv, t_qcod, t_iqr, t_median, t_min, t_max]
         return result
     def startTimer(self, numQuery, query, nameConnection):
@@ -320,8 +308,7 @@ class timer():
         """
         if nameConnection is None:
             return (len(self.times) >= numQuery)
-        else:
-            return (len(self.times) >= numQuery and nameConnection in self.times[numQuery-1])
+        return (len(self.times) >= numQuery and nameConnection in self.times[numQuery-1])
     def checkForSuccessfulBenchmarks(self, numQuery, nameConnection = None):
         """
         Checks if there is a list of benchmark runs for a given query and connection and not all times are zero.
@@ -333,8 +320,7 @@ class timer():
         existing = self.checkForBenchmarks(numQuery, nameConnection)
         if nameConnection is not None:
             return(existing and not all(v == 0 for v in self.times[numQuery-1][nameConnection]))
-        else:
-            return(existing and not all(v == 0 for k,c in self.times[numQuery-1].items() for v in c))
+        return(existing and not all(v == 0 for k,c in self.times[numQuery-1].items() for v in c))
     def tolist(self, numQuery):
         """
         Returns benchmarks of a given query as a list of lists.
@@ -557,14 +543,13 @@ class dbms():
         self.version = "unknown"
         self.driver = "unknown"
         self.driverversion = "unknown"
-        if 'JDBC' in connectiondata:
-            if connectiondata['JDBC']['jar'] not in dbms.jars:
-                if isinstance(connectiondata['JDBC']['jar'], list):
-                    # accept list of jars
-                    dbms.jars.extend(connectiondata['JDBC']['jar'])
-                else:
-                    # append single jar
-                    dbms.jars.append(connectiondata['JDBC']['jar'])
+        if 'JDBC' in connectiondata and connectiondata['JDBC']['jar'] not in dbms.jars:
+            if isinstance(connectiondata['JDBC']['jar'], list):
+                # accept list of jars
+                dbms.jars.extend(connectiondata['JDBC']['jar'])
+            else:
+                # append single jar
+                dbms.jars.append(connectiondata['JDBC']['jar'])
         if 'version' not in self.connectiondata:
             self.connectiondata['version'] = "-"
         if 'info' not in self.connectiondata:
@@ -652,7 +637,7 @@ class dbms():
                 self.connectiondata['driverversion'] = self.driverversion
                 if not self.quiet:
                     logger.info(f"Connected to {self.product} version {self.version} using {self.driver} version {self.driverversion}")
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.info("Product and version not implemented in JDBC driver {}".format(self.connectiondata['JDBC']['jar']))
             else:
                 pass
@@ -708,8 +693,7 @@ class dbms():
         """
         if self.cursor is not None:
             return self.cursor.fetchall()
-        else:
-            return []
+        return []
     def disconnect(self):
         """
         Disconnects from one single dbms.
@@ -736,10 +720,9 @@ class dbms():
         if 'monitoring' in self.connectiondata and 'grafanatoken' in self.connectiondata['monitoring'] and 'grafanaurl' in self.connectiondata['monitoring'] and self.connectiondata['monitoring']['grafanatoken'] and self.connectiondata['monitoring']['grafanaurl']:
             return True
         # should hardware metrics be fetched from prometheus
-        elif 'monitoring' in self.connectiondata and 'prometheus_url' in self.connectiondata['monitoring'] and len(self.connectiondata['monitoring']['prometheus_url']):
+        if 'monitoring' in self.connectiondata and 'prometheus_url' in self.connectiondata['monitoring'] and len(self.connectiondata['monitoring']['prometheus_url']):
             return True
-        else:
-            return False
+        return False
     def isActive(self):
         """True if the connection to the DBMS and its cursor are open."""
         return self.connection is not None and self.cursor is not None
@@ -927,7 +910,7 @@ class dataframehelper():
                 # at least one DBMS does not contribute (because of zero value)
                 bMissingFound = False
                 # mean value (i.e. sum of all values)
-                for c,values in q.items():
+                for c in q:
                     if benchmarker.dbms[c].connectiondata['active']:
                         dbmsname = benchmarker.dbms[c].getName()
                         if dbmsname in df.index:
@@ -1016,7 +999,7 @@ class dataframehelper():
         times1 = dict.fromkeys(cs, list())
         times = {c:[] for c,l in times1.items()}  # noqa: E741
         for i in range(len(qs)):
-            for q,c in enumerate(cs):
+            for c in cs:
                 if c in benchmarker.protocol['query'][str(qs[i]+1)]['durations']:
                     times[c].append(benchmarker.protocol['query'][str(qs[i]+1)]['durations'][c])
                 else:
@@ -1197,7 +1180,7 @@ class dataframehelper():
                 if 'benchmarks' in q and 'statistics' in q['benchmarks'][timer.name]:
                     # there are (some) results for this query
                     stats = q['benchmarks'][timer.name]['statistics']
-                    for j, c in enumerate(connections):
+                    for c in connections:
                         if c not in factors:
                             factors[c] = []
                         if c in stats:
@@ -1208,7 +1191,7 @@ class dataframehelper():
                             factors[c].append(None)
                 else:
                     # there are no results for this (active) query
-                    for j, c in enumerate(connections):
+                    for c in connections:
                         if c not in factors:
                             factors[c] = []
                         factors[c].append(None)
@@ -1309,7 +1292,7 @@ class dataframehelper():
         :return: DataFrame in bytes, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
         # heatmap of resultsize
-        l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
+        l = {i: {c: d.get('received_size_byte', 0) for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
         df = df.T
         df.index = ['Q'+j for i,j in enumerate(df.index)]
@@ -1327,7 +1310,7 @@ class dataframehelper():
         :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); 1.0 is the smallest, NaN for size 0
         """
         # heatmap of (normalized) resultsize
-        l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
+        l = {i: {c: d.get('received_size_byte', 0) for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
         d = df.replace(0, np.nan).min()
         # normalization
@@ -1401,13 +1384,11 @@ class dataframehelper():
             # nothing to add
             if dataframe_collect is not None:
                 return dataframe_collect
-            else:
-                return pd.DataFrame()
+            return pd.DataFrame()
         df = pd.DataFrame(dataframe[column]).rename(columns = {column:alias})
         if dataframe_collect is not None:
             return dataframehelper.merge(dataframe_collect, df)
-        else:
-            return df
+        return df
     @staticmethod
     def getWorkflow(benchmarker):
         """
@@ -1430,14 +1411,8 @@ class dataframehelper():
             clients = ''
             rpc = ''
             for i,step in enumerate(d):
-                if 'connection' in step:
-                    connection = step['connection']
-                else:
-                    connection = ''
-                if 'delay' in step:
-                    delay = step['delay']
-                else:
-                    delay = ''
+                connection = step.get('connection', '')
+                delay = step.get('delay', '')
                 if 'instance' in step:
                     instance = step['instance']
                 if 'docker' in step:
@@ -1456,8 +1431,7 @@ class dataframehelper():
                 workflow[i] = [step['step'], instance, volume, docker, script, connection, delay, clients, rpc]
             df = pd.DataFrame.from_dict(workflow, orient='index', columns=['step', 'instance', 'volume', 'dbms', 'script', 'connection', 'delay', 'clients', 'rpc'])
             return df
-        else:
-            return None
+        return None
 
 
 def findSuccessfulQueriesAllDBMS(benchmarker, numQuery, timer, dbms_filter=[]):  # noqa: B006
@@ -1527,7 +1501,7 @@ def convertToFloat(var):
         if isinstance(var, float):
             return float
         return type(ast.literal_eval(var))
-    except Exception:
+    except Exception:  # noqa: BLE001
         return str
 
 def is_float(value):
@@ -1576,7 +1550,7 @@ def convertToInt(var):
     """
     try:
         return int(var)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return var
 
 
@@ -1614,11 +1588,8 @@ def convert_to_rounded_float_2(var, decimals=2):
         # only a single number is converted (bool too: True and 1 compare equal);
         # other literals stay text, e.g. a description "False," is the tuple (False,)
         if isinstance(evaluated_var, (int, float)):
-            # Convert the evaluated variable to a float and round it
-            rounded_float = round(float(evaluated_var), decimals)
-        else:
-            rounded_float = var
-        return rounded_float
+            return round(float(evaluated_var), decimals)
+        return var
     except (ValueError, SyntaxError):
         # Return the original value if conversion is not possible
         return var
@@ -1689,7 +1660,7 @@ def joinDicts(d1, d2):
     :return: Merged dict
     """
     result = d1.copy()
-    for k, v in d2.items():
+    for k in d2:
         if (k in d1 and isinstance(d1[k], dict)):
             result[k] = joinDicts(d1[k], d2[k])
         else:
@@ -1705,12 +1676,12 @@ def anonymize_dbms(dbms_names):
     """
     if type(dbms_names) == list:  # noqa: E721
         return anonymize_list(dbms_names)
-    elif type(dbms_names) == dict:  # noqa: E721
+    if type(dbms_names) == dict:  # noqa: E721
         return anonymize_dict(dbms_names)
-    elif type(dbms_names) == pd.core.frame.DataFrame:  # noqa: E721
+    if type(dbms_names) == pd.core.frame.DataFrame:  # noqa: E721
         anonymize_dataframe(dbms_names)
         return dbms_names
-    elif type(dbms_names) == str:  # noqa: E721
+    if type(dbms_names) == str:  # noqa: E721
         return dbms.anonymizer[dbms_names]
     return dbms_names
  
@@ -1721,7 +1692,7 @@ def anonymize_list(list_dbms):
     :param list_dbms: Names of connections
     :return: List of names
     """
-    list_mapped = [dbms.anonymizer[l] if l in dbms.anonymizer else l for l in list_dbms]  # noqa: E741
+    list_mapped = [dbms.anonymizer.get(l, l) for l in list_dbms]  # noqa: E741
     return list_mapped
 
 def anonymize_dict(dict_dbms):
@@ -1864,7 +1835,7 @@ def merge_connection_configs(folder, list_connections, problems):
             if not isfile(folder+'/queries.config'):
                 filename = f'{folder}/{connection}/queries.config'
                 copyfile(filename, folder+'/queries.config')
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             problems.append(f"Connection {connection}: cannot merge {filename}: {e}")
             logger.error(problems[-1])
     # no connection name must be doubled

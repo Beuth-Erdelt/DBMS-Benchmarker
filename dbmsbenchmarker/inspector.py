@@ -220,10 +220,7 @@ class inspector():
         # dict of lists of dbms
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
-            if self.benchmarks.anonymize and 'docker_alias' in d:
-                dbms_name = d['docker_alias']
-            else:
-                dbms_name = d['docker']
+            dbms_name = d['docker_alias'] if self.benchmarks.anonymize and 'docker_alias' in d else d['docker']
             if dbms_name not in dbms_list:
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
@@ -237,7 +234,7 @@ class inspector():
         # dict of lists of scripts
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
-            dbms_name = d['script'] if 'script' in d else ''
+            dbms_name = d.get('script', '')
             if dbms_name not in dbms_list:
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
@@ -353,7 +350,7 @@ class inspector():
         dbms_colors={}
         list_colors = []
         num_colorset = 0
-        for i,j in list_connections.items():
+        for j in list_connections.values():
             list_colors.append(list(Color(color_ranges[num_colorset][0]).range_to(Color(color_ranges[num_colorset][1]), len(j))))
             for k,c in enumerate(j):
                 dbms_colors[c] = f'#{int(255*list_colors[num_colorset][k].red):02x}{int(255*list_colors[num_colorset][k].green):02x}{int(255*list_colors[num_colorset][k].blue):02x}'
@@ -370,10 +367,8 @@ class inspector():
         if connection is not None:
             if connection in self.e.evaluation['dbms']:
                 return self.e.evaluation['dbms'][connection]
-            else:
-                return dict()
-        else:
-            return self.e.evaluation['dbms']
+            return dict()
+        return self.e.evaluation['dbms']
     def get_experiment_query_properties(self, numQuery=None):
         """
         Properties of queries as in the evaluation.
@@ -384,8 +379,7 @@ class inspector():
         # dict of query properties
         if numQuery is not None:
             return self.e.evaluation['query'][str(numQuery)]['config']
-        else:
-            return self.e.evaluation['query']
+        return self.e.evaluation['query']
     def get_experiment_workload_properties(self):
         """
         Properties of the workload: name, intro, info, code, connection management.
@@ -430,7 +424,7 @@ class inspector():
         """
         # dataframe of dbms x throughput
         df = self.get_lat(numQuery, name, warmup, cooldown)
-        for i,c in enumerate(df.index):
+        for c in df.index:
             numClients = self.e.evaluation['query'][str(numQuery)]['dbms'][c]['connectionmanagement']['numProcesses']
             df.loc[c] = numClients*1000.0/df.loc[c]
         return df
@@ -493,12 +487,9 @@ class inspector():
         :return: Two DataFrames, one row per original connection: all measures, and their statistics
         """
         dbms_list = {}
-        for connection_nr, connection in self.benchmarks.dbms.items():
+        for connection in self.benchmarks.dbms.values():
             c = connection.connectiondata
-            if 'orig_name' in c:
-                orig_name = c['orig_name']
-            else:
-                orig_name = c['name']
+            orig_name = c['orig_name'] if 'orig_name' in c else c['name']
             if orig_name not in dbms_list:
                 dbms_list[orig_name] = [c['name']]
             else:
@@ -584,22 +575,21 @@ class inspector():
                 return df
             df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
             return pd.DataFrame(df_stat[total_aggregate]).rename(columns = {total_aggregate: "total_"+type+"_"+name})
-        else:
-            df_measures = {}
-            for numQuery in self.get_experiment_queries_successful()[0]:
-                df1,df2=self.get_measures_and_statistics(numQuery+1, type=type, name=name, dbms_filter=dbms_filter, warmup=warmup, cooldown=cooldown, factor_base=factor_base)
-                df_measures[numQuery+1] = (df1.copy())
-            n = len(df1.columns)
-            df_result = pd.DataFrame()
-            for i in range(0,n):
-                df_tmp = pd.DataFrame()
-                for q, df in df_measures.items():
-                    df_tmp.insert(loc=len(df_tmp.columns), column=q, value=df[i])
-                df_tmp = evaluator.dfSubRows(df_tmp, dbms_filter)
-                df_stat = evaluator.addStatistics(df_tmp, drop_nan=False, drop_measures=True)
-                df_result.insert(loc=len(df_result.columns), column=i, value=df_stat[total_aggregate])
-            newframe = df_result.copy()
-            return newframe
+        df_measures = {}
+        for numQuery in self.get_experiment_queries_successful()[0]:
+            df1,df2=self.get_measures_and_statistics(numQuery+1, type=type, name=name, dbms_filter=dbms_filter, warmup=warmup, cooldown=cooldown, factor_base=factor_base)
+            df_measures[numQuery+1] = (df1.copy())
+        n = len(df1.columns)
+        df_result = pd.DataFrame()
+        for i in range(0,n):
+            df_tmp = pd.DataFrame()
+            for q, df in df_measures.items():
+                df_tmp.insert(loc=len(df_tmp.columns), column=q, value=df[i])
+            df_tmp = evaluator.dfSubRows(df_tmp, dbms_filter)
+            df_stat = evaluator.addStatistics(df_tmp, drop_nan=False, drop_measures=True)
+            df_result.insert(loc=len(df_result.columns), column=i, value=df_stat[total_aggregate])
+        newframe = df_result.copy()
+        return newframe
     def get_aggregated_by_connection(self, dataframe, list_connections=[], connection_aggregate='Mean'):  # noqa: B006
         """
         Aggregates the rows of connections, for all connections or per group of connections.
@@ -778,8 +768,7 @@ class inspector():
             df = pd.read_csv(self.benchmarks.path+"/"+filename).T
             df = df.reindex(index=natural_sort(df.index))
             return df.T
-        else:
-            return pd.DataFrame()
+        return pd.DataFrame()
     def get_loading_metrics(self, metric):
         """
         Monitoring metric of the loading phase, from the evaluation.
@@ -990,8 +979,7 @@ class inspector():
             epos = [i for i,t in enumerate(self.benchmarks.timers) if t.name==timername]
             l = self.get_experiment_queries_successful(dbms_filter=dbms_filter)[epos[0]]  # noqa: E741
             return l
-        else:
-            return self.get_experiment_queries_successful(dbms_filter=dbms_filter)
+        return self.get_experiment_queries_successful(dbms_filter=dbms_filter)
     def get_hardware_metrics(self, numQuery, metric, warmup=0, cooldown=0):
         """
         Monitoring metric of a query, one value per second of the query.
@@ -1082,7 +1070,7 @@ class inspector():
         :return: DataFrame
         """
         if window > 0:
-            for i in range(0, number):
+            for _ in range(number):
                 dataframe = dataframe.rolling(window=window, axis=1).mean()
         return dataframe
     def plot_measures(self, dataframe, connection_colors):

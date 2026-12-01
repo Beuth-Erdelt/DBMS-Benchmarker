@@ -18,7 +18,7 @@
 import logging
 import argparse
 
-from dbmsbenchmarker import *  # noqa: F403
+from dbmsbenchmarker import benchmarker
 
 
 def run_benchmarker():
@@ -72,6 +72,6 @@ def run_benchmarker():
     parser.add_argument('-fixs', '--fix-schema', help='replace schema template with fixed name', default='')
     args = parser.parse_args()
     # logging is configured here, not in the library: DEBUG with -d, ERROR with -vn, INFO otherwise
-    logging.basicConfig(level=benchmarker.logging_level_of_command_line(args))  # noqa: F405
+    logging.basicConfig(level=benchmarker.logging_level_of_command_line(args))
     command_args = vars(args)
-    benchmarker.run_cli(command_args)  # noqa: F405
+    benchmarker.run_cli(command_args)

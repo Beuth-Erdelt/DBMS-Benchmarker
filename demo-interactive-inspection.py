@@ -15,7 +15,7 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from dbmsbenchmarker import *  # noqa: F403
+from dbmsbenchmarker import evaluator, inspector, monitor, tools
 
 #import logging
 #logging.basicConfig(level=logging.DEBUG)
@@ -28,7 +28,7 @@ from dbmsbenchmarker import *  # noqa: F403
 resultfolder = "./"
 
 # create evaluation object for result folder
-evaluate = inspector.inspector(resultfolder)  # noqa: F405
+evaluate = inspector.inspector(resultfolder)
 
 # list of all experiments in folder
 evaluate.list_experiments
@@ -49,7 +49,7 @@ evaluate.load_experiment(code)
 
 # hardware metrics
 # list all available metrics
-monitor.metrics.metrics  # noqa: F405
+monitor.metrics.metrics
 
 # get experiment workflow
 df = evaluate.get_experiment_workflow()
@@ -83,8 +83,8 @@ numQuery = 1
 numRun = 0
 
 # show pretty some values
-evaluator.pretty(evaluate.get_experiment_list_connections_by_dbms())  # noqa: F405
-evaluator.pretty(evaluate.get_experiment_connection_properties(connection))  # noqa: F405
+evaluator.pretty(evaluate.get_experiment_list_connections_by_dbms())
+evaluator.pretty(evaluate.get_experiment_connection_properties(connection))
 
 # get all dbms properties
 # address: connection_properties[connection]['name']
@@ -174,7 +174,7 @@ evaluate.get_survey_hostdata()
 # example for merging two dataframes (by index)
 df1 = evaluate.get_survey_monitoring()
 df2 = evaluate.get_survey_hostdata()
-tools.dataframehelper.merge(df1, df2)  # noqa: F405
+tools.dataframehelper.merge(df1, df2)
 
 
 
@@ -200,7 +200,7 @@ evaluate.get_measures_and_statistics(numQuery, type='monitoring', name='total_gp
 # example: filter dbms, ignore 1 warmup
 df1,df2=evaluate.get_measures_and_statistics(6, type='timer', name='run', warmup=1, dbms_filter=list_connections_dbms['MemSQL'])
 # example: add statistics per column
-evaluator.addStatistics(df2.T).T  # noqa: F405
+evaluator.addStatistics(df2.T).T
 
 # get errors for query
 list_errors = evaluate.get_error(numQuery)
@@ -224,7 +224,7 @@ df = evaluate.get_datastorage_df(numQuery, numRun)
 # this only contains results if they differ from data storage 
 df2 = evaluate.get_resultset_df(numQuery, connection, numRun)
 
-inspector.getDifference12(df2,df)  # noqa: F405
+inspector.getDifference12(df2,df)
 
 # get (sql) parameters of a query as dataframe
 df = evaluate.get_parameter_df(numQuery)
@@ -237,7 +237,7 @@ list_received_sizes = evaluate.get_received_sizes(numQuery)
 # restrict to connection
 list_received_sizes[connection]
 # pretty print it
-tools.sizeof_fmt(list_received_sizes[connection])  # noqa: F405
+tools.sizeof_fmt(list_received_sizes[connection])
 
 
 
@@ -248,11 +248,11 @@ tools.sizeof_fmt(list_received_sizes[connection])  # noqa: F405
 
 # collect 3 aggregated metrics for query
 df1, df2 = evaluate.get_measures_and_statistics(numQuery, type='timer', name='run')
-df = tools.dataframehelper.collect(df2, 'Mean', 'timer_run_mean')  # noqa: F405
+df = tools.dataframehelper.collect(df2, 'Mean', 'timer_run_mean')
 df1, df2 = evaluate.get_measures_and_statistics(numQuery, type='timer', name='session')
-df = tools.dataframehelper.collect(df2, 'Mean', 'timer_session_mean', df)  # noqa: F405
+df = tools.dataframehelper.collect(df2, 'Mean', 'timer_session_mean', df)
 df1, df2 = evaluate.get_measures_and_statistics(numQuery, type='throughput', name='session')
-df = tools.dataframehelper.collect(df2, 'Median', 'throughput_session_median', df)  # noqa: F405
+df = tools.dataframehelper.collect(df2, 'Median', 'throughput_session_median', df)
 # show as table and bar chart
 df
 
@@ -337,7 +337,7 @@ fig.show()
 
 # Bar
 df1, df2 = evaluate.get_measures_and_statistics(numQuery, type='timer', name='run')
-df = tools.dataframehelper.collect(df2, 'Mean', 'timer_run_mean')  # noqa: F405
+df = tools.dataframehelper.collect(df2, 'Mean', 'timer_run_mean')
 fig = go.Figure()
 for i in range(len(df.index)):
     t = fig.add_trace(go.Bar(x=[df.index[i]], y=df.iloc[i], name=df.index[i], marker=dict(color=connection_colors[df.index[i]])))

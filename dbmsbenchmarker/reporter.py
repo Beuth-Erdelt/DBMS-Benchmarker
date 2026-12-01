@@ -235,26 +235,24 @@ class printer(reporter):
         data = []
         for c in sorted(self.benchmarker.dbms.keys()):
             # is dbms active and we have data
-            if self.benchmarker.dbms[c].connectiondata['active']:
-                if c in stats_output and c in times_output:
-                    l = list([self.benchmarker.dbms[c].getName()])  # noqa: E741
-                    l.extend(*stats_output[c])
-                    if include_benchmarks:
-                        l.extend(*times_output[c])
-                    data.append(l)
+            if self.benchmarker.dbms[c].connectiondata['active'] and c in stats_output and c in times_output:
+                l = list([self.benchmarker.dbms[c].getName()])  # noqa: E741
+                l.extend(*stats_output[c])
+                if include_benchmarks:
+                    l.extend(*times_output[c])
+                data.append(l)
         # print table
         if not self.benchmarker.output.none:
             print('Q'+str(numQuery)+': '+query.title+" - timerExecution")
             print(tabulate(data,headers=header, tablefmt="grid", floatfmt=".2f"))
             # print errors
             for key, value in self.benchmarker.protocol['query'][str(numQuery)]['errors'].items():
-                if key in self.benchmarker.dbms and self.benchmarker.dbms[key].connectiondata['active']:
-                    if len(value) > 0:
-                        firstpos = value.find(': ')
-                        if firstpos > 0:
-                            print(key + ': ' + value[firstpos:])
-                        else:
-                            print(key + ': ' + value)
+                if key in self.benchmarker.dbms and self.benchmarker.dbms[key].connectiondata['active'] and len(value) > 0:
+                    firstpos = value.find(': ')
+                    if firstpos > 0:
+                        print(key + ': ' + value[firstpos:])
+                    else:
+                        print(key + ': ' + value)
         return data
 
 
@@ -346,7 +344,7 @@ class metricer(reporter):
         :param timer: Timer containing benchmark results
         :return: returns nothing
         """
-        for connectionname, connection in self.benchmarker.dbms.items():
+        for connection in self.benchmarker.dbms.values():
             if connection.hasHardwareMetrics():
                 logger.debug("Hardware metrics for Q"+str(numQuery))
                 metricsReporter = monitor.metrics(self.benchmarker)
@@ -365,10 +363,10 @@ class metricer(reporter):
         # per query
         if not self.per_stream:
             if self.benchmarker.bBatch:
-                range_runs = self.benchmarker.protocol['query'].items()
+                range_runs = self.benchmarker.protocol['query']
             else:
-                range_runs = tqdm(self.benchmarker.protocol['query'].items())
-            for numQuery, protocol in range_runs:
+                range_runs = tqdm(self.benchmarker.protocol['query'])
+            for numQuery in range_runs:
                 query = tools.query(self.benchmarker.queries[int(numQuery)-1])
                 if not query.active:
                     continue
@@ -405,7 +403,7 @@ class metricer(reporter):
                         metrics_dict = connection.connectiondata['monitoring']['metrics']
                     else:
                         metrics_dict = monitor.metrics.metrics
-                    for m, metric in metrics_dict.items():
+                    for m in metrics_dict:
                         logger.debug(f"Metric {m}")
                         monitor.metrics.fetchMetric(query, m, c, connection.connectiondata, time_start, time_end, f'{self.benchmarker.path}/')
 
