@@ -34,7 +34,7 @@ def convertToInt(var):
     """
     try:
         return int(var)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return var
 
 

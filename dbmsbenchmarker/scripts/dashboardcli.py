@@ -67,7 +67,7 @@ def load_experiment(code: str) -> inspector.inspector:  # noqa: F405
     try:
         if evaluate.get_experiment_workload_properties()['code'] != code:
             evaluate.load_experiment(code)
-    except Exception:
+    except Exception:  # noqa: BLE001
         evaluate.load_experiment(code)
     return evaluate
 
@@ -897,7 +897,7 @@ class Graph:
                 if value:
                     try:
                         text = message(numQuery=int(column.replace('Q', '')), connection=index)
-                    except Exception:
+                    except Exception:  # noqa: BLE001
                         text = default
                     df_text.at[index, column] = text
         return df, df_text
@@ -3043,7 +3043,7 @@ def render_favorites_table(code, favorites):
 
         try:
             t_create = time.strftime("%H:%M:%S, %d.%m.%Y", tuple(value.get('t_create')))
-        except Exception:
+        except Exception:  # noqa: BLE001
             t_create = 'None'
 
         d = dict(fav_id=key,
@@ -3228,7 +3228,7 @@ def startup():
     dashboard pod. The port is taken from the environment variable ``PORT`` (default 8050), the interface from
     ``--host`` (default 127.0.0.1, see check_server_settings()).
     """
-    global app, preview, evaluate
+    global app, preview, evaluate  # noqa: PLW0603
     logging.basicConfig(level=logging.ERROR)
 
 

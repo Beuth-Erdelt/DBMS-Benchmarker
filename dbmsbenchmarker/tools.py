@@ -637,7 +637,7 @@ class dbms():
                 self.connectiondata['driverversion'] = self.driverversion
                 if not self.quiet:
                     logger.info(f"Connected to {self.product} version {self.version} using {self.driver} version {self.driverversion}")
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.info("Product and version not implemented in JDBC driver {}".format(self.connectiondata['JDBC']['jar']))
             else:
                 pass
@@ -1501,7 +1501,7 @@ def convertToFloat(var):
         if isinstance(var, float):
             return float
         return type(ast.literal_eval(var))
-    except Exception:
+    except Exception:  # noqa: BLE001
         return str
 
 def is_float(value):
@@ -1550,7 +1550,7 @@ def convertToInt(var):
     """
     try:
         return int(var)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return var
 
 
@@ -1835,7 +1835,7 @@ def merge_connection_configs(folder, list_connections, problems):
             if not isfile(folder+'/queries.config'):
                 filename = f'{folder}/{connection}/queries.config'
                 copyfile(filename, folder+'/queries.config')
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             problems.append(f"Connection {connection}: cannot merge {filename}: {e}")
             logger.error(problems[-1])
     # no connection name must be doubled

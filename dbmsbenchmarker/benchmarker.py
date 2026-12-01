@@ -371,7 +371,7 @@ def explain_value_to_text(value):
         if callable(method):
             try:
                 return str(method())
-            except Exception:
+            except Exception:  # noqa: BLE001
                 # a Java exception from the driver object; try the next method, then str()
                 pass
     return str(value)
@@ -407,7 +407,7 @@ def run_query(connection, queryString, query, workername, output):
             print(workername+"execution [ms]: "+str(result.durationExecute))
         if query.withData and len(queryString) != 0:
             fetch_result(connection, query, workername, output, result)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(workername+f'Caught an error: {str(e)}')
         result.error = f'{workername}: {e}'
         # heuristic: classify as a (statement) timeout if a timeout is configured and the
@@ -454,7 +454,7 @@ def fetch_result(connection, query, workername, output, result):
         meta_data = connection.cursor._rs.getMetaData()
         column_count = meta_data.getColumnCount()
         result.columnnames = [[meta_data.getColumnLabel(i).upper() for i in range(1, column_count + 1)]]
-    except Exception:
+    except Exception:  # noqa: BLE001
         # any Java or driver error reading the metadata:
         # take the column names as provided directly
         result.columnnames = [[i[0].upper() for i in connection.cursor.description]]
@@ -506,7 +506,7 @@ def explain_query(connection, queryString, explainTemplates, workername, output,
                 if store:
                     rows = "\n".join(" | ".join(explain_value_to_text(v) for v in row) for row in explainData)
                     explainText += f"EXPLAIN: {explainQuery}\n{rows}\n"
-            except Exception as explainException:
+            except Exception as explainException:  # noqa: BLE001
                 if output.explain:
                     print(workername+"EXPLAIN failed: "+str(explainException))
                 if store:
