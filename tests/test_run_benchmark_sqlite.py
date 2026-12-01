@@ -164,6 +164,25 @@ class RunBenchmarkTest(unittest.TestCase):
         stored = [f for f in os.listdir(self.pool.path) if '_resultset_complete_' in f]
         self.assertIn('query_1_resultset_complete_SQLite-A.pickle', stored)
 
+    def test_summary_of_the_evaluation(self):
+        experiment = benchmarker.benchmarker(result_path=self.single.path, batch=True,
+                                             output=benchmarker.OutputOptions(none=True))
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+            experiment.getConfig()
+            experiment.readBenchmarks()
+            benchmarker.run_evaluation(experiment, show_query_statistics=True, skip_component_metrics=True)
+        summary = printed.getvalue()
+        self.assertIn('Limited to: [\'SQLite-A\', \'SQLite-B\']', summary)
+        self.assertIn('### Errors (failed queries): 2\n', summary)
+        self.assertRegex(summary, r'Missing table +True +True')
+        self.assertIn('### Warnings (result mismatch): 5\n', summary)
+        self.assertRegex(summary, r'Count customers +False +True')
+        self.assertIn('### Queries per Hour (only successful) [QpH] - Sum per DBMS', summary)
+        self.assertIn('### Queries per Hour (only successful) [QpH] - (max end - min start)', summary)
+        self.assertIn('Q1: Count customers\n', summary)
+        self.assertTrue(summary.rstrip().endswith('Experiment 1700000001 has been finished'))
+
     def test_sizes_and_storage(self):
         for experiment in [self.single, self.pool]:
             protocol = self.query(experiment, 1)
