@@ -19,6 +19,7 @@ from statistics import mean, median, stdev
 import numpy as np
 import jaydebeapi
 from timeit import default_timer #as timer
+import time
 import pandas as pd
 import logging
 import math
@@ -513,6 +514,9 @@ def formatDuration(ms):
     return s
 
 
+class DBMSNotReachable(ConnectionError):
+    """The DBMS did not accept a connection within the time to wait for it (e.g. it is restarting)."""
+
 
 class dbms():
     """
@@ -703,6 +707,56 @@ class dbms():
         if self.connection is not None:
             self.connection.close()
             self.connection = None
+    def isAlive(self, timeout=5):
+        """
+        Whether the connection can still be used: JDBC isValid(), or not isClosed() if the driver has no isValid().
+        A connection of a driver that has neither counts as alive.
+
+        :param timeout: Seconds isValid() may take
+        :return: False if there is no connection or it is broken
+        """
+        if self.connection is None:
+            return False
+        jconn = self.connection.jconn
+        try:
+            return bool(jconn.isValid(timeout))
+        except Exception:  # noqa: BLE001
+            # a Java error of a driver without isValid()
+            pass
+        try:
+            return not jconn.isClosed()
+        except Exception:  # noqa: BLE001
+            return True
+    def reconnect(self, max_wait, sleep=time.sleep, clock=default_timer):
+        """
+        Closes the connection and connects again, retrying with growing pauses (1 s, doubled up to 30 s) until it
+        works or max_wait seconds have passed. There is at least one attempt.
+
+        :param max_wait: Seconds to wait at most for the DBMS
+        :param sleep: Function that sleeps (tests replace it)
+        :param clock: Function that gives seconds (tests replace it)
+        :return: Seconds waited until connected
+        :raises DBMSNotReachable: If the DBMS did not accept a connection in time
+        """
+        try:
+            self.disconnect()
+        except Exception:  # noqa: BLE001
+            # closing a broken connection may fail; it is dropped anyway
+            self.connection = None
+        self.cursor = None
+        start = clock()
+        pause = 1.0
+        while True:
+            try:
+                self.connect()
+                return clock() - start
+            except Exception as e:  # noqa: BLE001
+                waited = clock() - start
+                if waited + pause > max_wait:
+                    raise DBMSNotReachable(f'{self.getName()}: no connection after {waited:.0f} s: {e}') from e
+                logger.info(f"{self.getName()}: no connection after {waited:.0f} s, next attempt in {pause:.0f} s: {e}")
+                sleep(pause)
+                pause = min(2 * pause, 30.0)
     def getName(self):
         """
         Returns name of dbms, or alias if anonymous.

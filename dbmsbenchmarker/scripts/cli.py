@@ -70,6 +70,7 @@ def run_benchmarker():
     parser.add_argument('-wln', '--workload-name', help='meta data: name of workload', default='')
     parser.add_argument('-fixdb', '--fix-database', help='replace database template with fixed name', default='')
     parser.add_argument('-fixs', '--fix-schema', help='replace schema template with fixed name', default='')
+    parser.add_argument('-rw', '--reconnect-wait', help='seconds to wait for the DBMS when a connection is broken after a failed query (e.g. the DBMS restarted), then reconnect; 0 does not reconnect', type=float, default=300)
     args = parser.parse_args()
     # logging is configured here, not in the library: DEBUG with -d, ERROR with -vn, INFO otherwise
     logging.basicConfig(level=benchmarker.logging_level_of_command_line(args))
