@@ -253,7 +253,8 @@ class singleRunOutput:
         self.columnnames = []
         self.size = 0
         self.explain = ''
-        pass
+        # the run failed and its connection is broken (e.g. the DBMS restarted)
+        self.connectionBroken = False
 
 
 
@@ -302,6 +303,8 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         if len(result.error) > 0:
             # a failed run has no connection time, nor have the following runs
             durationConnect = 0
+            # only a broken connection makes the benchmarker wait for the DBMS before the next query
+            result.connectionBroken = not connection.isAlive()
         # EXPLAIN plans are constant across immediate repetitions of the same query, so
         # storing (as opposed to printing) only ever runs it once, on the very first run.
         storeExplain = output.store_explain and numRun == 0
@@ -323,7 +326,8 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
 def wait_for_dbms(connectiondata, max_wait):
     """
     Waits until the DBMS accepts a connection, with a probe connection that is closed again. Runs in a process of
-    its own, so that the benchmarker process does not start a JVM before it forks the processes of the runs.
+    its own, so that the benchmarker process does not start a JVM before it forks the processes of the runs. The
+    process is spawned, not forked: a fork of a process that runs a JVM can hang in the JVM (#315).
 
     :param connectiondata: Data about the connection
     :param max_wait: Seconds to wait at most
@@ -1363,9 +1367,9 @@ class benchmarker():
                 # we have a global connection
                 self.timerConnect.skipTimer(numQuery, query, connectionname)
             elif not query.withConnect:
-                # we do not benchmark connection time, so we connect directly and once
+                # we do not benchmark connection time; the runs connect in their processes (#315: a connection
+                # here would start a JVM in this process before it forks them)
                 self.timerConnect.skipTimer(numQuery, query, connectionname)
-                self.connectDBMS(c)
             else:
                 self.timerConnect.startTimer(numQuery, query, connectionname)
             # it is a query template
@@ -1394,9 +1398,9 @@ class benchmarker():
             self.timerTransfer.time_c = l_transfer
             protocol['durations'][c] = durationBenchmark
             protocol['errors'][c] = error
-            if len(error):
+            if any(result.connectionBroken for result in lists):
                 self.connection_suspect.add(c)
-            else:
+            if not len(error):
                 self.connection_given_up.discard(c)
             if query.storeData != False:  # noqa: E712
                 l_data, l_size = self.processResultSets(numQuery, connectionname, query, l_data, l_columnnames)
@@ -1544,7 +1548,9 @@ class benchmarker():
                 broken = [connection for connection in self.activeConnections if not connection.isAlive()]
                 waited = max([connection.reconnect(max_wait) for connection in broken], default=None)
             else:
-                with mp.Pool(processes=1, initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
+                # spawned: a fork of this process can hang if it runs a JVM (#315)
+                with mp.get_context('spawn').Pool(processes=1, initializer=init_worker_logging,
+                                                  initargs=(worker_logging_level(),)) as pool:
                     try:
                         waited = pool.apply(wait_for_dbms, (self.dbms[connectionname].connectiondata, max_wait))
                     finally:

@@ -425,12 +425,12 @@ The first `connectionmanagement` options set global values valid for all DBMS. T
 
 #### Broken Connections
 
-A connection can break during a stream, for example when the DBMS is killed for lack of memory and restarts. After a query with an error, the benchmarker checks the connection before the next query (with the JDBC method isValid). If it is broken, it connects again and waits for the DBMS, with growing pauses of up to 30 seconds, at most `-rw` seconds (default 300). The query that failed stays an error; the following queries are measured again.
+A connection can break during a stream, for example when the DBMS is killed for lack of memory and restarts. After a run with an error, the benchmarker checks its connection (with the JDBC method isValid). If it is broken, it connects again before the next query and waits for the DBMS, with growing pauses of up to 30 seconds, at most `-rw` seconds (default 300). The query that failed stays an error; the following queries are measured again.
 
   * The wait comes before the next query starts, so it is in no time of a query (run times, `durations`). It is in the time span of the stream, for example in the queries per hour computed from the first start to the last end.
   * Each reconnect is stored in the protocol, at `total`, `<connection>`, `reconnects`: the query before which it reconnected, the time, the seconds waited and, if the DBMS did not come back in time, the error. The summary lists them.
   * If the DBMS does not come back in time, that query fails, and the following queries try once to connect, without waiting again.
-  * Without `singleConnection` every batch of runs opens its own connection; after a query with an error, a probe connection waits for the DBMS in the same way.
+  * Without `singleConnection` every batch of runs opens its own connection; after a broken connection, a probe connection in a new process waits for the DBMS in the same way. An error with an intact connection (e.g. a missing table) starts no probe.
   * Measurements after a reconnect ran on a restarted DBMS (e.g. with empty caches) and are not comparable to those before.
   * `-rw 0` switches this off: a broken connection then stays broken for the rest of the stream.
 
