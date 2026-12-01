@@ -45,15 +45,19 @@ class FakeJavaValue:
 class FakeConnection:
     """A connection of tools.dbms; fails on statements that contain 'fail'."""
 
-    def __init__(self, metadata=True, slow_fail=False):
+    def __init__(self, metadata=True, slow_fail=False, alive=True):
         self.executed = []
         self.metadata = metadata
         self.slow_fail = slow_fail
+        self.alive = alive
         self.cursor = None
         self.disconnected = False
 
     def connect(self):
         pass
+
+    def isAlive(self):
+        return self.alive
 
     def openCursor(self):
         self.cursor = mock.Mock(description=[('id',), ('value',)])
@@ -207,6 +211,15 @@ class SingleRunTest(unittest.TestCase):
         # no EXPLAIN after an error that is not a timeout
         self.assertEqual(first.explain, '')
         self.assertIn('numRun 1: Caught an error: statement failed', output)
+        # the connection is intact: the benchmarker does not wait for the DBMS (#315)
+        self.assertFalse(first.connectionBroken)
+
+    def test_error_with_a_broken_connection(self):
+        results, _, _, _ = run(query_config('SELECT fail'), FakeConnection(alive=False))
+        self.assertEqual([result.connectionBroken for result in results], [True, True])
+        # a successful run does not check its connection
+        results, _, _, _ = run(query_config(), FakeConnection(alive=False))
+        self.assertEqual([result.connectionBroken for result in results], [False, False])
 
 
 class ExplainTest(unittest.TestCase):

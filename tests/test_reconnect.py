@@ -11,6 +11,7 @@ Run from the repository root: python -m unittest tests.test_reconnect
 import contextlib
 import io
 import json
+import multiprocessing
 import os
 import shutil
 import sys
@@ -207,6 +208,8 @@ class WaitForDBMSTest(unittest.TestCase):
         b.connection_suspect.add('A')
         calls = []
 
+        contexts = []
+
         class Pool:
             def __init__(self, processes, initializer=None, initargs=()):
                 pass
@@ -226,8 +229,13 @@ class WaitForDBMSTest(unittest.TestCase):
 
             def join(self):
                 calls.append('join')
-        with mock.patch.object(benchmarker.mp, 'Pool', Pool):
+        def get_context(method):
+            contexts.append(method)
+            return SimpleNamespace(Pool=Pool)
+        with mock.patch.object(benchmarker.mp, 'get_context', get_context):
             b.waitForDBMS(5, 'A', SimpleNamespace(singleConnection=False))
+        # spawned: a fork of a process with a JVM can hang (#315)
+        self.assertEqual(contexts, ['spawn'])
         # the process must end by itself: a JVM ignores terminate()
         self.assertEqual(calls, [(benchmarker.wait_for_dbms, ({'name': 'A'}, 300)), 'close', 'join'])
         self.assertEqual(b.protocol['total']['A']['reconnects'][0]['waited_s'], 42.0)
@@ -280,6 +288,9 @@ QUERIES = [
     {'title': 'Breaks the connection', 'query': 'SELECT 1 AS broken', 'numRun': 2},
     {'title': 'Count orders', 'query': 'SELECT COUNT(*) AS c FROM orders', 'numRun': 2},
 ]
+# without singleConnection, each query runs in a process of a pool
+QUERIES_POOL = [QUERIES[0], {'title': 'Missing table', 'query': 'SELECT * FROM missing_table', 'numRun': 2},
+                QUERIES[2], QUERIES[1], QUERIES[2]]
 
 
 def execute_and_break(original):
@@ -313,6 +324,11 @@ class BrokenConnectionSQLiteTest(unittest.TestCase):
             file.write(pformat(connections))
         with open(cls.config + '/queries.config', 'w') as file:
             file.write(json.dumps({'name': 'reconnect', 'queries': QUERIES}))
+        cls.config_pool = cls.folder + '/config-pool'
+        shutil.copytree(cls.config, cls.config_pool)
+        with open(cls.config_pool + '/queries.config', 'w') as file:
+            file.write(json.dumps({'name': 'reconnect', 'queries': QUERIES_POOL, 'connectionmanagement': {
+                'timeout': 60, 'numProcesses': 1, 'runsPerConnection': 0, 'singleConnection': False}}))
         cls.results = cls.folder + '/results'
         os.makedirs(cls.results)
 
@@ -320,17 +336,18 @@ class BrokenConnectionSQLiteTest(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.folder, ignore_errors=True)
 
-    def run_stream(self, code, **kwargs):
+    def run_stream(self, code, config=None, **kwargs):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
                 mock.patch.object(tools.dbms, 'executeQuery', execute_and_break(tools.dbms.executeQuery)):
             experiment = benchmarker.benchmarker(result_path=self.results, code=code, batch=True,
                                                  output=benchmarker.OutputOptions(none=True), **kwargs)
-            experiment.getConfig(self.config)
+            experiment.getConfig(config or self.config)
             experiment.runBenchmarks()
         return experiment
 
     def errors(self, experiment):
-        return [bool(experiment.protocol['query'][str(i)]['errors']['SQLite']) for i in range(1, len(QUERIES) + 1)]
+        return [bool(query['errors']['SQLite']) for _, query in sorted(experiment.protocol['query'].items(),
+                                                                       key=lambda item: int(item[0]))]
 
     def test_reconnects_before_the_next_query(self):
         for code, working in [(1700000011, 'query'), (1700000012, 'connection')]:
@@ -343,6 +360,20 @@ class BrokenConnectionSQLiteTest(unittest.TestCase):
                 # it is stored for the evaluation
                 with open(f'{self.results}/{code}/protocol.json') as file:
                     self.assertEqual(json.load(file)['total']['SQLite']['reconnects'], [record])
+
+    @unittest.skipUnless(multiprocessing.get_start_method() == 'fork', 'the processes of the runs must inherit the '
+                         'patch that breaks the connection')
+    def test_without_single_connection_a_spawned_probe_waits(self):
+        # this process runs a JVM (the other tests of this class): a forked probe could hang in it (#315)
+        self.run_stream(1700000014, working='connection')
+        with mock.patch.object(benchmarker.mp, 'get_context', wraps=benchmarker.mp.get_context) as get_context:
+            experiment = self.run_stream(1700000015, config=self.config_pool, working='connection')
+        self.assertEqual(self.errors(experiment), [False, True, False, True, False])
+        # only the broken connection starts a probe, not the missing table
+        self.assertEqual(get_context.call_args_list, [mock.call('spawn')])
+        self.assertTrue(experiment.timerExecution.checkForSuccessfulBenchmarks(5, 'SQLite'))
+        # the DBMS answered the probe at once: nothing to record
+        self.assertNotIn('reconnects', experiment.protocol['total']['SQLite'])
 
     def test_without_reconnect_the_later_queries_fail(self):
         experiment = self.run_stream(1700000013, working='connection', reconnect_wait=0)

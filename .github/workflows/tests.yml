@@ -20,6 +20,8 @@ jobs:
 
   unittest:
     runs-on: ubuntu-latest
+    # a run takes about 5 minutes; a test that hangs (e.g. #315) fails it instead of blocking for 6 hours
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
