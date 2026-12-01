@@ -842,202 +842,162 @@ class Graph:
         :return: preset figure and the underlying DataFrame
         """
         if 'heatmap' in self.preset:
-            df_text = None
+            df, df_text = self.heatmap_of_preset(e)
+            return self.render_go_heatmap(df, df_text), df
+        if self.preset == 'barchart_run_drill':
+            return self.render_run_drilldown(e)
+        if self.preset == 'barchart_ingestion_time':
+            return self.render_ingestion_time(e)
+        raise PreventUpdate
 
-            if self.preset in ['heatmap_result_set_size', 'heatmap_total_time']:
+    def filter_query_and_connections(self, df: pd.DataFrame) -> pd.DataFrame:
+        """
+        The column of the query (if one is selected) and the rows of the selected connections (if any) of a
+        DataFrame with one row per connection and one column per query (Q1, ...).
+        """
+        if self.query_id:
+            df = df[[f'Q{self.query_id}']]
+        if self.connection_ids:
+            df = df[df.index.isin(self.connection_ids)]
+        return df
 
-                if self.preset == 'heatmap_result_set_size':
-                    df = e.get_total_resultsize_normalized()
+    def heatmap_of_preset(self, e: inspector.inspector) -> (pd.DataFrame, pd.DataFrame):  # noqa: F405
+        """
+        Data of a heatmap preset: result set sizes, total times, errors, warnings, or latency, throughput and run
+        time of the queries (which set type and name).
 
-                elif self.preset == 'heatmap_total_time':
-                    df = e.get_total_times(self.connection_ids)
-
-                if self.query_id:
-                    df = df[[f'Q{self.query_id}']]
-                if self.connection_ids:
-                    df = df[df.index.isin(self.connection_ids)]
-
-                if self.connection_aggregate is not None:
-                    df = self.calculate_connection_aggregate(df, e)
-
-            elif self.preset in ['heatmap_errors', 'heatmap_warnings']:
-
-                self.annotated = False
-
-                if self.preset == 'heatmap_errors':
-                    df = e.get_total_errors().replace({False: 0, True: 1})
-
-                    if self.query_id:
-                        df = df[[f'Q{self.query_id}']]
-
-                    if self.connection_ids:
-                        df = df[df.index.isin(self.connection_ids)]
-
-                    df_text = df.replace({0: '', 1: 'error'})
-
-                    for index, row in df_text.iterrows():
-                        for column, value in row.items():
-                            if value:
-                                try:
-                                    numQuery = int(column.replace('Q', ''))
-                                    error = e.get_error(numQuery=numQuery, connection=index)
-                                except Exception:
-                                    error = 'ERROR'
-
-                                df_text.at[index, column] = error
-
-
-                elif self.preset == 'heatmap_warnings':
-                    df = e.get_total_warnings()#.replace({False: 0, True: 1})
-
-                    if self.query_id:
-                        df = df[[f'Q{self.query_id}']]
-
-                    if self.connection_ids:
-                        df = df[df.index.isin(self.connection_ids)]
-
-                    df_text = df.replace({False: '', True: 'warning'})
-                    df = df.replace({False: 0, True: 1})
-
-                    for index, row in df_text.iterrows():
-                        for column, value in row.items():
-                            if value:
-                                try:
-                                    numQuery = int(column.replace('Q', ''))
-                                    warning = e.get_warning(numQuery=numQuery, connection=index)
-                                except Exception:
-                                    warning = 'WARNING'
-
-                                df_text.at[index, column] = warning
-
-
-            elif self.preset == 'heatmap_latency_run':
-
-                self.type = 'latency'
-                self.name = 'run'
-                df = self.calculate_df(e=e)
-
-            elif self.preset == 'heatmap_throughput_run':
-
-                self.type = 'throughput'
-                self.name = 'run'
-                df = self.calculate_df(e=e)
-
-            elif self.preset == 'heatmap_timer_run_factor':
-
-                self.type = 'timer'
-                self.name = 'run'
-                df = self.calculate_df(e=e)
-
-            fig = self.render_go_heatmap(df, df_text)
-
-        elif self.preset == 'barchart_run_drill':
-
-            if self.total_aggregate is None and self.query_id is None:
-                raise PreventUpdate
-
-            timer = ['execution', 'datatransfer', 'connection']
-            df = pd.DataFrame()
-
-            if self.query_aggregate is None:
-                raise PreventUpdate
-
-            if self.type is None or self.type == 'monitoring':
-                raise PreventUpdate
-
-            self.total_aggregate = None if self.query_id is not None else self.total_aggregate
-            self.xaxis = 'Connection'
-
-            for name in timer:
-                self.name = name
-                try:
-                    t = self.calculate_df(e=e)
-                except KeyError:
-                    continue
-
-                if self.query_id is not None:
-                    t = t.rename(columns={self.query_aggregate: f'total_timer_{name}'})
-
-                if df.empty:
-                    df = t
-                else:
-                    df = df.join(t)
-
-
-            logging.debug(df)
-
-            #     fig.add_trace(go.Bar(x=df.index,
-            #                          hoverinfo='x+y+text'))
-
-            fig = self.render_go_bar_chart(df, e)
-
-            fig.update_layout(barmode='stack',
-                              xaxis_title='Connection',
-                              yaxis_title='',
-                              legend_title_text='Timer')
-
-        elif self.preset == 'barchart_ingestion_time':
-
-            connections = e.get_experiment_list_connections()
-
-            if self.connection_ids:
-                connections = list(filter(lambda x: x in self.connection_ids, connections))
-
-            load_ms = list(map(lambda x: e.get_experiment_connection_properties(x)['times']['load_ms'], connections))
-            df = pd.DataFrame(load_ms, index=connections, columns=['load_ms'])
-            df = df / 1000
-            df = df.round(decimals=3)
-            df.rename_axis('DBMS')
-            df.index.name = 'DBMS'
-
-            tools.anonymize_dbms(df)  # noqa: F405
-
-            if self.colorby is not None and self.connection_aggregate is None:
-                connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby,
-                                                                                                    self.connection_ids, e,
-                                                                                                    inc_lists=True)
-                name = lambda x: filter_by_connection[x]  # noqa: E731
-                marker_color = lambda x: connection_colors[x]  # noqa: E731
-                showlegend = lambda x: x in legend_connections  # noqa: E731
-                legendgroup = lambda x: filter_by_connection[x]  # noqa: E731
+        :param e: evaluate object
+        :return: DataFrame of the values, and of the texts of the cells (None if the values are shown)
+        """
+        if self.preset in ['heatmap_result_set_size', 'heatmap_total_time']:
+            if self.preset == 'heatmap_result_set_size':
+                df = e.get_total_resultsize_normalized()
             else:
+                df = e.get_total_times(self.connection_ids)
+            df = self.filter_query_and_connections(df)
+            if self.connection_aggregate is not None:
+                df = self.calculate_connection_aggregate(df, e)
+            return df, None
+        if self.preset in ['heatmap_errors', 'heatmap_warnings']:
+            self.annotated = False
+            return self.heatmap_of_messages(e)
+        self.type = {'heatmap_latency_run': 'latency', 'heatmap_throughput_run': 'throughput',
+                     'heatmap_timer_run_factor': 'timer'}[self.preset]
+        self.name = 'run'
+        return self.calculate_df(e=e), None
 
-                name = lambda x: x  # noqa: E731
-                showlegend = lambda x: False  # noqa: E731
-                legendgroup = lambda x: ""  # noqa: E731
+    def heatmap_of_messages(self, e: inspector.inspector) -> (pd.DataFrame, pd.DataFrame):  # noqa: F405
+        """
+        Errors or warnings (preset) per connection and query: 1 where there is one, and its text in the cell.
 
-                # colorby is NOT None, connection_aggregate is NOT None
-                if self.colorby is not None:
-                    df = self.calculate_connection_aggregate(df, e)
-                    connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby,
-                                                                                                        self.connection_ids, e,
-                                                                                                        inc_lists=True)
-                    color_by_filter = {filter_by_connection[x]: connection_colors[x] for x in legend_connections}
-                    marker_color = lambda x: color_by_filter[x]  # noqa: E731
+        :param e: evaluate object
+        :return: DataFrame of 0 and 1, and of the messages
+        """
+        if self.preset == 'heatmap_errors':
+            df = self.filter_query_and_connections(e.get_total_errors().replace({False: 0, True: 1}))
+            df_text = df.replace({0: '', 1: 'error'})
+            message, default = e.get_error, 'ERROR'
+        else:
+            df = self.filter_query_and_connections(e.get_total_warnings())
+            df_text = df.replace({False: '', True: 'warning'})
+            df = df.replace({False: 0, True: 1})
+            message, default = e.get_warning, 'WARNING'
+        for index, row in df_text.iterrows():
+            for column, value in row.items():
+                if value:
+                    try:
+                        text = message(numQuery=int(column.replace('Q', '')), connection=index)
+                    except Exception:
+                        text = default
+                    df_text.at[index, column] = text
+        return df, df_text
 
-                # colorby is None, connection_aggregate is None
-                elif self.connection_aggregate is None:
-                    connection_colors = get_connection_colors(self.colorby, self.connection_ids, e)
-                    marker_color = lambda x: connection_colors[x]  # noqa: E731
+    def render_run_drilldown(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):  # noqa: F405
+        """
+        Preset barchart_run_drill: the run times of the queries (or of the query) stacked by timer execution,
+        datatransfer and connection.
 
-                # colorby is NONE, connection_aggregate is NOT None
-                else:
-                    df = self.calculate_connection_aggregate(df, e)
-                    marker_color = lambda x: None  # noqa: E731
+        :param e: evaluate object
+        :return: figure and the underlying DataFrame
+        """
+        if self.total_aggregate is None and self.query_id is None:
+            raise PreventUpdate
+        if self.query_aggregate is None:
+            raise PreventUpdate
+        if self.type is None or self.type == 'monitoring':
+            raise PreventUpdate
+        self.total_aggregate = None if self.query_id is not None else self.total_aggregate
+        self.xaxis = 'Connection'
+        df = pd.DataFrame()
+        for name in ['execution', 'datatransfer', 'connection']:
+            self.name = name
+            try:
+                t = self.calculate_df(e=e)
+            except KeyError:
+                continue
+            if self.query_id is not None:
+                t = t.rename(columns={self.query_aggregate: f'total_timer_{name}'})
+            df = t if df.empty else df.join(t)
+        logging.debug(df)
+        fig = self.render_go_bar_chart(df, e)
+        fig.update_layout(barmode='stack',
+                          xaxis_title='Connection',
+                          yaxis_title='',
+                          legend_title_text='Timer')
+        return fig, df
 
-            fig = go.Figure()
-            # Not using get_bar_chart because color is used different here
-            for index, row in df.iterrows():
-                fig.add_trace(go.Bar(x=[index],
-                                     y=row.values,
-                                     name=name(index),
-                                     marker_color=marker_color(index),
-                                     showlegend=showlegend(index),
-                                     hoverinfo='x+y',
-                                     legendgroup=legendgroup(index)))
+    def render_ingestion_time(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):  # noqa: F405
+        """
+        Preset barchart_ingestion_time: the loading time of the connections [s], colored by connection or group.
 
-            fig.update_layout(xaxis_title='Connection', yaxis_title='')
-
+        :param e: evaluate object
+        :return: figure and the underlying DataFrame
+        """
+        connections = e.get_experiment_list_connections()
+        if self.connection_ids:
+            connections = list(filter(lambda x: x in self.connection_ids, connections))
+        load_ms = list(map(lambda x: e.get_experiment_connection_properties(x)['times']['load_ms'], connections))
+        df = pd.DataFrame(load_ms, index=connections, columns=['load_ms'])
+        df = df / 1000
+        df = df.round(decimals=3)
+        df.index.name = 'DBMS'
+        tools.anonymize_dbms(df)  # noqa: F405
+        name = lambda x: x  # noqa: E731
+        showlegend = lambda x: False  # noqa: E731
+        legendgroup = lambda x: ""  # noqa: E731
+        if self.colorby is not None and self.connection_aggregate is None:
+            connection_colors, legend_connections, filter_by_connection = get_connection_colors(
+                self.colorby, self.connection_ids, e, inc_lists=True)
+            name = lambda x: filter_by_connection[x]  # noqa: E731
+            marker_color = lambda x: connection_colors[x]  # noqa: E731
+            showlegend = lambda x: x in legend_connections  # noqa: E731
+            legendgroup = lambda x: filter_by_connection[x]  # noqa: E731
+        elif self.colorby is not None:
+            # colorby is NOT None, connection_aggregate is NOT None
+            df = self.calculate_connection_aggregate(df, e)
+            connection_colors, legend_connections, filter_by_connection = get_connection_colors(
+                self.colorby, self.connection_ids, e, inc_lists=True)
+            color_by_filter = {filter_by_connection[x]: connection_colors[x] for x in legend_connections}
+            marker_color = lambda x: color_by_filter[x]  # noqa: E731
+        elif self.connection_aggregate is None:
+            # colorby is None, connection_aggregate is None
+            connection_colors = get_connection_colors(self.colorby, self.connection_ids, e)
+            marker_color = lambda x: connection_colors[x]  # noqa: E731
+        else:
+            # colorby is None, connection_aggregate is NOT None
+            df = self.calculate_connection_aggregate(df, e)
+            marker_color = lambda x: None  # noqa: E731
+        fig = go.Figure()
+        # Not using get_bar_chart because color is used different here
+        for index, row in df.iterrows():
+            fig.add_trace(go.Bar(x=[index],
+                                 y=row.values,
+                                 name=name(index),
+                                 marker_color=marker_color(index),
+                                 showlegend=showlegend(index),
+                                 hoverinfo='x+y',
+                                 legendgroup=legendgroup(index)))
+        fig.update_layout(xaxis_title='Connection', yaxis_title='')
         return fig, df
 
     def render_go(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):  # noqa: F405
