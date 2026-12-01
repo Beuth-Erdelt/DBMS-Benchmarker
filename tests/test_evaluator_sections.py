@@ -6,7 +6,6 @@ reach (optional connection data, prices, hardware metrics).
 
 Run from the repository root: python -m unittest tests.test_evaluator_sections
 """
-import math
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -38,8 +37,7 @@ class TimesOfConnectionTest(unittest.TestCase):
 class MetricsOverQueriesTest(unittest.TestCase):
 
     def test_geometric_means(self):
-        # pins the values as computed so far, which are wrong (#307): the log sums start at 1.0, so the mean has
-        # a factor e^(1/n); throughputs per second and per hour are mixed up
+        # issue #307: the log sums started at 1.0, and throughputs per second and per hour were mixed up
         queries = {1: {'dbms': {'A': {'metrics': {'latency_run_mean_ms': 1000.0, 'throughput_run_total_ps': 2.0,
                                                   'throughput_run_total_ph': 7200.0, 'queuesize_run': 2.0}},
                                 'B': {}}},
@@ -48,11 +46,27 @@ class MetricsOverQueriesTest(unittest.TestCase):
                    3: {'dbms': {'A': {'metrics': {'latency_run_mean_ms': 1e9}}}}}
         result = evaluator.metrics_over_queries(queries, [0, 1])
         self.assertEqual(result['B'], {})
+        self.assertEqual(sorted(result['A']), ['latency_run_mean_ms', 'latency_run_mean_s', 'queuesize_run',
+                                               'throughput_run_total_ph', 'throughput_run_total_ps'])
         a = result['A']
-        self.assertAlmostEqual(a['latency_run_mean_ms'], 2000.0 * math.e ** 0.5, places=6)
-        self.assertAlmostEqual(a['latency_run_mean_s'] * 1000.0, a['latency_run_mean_ms'])
-        self.assertAlmostEqual(a['throughput_run_total_ph'] / 3600.0, a['throughput_run_total_ps'])
-        self.assertAlmostEqual(a['queuesize_run'], 16.0 ** 0.5)
+        self.assertAlmostEqual(a['latency_run_mean_ms'], 2000.0)
+        self.assertAlmostEqual(a['latency_run_mean_s'], 2.0)
+        self.assertAlmostEqual(a['throughput_run_total_ps'], 4.0)
+        self.assertAlmostEqual(a['throughput_run_total_ph'], 14400.0)
+        self.assertAlmostEqual(a['queuesize_run'], 4.0)
+
+    def test_only_one_unit_of_throughput(self):
+        queries = {1: {'dbms': {'A': {'metrics': {'throughput_run_mean_ph': 3600.0}}}},
+                   2: {'dbms': {'A': {'metrics': {'throughput_run_mean_ph': 14400.0}}}}}
+        a = evaluator.metrics_over_queries(queries, [0, 1])['A']
+        self.assertAlmostEqual(a['throughput_run_mean_ph'], 7200.0)
+        self.assertAlmostEqual(a['throughput_run_mean_ps'], 2.0)
+
+    def test_large_values_and_zero(self):
+        # a product of the values would overflow
+        self.assertAlmostEqual(evaluator.geometric_mean([1e200, 1e200, 1e200]) / 1e200, 1.0)
+        self.assertEqual(evaluator.geometric_mean([5.0, 0.0]), 0.0)
+        self.assertAlmostEqual(evaluator.geometric_mean([7.0]), 7.0)
 
 
 class FindNonSerializableTest(unittest.TestCase):

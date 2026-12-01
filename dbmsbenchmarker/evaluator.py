@@ -73,58 +73,54 @@ def times_of_connection(connectiondata, total):
     return times
 
 
-def metrics_over_queries(queries, successful_queries):  # noqa: C901
+def metrics_over_queries(queries, successful_queries):
     """
     Metrics of the connections over the queries all connections ran successfully: geometric means.
 
-    Times are averaged in seconds and given in seconds and milliseconds, throughputs per second and per hour;
-    other metrics are multiplied and the n-th root taken.
+    Times (``_ms``) are given in milliseconds and seconds (``_s``), throughputs (``_ps``, ``_ph``) per second and
+    per hour, both from the same mean.
 
     :param queries: The part ``query`` of the evaluation
     :param successful_queries: Indices (from 0) of the queries all connections ran successfully
     :return: Dict, connection name to dict of metrics (empty if the connection has none)
     """
-    tps = {}
-    num = {}
+    values = {}
     for i, q in queries.items():
         if i-1 not in successful_queries:
             continue
         for c, d in q.get('dbms', {}).items():
-            if c not in tps:
-                tps[c] = {}
-                num[c] = {}
+            values.setdefault(c, {})
             for m, metric in d.get('metrics', {}).items():
-                if m not in tps[c]:
-                    tps[c][m] = 1.0
-                    num[c][m] = 0
-                if '_ms' in m:
-                    tps[c][m] += math.log(metric/1000.) # ms too big numbers
-                elif '_ph' in m:
-                    tps[c][m] += math.log(metric*3600.) # ph too big numbers
-                elif '_ps' in m:
-                    tps[c][m] += math.log(metric/3600.) # ps too big numbers
-                else:
-                    tps[c][m] *= metric
-                num[c][m] += 1
+                values[c].setdefault(m, []).append(metric)
     result = {}
-    for c, t in tps.items():
+    for c, metrics in values.items():
         result[c] = {}
-        for m in t:
-            if '_ps' in m or '_ph' in m or '_ms' in m:
-                # mean of the logarithms
-                mean = math.exp(tps[c][m]/num[c][m])
-            if '_ps' in m:
-                result[c][m.replace('_ps', '_ph')] = mean
-                result[c][m] = mean/3600.
-            elif '_ph' in m:
-                result[c][m.replace('_ph', '_ps')] = mean
-                result[c][m] = mean*3600.
-            elif '_ms' in m:
-                result[c][m.replace('_ms', '_s')] = mean
-                result[c][m] = mean*1000.
+        for m, v in metrics.items():
+            mean = geometric_mean(v)
+            if m.endswith('_ms'):
+                # in seconds and milliseconds
+                result[c][m[:-3] + '_s'] = mean / 1000.
+                result[c][m] = mean
+            elif m.endswith('_ps') or m.endswith('_ph'):
+                # per second and per hour, from the same mean
+                per_second = mean if m.endswith('_ps') else mean / 3600.
+                result[c][m[:-3] + '_ps'] = per_second
+                result[c][m[:-3] + '_ph'] = per_second * 3600.
             else:
-                result[c][m] = math.pow(tps[c][m], 1.0 / num[c][m])
+                result[c][m] = mean
     return result
+
+
+def geometric_mean(values):
+    """
+    Geometric mean of values, by the mean of their logarithms, so that products of many values do not overflow.
+
+    :param values: List of numbers, not negative
+    :return: The geometric mean, 0 if one of the values is 0
+    """
+    if any(value == 0 for value in values):
+        return 0.0
+    return math.exp(sum(math.log(value) for value in values) / len(values))
 
 
 def find_non_serializable(obj, path=""):
