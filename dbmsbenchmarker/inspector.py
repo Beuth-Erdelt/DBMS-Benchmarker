@@ -370,10 +370,8 @@ class inspector():
         if connection is not None:
             if connection in self.e.evaluation['dbms']:
                 return self.e.evaluation['dbms'][connection]
-            else:
-                return dict()
-        else:
-            return self.e.evaluation['dbms']
+            return dict()
+        return self.e.evaluation['dbms']
     def get_experiment_query_properties(self, numQuery=None):
         """
         Properties of queries as in the evaluation.
@@ -384,8 +382,7 @@ class inspector():
         # dict of query properties
         if numQuery is not None:
             return self.e.evaluation['query'][str(numQuery)]['config']
-        else:
-            return self.e.evaluation['query']
+        return self.e.evaluation['query']
     def get_experiment_workload_properties(self):
         """
         Properties of the workload: name, intro, info, code, connection management.
@@ -584,22 +581,21 @@ class inspector():
                 return df
             df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
             return pd.DataFrame(df_stat[total_aggregate]).rename(columns = {total_aggregate: "total_"+type+"_"+name})
-        else:
-            df_measures = {}
-            for numQuery in self.get_experiment_queries_successful()[0]:
-                df1,df2=self.get_measures_and_statistics(numQuery+1, type=type, name=name, dbms_filter=dbms_filter, warmup=warmup, cooldown=cooldown, factor_base=factor_base)
-                df_measures[numQuery+1] = (df1.copy())
-            n = len(df1.columns)
-            df_result = pd.DataFrame()
-            for i in range(0,n):
-                df_tmp = pd.DataFrame()
-                for q, df in df_measures.items():
-                    df_tmp.insert(loc=len(df_tmp.columns), column=q, value=df[i])
-                df_tmp = evaluator.dfSubRows(df_tmp, dbms_filter)
-                df_stat = evaluator.addStatistics(df_tmp, drop_nan=False, drop_measures=True)
-                df_result.insert(loc=len(df_result.columns), column=i, value=df_stat[total_aggregate])
-            newframe = df_result.copy()
-            return newframe
+        df_measures = {}
+        for numQuery in self.get_experiment_queries_successful()[0]:
+            df1,df2=self.get_measures_and_statistics(numQuery+1, type=type, name=name, dbms_filter=dbms_filter, warmup=warmup, cooldown=cooldown, factor_base=factor_base)
+            df_measures[numQuery+1] = (df1.copy())
+        n = len(df1.columns)
+        df_result = pd.DataFrame()
+        for i in range(0,n):
+            df_tmp = pd.DataFrame()
+            for q, df in df_measures.items():
+                df_tmp.insert(loc=len(df_tmp.columns), column=q, value=df[i])
+            df_tmp = evaluator.dfSubRows(df_tmp, dbms_filter)
+            df_stat = evaluator.addStatistics(df_tmp, drop_nan=False, drop_measures=True)
+            df_result.insert(loc=len(df_result.columns), column=i, value=df_stat[total_aggregate])
+        newframe = df_result.copy()
+        return newframe
     def get_aggregated_by_connection(self, dataframe, list_connections=[], connection_aggregate='Mean'):  # noqa: B006
         """
         Aggregates the rows of connections, for all connections or per group of connections.
@@ -778,8 +774,7 @@ class inspector():
             df = pd.read_csv(self.benchmarks.path+"/"+filename).T
             df = df.reindex(index=natural_sort(df.index))
             return df.T
-        else:
-            return pd.DataFrame()
+        return pd.DataFrame()
     def get_loading_metrics(self, metric):
         """
         Monitoring metric of the loading phase, from the evaluation.
@@ -990,8 +985,7 @@ class inspector():
             epos = [i for i,t in enumerate(self.benchmarks.timers) if t.name==timername]
             l = self.get_experiment_queries_successful(dbms_filter=dbms_filter)[epos[0]]  # noqa: E741
             return l
-        else:
-            return self.get_experiment_queries_successful(dbms_filter=dbms_filter)
+        return self.get_experiment_queries_successful(dbms_filter=dbms_filter)
     def get_hardware_metrics(self, numQuery, metric, warmup=0, cooldown=0):
         """
         Monitoring metric of a query, one value per second of the query.

@@ -1750,13 +1750,12 @@ class benchmarker():
                     if i == 0:
                         if (self.fixedQuery is not None and self.fixedQuery != numQuery) or (self.fixedConnection is not None and self.fixedConnection != connectionname):
                             continue
-                        else:
-                            if not self.output.none:
-                                logger.info(f"More active connections from {len(connectionpool[connectionname])} to {numProcesses} for {connectionname}")
-                            connectionpool[connectionname].append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
-                            if not self.output.none:
-                                logger.info("Establish global connection #"+str(i))
-                            connectionpool[connectionname][i].connect()
+                        if not self.output.none:
+                            logger.info(f"More active connections from {len(connectionpool[connectionname])} to {numProcesses} for {connectionname}")
+                        connectionpool[connectionname].append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
+                        if not self.output.none:
+                            logger.info("Establish global connection #"+str(i))
+                        connectionpool[connectionname][i].connect()
                     self.activeConnections = connectionpool[connectionname]
                 # run benchmark, current query and connection
                 bBenchmarkDoneForThisQuery = self.runBenchmark(numQuery, connectionname)
@@ -1821,13 +1820,12 @@ class benchmarker():
                 i = 0
                 if (self.fixedConnection is not None and self.fixedConnection != connectionname):
                     continue
-                else:
-                    if not self.output.none:
-                        logger.info(f"More active connections from {len(self.activeConnections)} to {numProcesses} for {connectionname}")
-                    self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
-                    if not self.output.none:
-                        logger.info("Establish global connection #"+str(i))
-                    self.activeConnections[i].connect()
+                if not self.output.none:
+                    logger.info(f"More active connections from {len(self.activeConnections)} to {numProcesses} for {connectionname}")
+                self.activeConnections.append(tools.dbms(self.dbms[connectionname].connectiondata, quiet=self.output.none))
+                if not self.output.none:
+                    logger.info("Establish global connection #"+str(i))
+                self.activeConnections[i].connect()
             # work queries
             for numQuery in ordered_list_of_queries:
                 bBenchmarkDone = self.runBenchmark(numQuery, connectionname)
@@ -2132,8 +2130,7 @@ class benchmarker():
         """
         if connection is None:
             return self.protocol['query'][str(query)]['errors']
-        else:
-            return self.protocol['query'][str(query)]['errors'][connection]
+        return self.protocol['query'][str(query)]['errors'][connection]
     def getWarning(self, query, connection=None):
         """
         Warnings of a query, e.g. a result set that differs from that of the other connections.
@@ -2144,8 +2141,7 @@ class benchmarker():
         """
         if connection is None:
             return self.protocol['query'][str(query)]['warnings']
-        else:
-            return self.protocol['query'][str(query)]['warnings'][connection]
+        return self.protocol['query'][str(query)]['warnings'][connection]
     def getExplain(self, query, connection=None):
         """
         Query plans (EXPLAIN) of a query; only collected with ``-se``.
@@ -2156,8 +2152,7 @@ class benchmarker():
         """
         if connection is None:
             return self.protocol['query'][str(query)]['explain']
-        else:
-            return self.protocol['query'][str(query)]['explain'][connection]
+        return self.protocol['query'][str(query)]['explain'][connection]
     def printErrors(self):
         """Prints the error messages of every active query."""
         for numQuery in range(1, len(self.queries)+1):

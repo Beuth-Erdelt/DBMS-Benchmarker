@@ -152,36 +152,35 @@ def get_connection_colors(color_by: str, filter_connections: list, e: inspector.
     if not inc_lists:
         return tools.anonymize_dbms(connection_colors)  # noqa: F405
 
+    # filter connections_by_filter_sorted (the value lists)
+    connections_by_filter_sorted_filtered = dict()
+    if filter_connections:
+        # loop through connections_by_filter_sorted and filter the connections lists based on input connections
+        for filter_ in connections_by_filter_sorted:
+            if connections_by_filter_sorted[filter_]:
+                connections_filtered = list(filter(lambda c: c in filter_connections, connections_by_filter_sorted[filter_]))
+                if connections_filtered:
+                    connections_by_filter_sorted_filtered[filter_] = connections_filtered
     else:
-        # filter connections_by_filter_sorted (the value lists)
-        connections_by_filter_sorted_filtered = dict()
-        if filter_connections:
-            # loop through connections_by_filter_sorted and filter the connections lists based on input connections
-            for filter_ in connections_by_filter_sorted:
-                if connections_by_filter_sorted[filter_]:
-                    connections_filtered = list(filter(lambda c: c in filter_connections, connections_by_filter_sorted[filter_]))
-                    if connections_filtered:
-                        connections_by_filter_sorted_filtered[filter_] = connections_filtered
-        else:
-            # no filter necessary
-            connections_by_filter_sorted_filtered = connections_by_filter_sorted
+        # no filter necessary
+        connections_by_filter_sorted_filtered = connections_by_filter_sorted
 
-        # create legend_connections list and filter_by_connection dictionary
-        if color_by is None:
-            legend_connections = None
-            filter_by_connection = None
+    # create legend_connections list and filter_by_connection dictionary
+    if color_by is None:
+        legend_connections = None
+        filter_by_connection = None
 
-        else:
-            # use central connection for each filter in legend
-            legend_connections = [connections[int(len(connections) / 2 - 0.5)]
-                                  for filter_, connections in connections_by_filter_sorted_filtered.items()]
+    else:
+        # use central connection for each filter in legend
+        legend_connections = [connections[int(len(connections) / 2 - 0.5)]
+                              for filter_, connections in connections_by_filter_sorted_filtered.items()]
 
-            # "reverse" the connections_by_filter_sorted_filtered dict to
-            # receive a dict with connection names as key and their filter as value.
-            filter_by_connection = dict()
-            for filter_, connections in connections_by_filter_sorted_filtered.items():
-                for c in connections:
-                    filter_by_connection[c] = filter_
+        # "reverse" the connections_by_filter_sorted_filtered dict to
+        # receive a dict with connection names as key and their filter as value.
+        filter_by_connection = dict()
+        for filter_, connections in connections_by_filter_sorted_filtered.items():
+            for c in connections:
+                filter_by_connection[c] = filter_
 
     return tools.anonymize_dbms(connection_colors), tools.anonymize_dbms(legend_connections), tools.anonymize_dbms(filter_by_connection)  # noqa: F405
 
@@ -396,7 +395,7 @@ class Graph:
                 # raw data not supported yet
                 raise PreventUpdate
 
-            elif self.total_aggregate is None:
+            if self.total_aggregate is None:
                 df = e.get_aggregated_query_statistics(**config)
 
             else:
@@ -1012,7 +1011,7 @@ class Graph:
         if self.graph_type is None:
             raise PreventUpdate
 
-        elif self.graph_type == 'Preset':
+        if self.graph_type == 'Preset':
             if self.preset == '':
                 raise PreventUpdate
 
@@ -1217,12 +1216,11 @@ def load_code_from_session(modified_timestamp, exp_table_data, exp_selected_rows
     if code == -1:
         return []
 
-    else:
-        # Prevent update if exp_selected_rows already set
-        if exp_selected_rows is None or exp_selected_rows == []:
-            for index, row in enumerate(exp_table_data):
-                if row['code'] == code:
-                    return [index]
+    # Prevent update if exp_selected_rows already set
+    if exp_selected_rows is None or exp_selected_rows == []:
+        for index, row in enumerate(exp_table_data):
+            if row['code'] == code:
+                return [index]
 
     raise PreventUpdate
 
@@ -1282,13 +1280,12 @@ def toggle_select_experiment_overlay(nc1, nc2, nc3, selected_rows):
     if 'table_experiment_preview.selected_rows' in callback_context:
         if selected_rows:
             return dict(height='0%')
-        else:
-            return dict(height='100%')
-
-    elif callback_context == ['btn_toggle_experiment_overlay.n_clicks']:
         return dict(height='100%')
 
-    elif callback_context == ['experiment_overlay.n_clicks']:
+    if callback_context == ['btn_toggle_experiment_overlay.n_clicks']:
+        return dict(height='100%')
+
+    if callback_context == ['experiment_overlay.n_clicks']:
         return dict(height='0%')
 
     raise PreventUpdate
@@ -1367,11 +1364,10 @@ def filter_query(btn_deselect_query, active_graph, code, store_dashboard_config,
                 selected_queries = [combined_dict[str(index)]['query_index'] for index in active_graph]
                 if all(el == selected_queries[0] for el in selected_queries):
                     return selected_queries[0]
-                else:
-                    return []
-            else:  # single active graph -> load query selection from dashboard config or signal_add_graph
-                combined_dict = {**signal_add_graph.get('add', dict()), **store_dashboard_config.get(code, dict())}
-                return combined_dict[str(active_graph[0])]['query_index']
+                return []
+            # single active graph -> load query selection from dashboard config or signal_add_graph
+            combined_dict = {**signal_add_graph.get('add', dict()), **store_dashboard_config.get(code, dict())}
+            return combined_dict[str(active_graph[0])]['query_index']
 
     # deselect button clicked
     elif callback_context == ['btn_deselect_query.n_clicks']:
@@ -1487,18 +1483,17 @@ def filter_connections(nc1, nc2, nc3, active_graph, store_dashboard_config, dbms
         raise PreventUpdate
 
     # active graphs changed -> load connections according to them
-    elif callback_context == ['store_active_graph.data']:
+    if callback_context == ['store_active_graph.data']:
         if active_graph:
             combined_dict = {**signal_add_graph.get('add', dict()), **store_dashboard_config.get(code, dict())}
             if len(active_graph) > 1:  # multiple active graphs -> select all
                 selected_connections = [combined_dict[str(index)]['connection_indices'] for index in active_graph]
                 if all(el == selected_connections[0] for el in selected_connections):
                     return [selected_connections[0]] + [no_update] * 5
-                else:
-                    return [[]] + [no_update] * 5
+                return [[]] + [no_update] * 5
 
-            else:  # single active graph -> load connection selection from config or signal_add_graph
-                return [combined_dict[str(active_graph[0])]['connection_indices']] + [no_update] * 5
+            # single active graph -> load connection selection from config or signal_add_graph
+            return [combined_dict[str(active_graph[0])]['connection_indices']] + [no_update] * 5
 
     # select all button clicked -> select all and don't update filter dropdowns
     elif callback_context == ['btn_select_all_connections.n_clicks']:
@@ -1563,7 +1558,7 @@ def fill_name_dropdown(value):
     """
     if value is None:
         raise PreventUpdate
-    elif value == 'monitoring':
+    if value == 'monitoring':
         temp = list(monitor.metrics.metrics.keys())  # todo adjust for cache  # noqa: F405
     else:
         temp = ['connection', 'execution', 'datatransfer', 'run', 'session']
@@ -1762,20 +1757,19 @@ def set_settings(radio_preset_graph, signal_pre_settings, store_dashboard_config
             if len(active_graph) > 1:  # multiple graphs selected -> set settings to None
                 return (None,) * 12 + ([],)
 
-            else:
-                # active graphs configuration from dashboard store or signal_add_graph
-                combined_dict = {**signal_add_graph.get('add', dict()), **store_dashboard_config.get(code, dict())}
-                config = combined_dict[str(active_graph[0])]
+            # active graphs configuration from dashboard store or signal_add_graph
+            combined_dict = {**signal_add_graph.get('add', dict()), **store_dashboard_config.get(code, dict())}
+            config = combined_dict[str(active_graph[0])]
 
-                # adjust the annotated value
-                checklist_annotate = ['annotate'] if config.get('annotated') else []
+            # adjust the annotated value
+            checklist_annotate = ['annotate'] if config.get('annotated') else []
 
-                # return settings stored in active graphs configuration
-                return (config.get('type'), config.get('name'), config.get('query_aggregate'),
-                        config.get('total_aggregate'), config.get('connection_aggregate'),
-                        config.get('graph_type'), config.get('warmup'),
-                        config.get('cooldown'), config.get('xaxis'), config.get('colorby'),
-                        config.get('boxpoints'), config.get('order'), checklist_annotate)
+            # return settings stored in active graphs configuration
+            return (config.get('type'), config.get('name'), config.get('query_aggregate'),
+                    config.get('total_aggregate'), config.get('connection_aggregate'),
+                    config.get('graph_type'), config.get('warmup'),
+                    config.get('cooldown'), config.get('xaxis'), config.get('colorby'),
+                    config.get('boxpoints'), config.get('order'), checklist_annotate)
 
     # callback triggered by radio_preset_graph manual change
     elif callback_context == ['radio_preset_graph.value']:
@@ -1934,10 +1928,9 @@ def resize_all(grid_column, grid_row, ids):
     n = len(ids)
     if callback_context == ['input_gridColumn_all.value']:
         return [grid_column] * n, [no_update] * n
-    elif callback_context == ['input_gridRow_all.value']:
+    if callback_context == ['input_gridRow_all.value']:
         return [no_update] * n, [grid_row] * n
-    else:
-        raise PreventUpdate
+    raise PreventUpdate
 
 
 ########################################################################################
@@ -2067,23 +2060,22 @@ def process_delete_input(icon_delete, btn_close_all_active, signal_update_graphs
 
         if callback_context == ['btn_close_all_active.n_clicks']:
             return store_active_graph  # delete all active graphs
-        else:
-            # determine which icon was clicked
-            trigger = callback_context[0]
-            trigger = json.loads(trigger[trigger.index('{'):trigger.index('}') + 1])
-            trigger['type'] = trigger['type'][trigger['type'].index('_') + 1:]
+        # determine which icon was clicked
+        trigger = callback_context[0]
+        trigger = json.loads(trigger[trigger.index('{'):trigger.index('}') + 1])
+        trigger['type'] = trigger['type'][trigger['type'].index('_') + 1:]
 
-            logging.debug(trigger['type'] + ' ' + str(trigger['index']))
+        logging.debug(trigger['type'] + ' ' + str(trigger['index']))
 
-            # verify that n_clicks of trigger is not None
-            for i, item in enumerate(icon_delete_ids):
-                if item['index'] == trigger['index']:
-                    if icon_delete[i] is None:
-                        raise PreventUpdate
+        # verify that n_clicks of trigger is not None
+        for i, item in enumerate(icon_delete_ids):
+            if item['index'] == trigger['index']:
+                if icon_delete[i] is None:
+                    raise PreventUpdate
 
-            # return index if trigger in signal
-            if trigger['type'] == 'delete':
-                return [trigger['index']]
+        # return index if trigger in signal
+        if trigger['type'] == 'delete':
+            return [trigger['index']]
 
     raise PreventUpdate
 
@@ -2236,7 +2228,7 @@ def toggle_side_menus(btn_toggle_filter, btn_toggle_settings, graph_grid_class_n
         return graph_grid_class_name, filter_side_class_name, no_update
 
     # settings side menu
-    elif callback_context == ['btn_toggle_settings.n_clicks']:
+    if callback_context == ['btn_toggle_settings.n_clicks']:
         # close
         if (btn_toggle_settings % 2) == 0:
             settings_side_class_name = settings_side_class_name.replace('open', '')
@@ -2280,260 +2272,259 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
     if 'span_close_modal.n_clicks' in callback_context:
         return dict(display='none'), [], dict()
 
-    else:
-        content = []
+    content = []
 
-        def get_modal_item(heading=None, pre=None, table=None, children=None, scale: float = 1):
-            """
+    def get_modal_item(heading=None, pre=None, table=None, children=None, scale: float = 1):
+        """
             Fill template modal element with heading, pre, table or other children.
             Use children input OR (heading and (pre OR table))
             """
-            if children is None:
-                if pre is not None:
-                    child = html.Pre(style=dict(overflow='auto', maxHeight='100%'), children=pre)
-                elif table is not None:
-                    child = table
-                else:
-                    child = ''
+        if children is None:
+            if pre is not None:
+                child = html.Pre(style=dict(overflow='auto', maxHeight='100%'), children=pre)
+            elif table is not None:
+                child = table
+            else:
+                child = ''
 
-                children = [
-                    html.H5(heading),
-                    html.Div(
-                        style=dict(height='calc(100% - 70px)'),
-                        children=child
-                    )
-                ]
-
-            modal_item = html.Div(className='modal-item',
-                                  style=dict(maxHeight=f'calc((100% - 60px) * {scale})'),
-                                  children=children)
-            return modal_item
-
-        # connection
-        if callback_context == ['btn_connection_info.n_clicks']:
-            if connection_active_cell is None:
-                raise PreventUpdate
-
-            e = load_experiment(code)
-            connection = connection_active_cell['row_id']
-            content = [
-                get_modal_item(heading='Connection Properties',
-                               pre=json.dumps(e.get_experiment_connection_properties(connection), indent=2)),
-
-                get_modal_item(heading='Initialization Script',
-                               pre=e.get_experiment_initscript(connection))
+            children = [
+                html.H5(heading),
+                html.Div(
+                    style=dict(height='calc(100% - 70px)'),
+                    children=child
+                )
             ]
 
-        # query
-        elif callback_context == ['btn_query_info.n_clicks']:
+        modal_item = html.Div(className='modal-item',
+                              style=dict(maxHeight=f'calc((100% - 60px) * {scale})'),
+                              children=children)
+        return modal_item
 
-            if query_active_cell is None:
-                raise PreventUpdate
+    # connection
+    if callback_context == ['btn_connection_info.n_clicks']:
+        if connection_active_cell is None:
+            raise PreventUpdate
 
-            e = load_experiment(code)
-            num_query = query_active_cell['row_id']
+        e = load_experiment(code)
+        connection = connection_active_cell['row_id']
+        content = [
+            get_modal_item(heading='Connection Properties',
+                           pre=json.dumps(e.get_experiment_connection_properties(connection), indent=2)),
 
-            # ************************************** Query Properties *************************************************
+            get_modal_item(heading='Initialization Script',
+                           pre=e.get_experiment_initscript(connection))
+        ]
 
-            query_properties = e.get_experiment_query_properties(num_query)
-            query_properties['datastorage_size'] = tools.sizeof_fmt(e.get_datastorage_size(num_query))  # noqa: F405
-            query_properties_json = json.dumps(query_properties, indent=2)
+    # query
+    elif callback_context == ['btn_query_info.n_clicks']:
 
-            # correct missing indention in query_properties_json
-            groups = []
-            for i, c in enumerate(query_properties_json):
-                if c == ':':
-                    colon = i
-                if c == '\n':
-                    pre = i
-                    in_group = False
-                if c == '\\':
-                    if not in_group:
-                        groups.append(dict(start=i, number=1, indent=colon - pre + 2))
-                    else:
-                        groups[-1]['number'] += 1
-                    in_group = True
+        if query_active_cell is None:
+            raise PreventUpdate
 
-            for item in groups:
-                query_properties_json = \
+        e = load_experiment(code)
+        num_query = query_active_cell['row_id']
+
+        # ************************************** Query Properties *************************************************
+
+        query_properties = e.get_experiment_query_properties(num_query)
+        query_properties['datastorage_size'] = tools.sizeof_fmt(e.get_datastorage_size(num_query))  # noqa: F405
+        query_properties_json = json.dumps(query_properties, indent=2)
+
+        # correct missing indention in query_properties_json
+        groups = []
+        for i, c in enumerate(query_properties_json):
+            if c == ':':
+                colon = i
+            if c == '\n':
+                pre = i
+                in_group = False
+            if c == '\\':
+                if not in_group:
+                    groups.append(dict(start=i, number=1, indent=colon - pre + 2))
+                else:
+                    groups[-1]['number'] += 1
+                in_group = True
+
+        for item in groups:
+            query_properties_json = \
                     query_properties_json.replace('\\n', '\n' + ' ' * item['indent'], item['number'])
 
-            # ************************************** Query Parameter **************************************************
+        # ************************************** Query Parameter **************************************************
 
-            parameter_df = e.get_parameter_df(num_query).reset_index().rename(columns={'index': 'num run'})
+        parameter_df = e.get_parameter_df(num_query).reset_index().rename(columns={'index': 'num run'})
 
-            parameter_table = dash_table.DataTable(id='table_query_parameter',
-                                                   style_data={
-                                                       'whiteSpace': 'normal',
-                                                       'height': 'auto'
-                                                   },
-                                                   style_cell={'textAlign': 'left'},
-                                                   page_action='none',
-                                                   style_table={
-                                                       'maxHeight': '100%',
-                                                       'overflowY': 'scroll'
-                                                   },
-                                                   columns=[{'name': i, 'id': i} for i in
-                                                            parameter_df.columns],
-                                                   data=parameter_df.to_dict('records')
-                                                   ),
+        parameter_table = dash_table.DataTable(id='table_query_parameter',
+                                               style_data={
+                                                   'whiteSpace': 'normal',
+                                                   'height': 'auto'
+                                               },
+                                               style_cell={'textAlign': 'left'},
+                                               page_action='none',
+                                               style_table={
+                                                   'maxHeight': '100%',
+                                                   'overflowY': 'scroll'
+                                               },
+                                               columns=[{'name': i, 'id': i} for i in
+                                                        parameter_df.columns],
+                                               data=parameter_df.to_dict('records')
+                                               ),
 
-            # ************************************** Query Data Storage ***********************************************
+        # ************************************** Query Data Storage ***********************************************
 
-            datastorage_df = pd.DataFrame()
+        datastorage_df = pd.DataFrame()
 
-            # gather data storage data
-            for i in range(0, query_properties.get('numRun', -1)):
-                try:
-                    datastorage = e.get_datastorage_df(num_query, i)
-                except IndexError:
-                    continue
-                if datastorage_df.empty:
-                    datastorage_df = pd.DataFrame(columns=datastorage.columns)
+        # gather data storage data
+        for i in range(0, query_properties.get('numRun', -1)):
+            try:
+                datastorage = e.get_datastorage_df(num_query, i)
+            except IndexError:
+                continue
+            if datastorage_df.empty:
+                datastorage_df = pd.DataFrame(columns=datastorage.columns)
 
-                length = len(datastorage.index)
-                for j in range(1, 1 + length):
-                    if length == 1 and j == 1:
-                        key = str(i + 1)  # start table at num run = 1
-                    else:
-                        key = f'{i + 1} ({j})'
-                    datastorage_df.loc[key] = datastorage.loc[j]
+            length = len(datastorage.index)
+            for j in range(1, 1 + length):
+                if length == 1 and j == 1:
+                    key = str(i + 1)  # start table at num run = 1
+                else:
+                    key = f'{i + 1} ({j})'
+                datastorage_df.loc[key] = datastorage.loc[j]
 
-            datastorage_df.index.name = 'num run'
+        datastorage_df.index.name = 'num run'
 
-            datastorage_table = dash_table.DataTable(
-                style_data={
-                    'whiteSpace': 'normal',
-                    'height': 'auto'
-                },
-                style_cell={'textAlign': 'left'},
-                page_action='none',
-                style_table={
-                    'maxHeight': '100%',
-                    'overflowY': 'scroll'
-                },
-                columns=[{'name': i, 'id': i} for i in datastorage_df.reset_index().columns],
-                data=datastorage_df.reset_index().to_dict('records'),
-            )
+        datastorage_table = dash_table.DataTable(
+            style_data={
+                'whiteSpace': 'normal',
+                'height': 'auto'
+            },
+            style_cell={'textAlign': 'left'},
+            page_action='none',
+            style_table={
+                'maxHeight': '100%',
+                'overflowY': 'scroll'
+            },
+            columns=[{'name': i, 'id': i} for i in datastorage_df.reset_index().columns],
+            data=datastorage_df.reset_index().to_dict('records'),
+        )
 
-            # ************************************** Query Received Sizes *********************************************
+        # ************************************** Query Received Sizes *********************************************
 
-            received_sizes = e.get_received_sizes(num_query)
-            received_sizes_pretty = {key: tools.sizeof_fmt(value) for key, value in received_sizes.items()}  # noqa: F405
-            received_sizes_df = pd.DataFrame.from_dict(data=received_sizes_pretty,
-                                                       orient='index',
-                                                       columns=['received_size'])
+        received_sizes = e.get_received_sizes(num_query)
+        received_sizes_pretty = {key: tools.sizeof_fmt(value) for key, value in received_sizes.items()}  # noqa: F405
+        received_sizes_df = pd.DataFrame.from_dict(data=received_sizes_pretty,
+                                                   orient='index',
+                                                   columns=['received_size'])
 
-            received_sizes_df.index.name = 'Connection'
+        received_sizes_df.index.name = 'Connection'
 
-            received_sizes_table = dash_table.DataTable(
-                style_data={
-                    'whiteSpace': 'normal',
-                    'height': 'auto'
-                },
-                style_cell={'textAlign': 'left'},
-                page_action='none',
-                style_table={
-                    'maxHeight': '100%',
-                    'overflowY': 'scroll'
-                },
-                columns=[{'name': i.capitalize(), 'id': i} for i in
-                         received_sizes_df.reset_index().columns],
-                data=received_sizes_df.reset_index().to_dict('records'),
-            )
+        received_sizes_table = dash_table.DataTable(
+            style_data={
+                'whiteSpace': 'normal',
+                'height': 'auto'
+            },
+            style_cell={'textAlign': 'left'},
+            page_action='none',
+            style_table={
+                'maxHeight': '100%',
+                'overflowY': 'scroll'
+            },
+            columns=[{'name': i.capitalize(), 'id': i} for i in
+                     received_sizes_df.reset_index().columns],
+            data=received_sizes_df.reset_index().to_dict('records'),
+        )
 
-            # ************************************** Resultset Dict *********************************************
+        # ************************************** Resultset Dict *********************************************
 
-            resultset_dict = e.get_resultset_dict(num_query)
-            ind = pd.MultiIndex.from_arrays([[]] * 2, names=('num_run', 'resultset_row'))
-            col = pd.MultiIndex.from_arrays([[]] * 2, names=('connection', 'result_heading'))
-            resultset_df = pd.DataFrame(columns=col, index=ind)
+        resultset_dict = e.get_resultset_dict(num_query)
+        ind = pd.MultiIndex.from_arrays([[]] * 2, names=('num_run', 'resultset_row'))
+        col = pd.MultiIndex.from_arrays([[]] * 2, names=('connection', 'result_heading'))
+        resultset_df = pd.DataFrame(columns=col, index=ind)
 
-            # fill MultiIndex resultset_df with data from resultset_dict
-            for connection, resultset in resultset_dict.items():
-                if resultset:
-                    cols = resultset[0][0]
+        # fill MultiIndex resultset_df with data from resultset_dict
+        for connection, resultset in resultset_dict.items():
+            if resultset:
+                cols = resultset[0][0]
 
-                    for num_run, num_run_data in enumerate(resultset, 1):
-                        for num_run_num, num_run_num_data in enumerate(num_run_data[1:], 1):
-                            for i, c in enumerate(cols):
-                                resultset_df.loc[(num_run, num_run_num), (connection, c)] = num_run_num_data[i]
+                for num_run, num_run_data in enumerate(resultset, 1):
+                    for num_run_num, num_run_num_data in enumerate(num_run_data[1:], 1):
+                        for i, c in enumerate(cols):
+                            resultset_df.loc[(num_run, num_run_num), (connection, c)] = num_run_num_data[i]
 
-            resultset_dict_table_columns = [{"name": ["", "num run"], "id": "num_run"}] + \
+        resultset_dict_table_columns = [{"name": ["", "num run"], "id": "num_run"}] + \
                                            [{"name": list(x), "id": f'{x[0]}_{x[1]}'} for x in resultset_df.keys()]
 
-            resultset_dict_table_data = [{'num_run': f'{key[0]} ({key[1]})',
-                                          **{f'{k[0]}_{k[1]}': v for k, v in value.items()}}
-                                         for key, value in resultset_df.T.to_dict().items()]
+        resultset_dict_table_data = [{'num_run': f'{key[0]} ({key[1]})',
+                                      **{f'{k[0]}_{k[1]}': v for k, v in value.items()}}
+                                     for key, value in resultset_df.T.to_dict().items()]
 
-            resultset_dict_table = dash_table.DataTable(
-                style_data={
-                    'whiteSpace': 'normal',
-                    'height': 'auto'
-                },
-                style_cell={'textAlign': 'left'},
-                page_action='none',
-                style_table={
-                    'maxHeight': '100%',
-                    'overflowY': 'scroll'
-                },
-                columns=resultset_dict_table_columns,
-                data=resultset_dict_table_data,
-                merge_duplicate_headers=True,
-            )
+        resultset_dict_table = dash_table.DataTable(
+            style_data={
+                'whiteSpace': 'normal',
+                'height': 'auto'
+            },
+            style_cell={'textAlign': 'left'},
+            page_action='none',
+            style_table={
+                'maxHeight': '100%',
+                'overflowY': 'scroll'
+            },
+            columns=resultset_dict_table_columns,
+            data=resultset_dict_table_data,
+            merge_duplicate_headers=True,
+        )
 
-            # ************************************** Combine Content ***********************************************
-            content = [
-                get_modal_item(heading='Query Properties', pre=query_properties_json, scale=1 / 2),
-                get_modal_item(heading='Parameter', table=parameter_table, scale=1 / 2),
-                get_modal_item(heading='datastorage_table', table=datastorage_table, scale=1 / 2),
-                get_modal_item(heading='received_sizes_table', table=received_sizes_table, scale=1 / 2),
-                get_modal_item(heading='resultset_dict_table', table=resultset_dict_table, scale=1 / 2),
+        # ************************************** Combine Content ***********************************************
+        content = [
+            get_modal_item(heading='Query Properties', pre=query_properties_json, scale=1 / 2),
+            get_modal_item(heading='Parameter', table=parameter_table, scale=1 / 2),
+            get_modal_item(heading='datastorage_table', table=datastorage_table, scale=1 / 2),
+            get_modal_item(heading='received_sizes_table', table=received_sizes_table, scale=1 / 2),
+            get_modal_item(heading='resultset_dict_table', table=resultset_dict_table, scale=1 / 2),
 
-            ]
+        ]
 
-        # experiment
-        elif callback_context == ['btn_experiment_info.n_clicks']:
-            if code is None:
-                raise PreventUpdate
+    # experiment
+    elif callback_context == ['btn_experiment_info.n_clicks']:
+        if code is None:
+            raise PreventUpdate
 
-            e = load_experiment(code)
+        e = load_experiment(code)
 
-            workload_properties = copy.deepcopy(e.get_experiment_workload_properties())
-            workload_properties['numQueries'] = preview.loc[code]['queries']
-            workload_properties['numConnections'] = preview.loc[code]['connections']
+        workload_properties = copy.deepcopy(e.get_experiment_workload_properties())
+        workload_properties['numQueries'] = preview.loc[code]['queries']
+        workload_properties['numConnections'] = preview.loc[code]['connections']
 
-            results = workload_properties.pop('results', None)
+        results = workload_properties.pop('results', None)
 
-            experiment_workflow = e.get_experiment_workflow().reset_index()
+        experiment_workflow = e.get_experiment_workflow().reset_index()
 
-            workflow_table = dash_table.DataTable(id='table_experiment_workflow',
-                                                  style_data={
-                                                      'whiteSpace': 'normal',
-                                                      'height': 'auto'
-                                                  },
-                                                  style_cell={'textAlign': 'left'},
-                                                  page_action='none',
-                                                  style_table={
-                                                      'maxHeight': '100%',
-                                                      'overflow': 'scroll'
-                                                  },
-                                                  columns=[{'name': i.capitalize(), 'id': i} for i in
-                                                           experiment_workflow.columns],
-                                                  data=experiment_workflow.to_dict('records')
-                                                  ),
+        workflow_table = dash_table.DataTable(id='table_experiment_workflow',
+                                              style_data={
+                                                  'whiteSpace': 'normal',
+                                                  'height': 'auto'
+                                              },
+                                              style_cell={'textAlign': 'left'},
+                                              page_action='none',
+                                              style_table={
+                                                  'maxHeight': '100%',
+                                                  'overflow': 'scroll'
+                                              },
+                                              columns=[{'name': i.capitalize(), 'id': i} for i in
+                                                       experiment_workflow.columns],
+                                              data=experiment_workflow.to_dict('records')
+                                              ),
 
-            content = [
-                get_modal_item(heading='Experiment Workload Properties',
-                               pre=json.dumps(workload_properties, indent=2)),
+        content = [
+            get_modal_item(heading='Experiment Workload Properties',
+                           pre=json.dumps(workload_properties, indent=2)),
 
-                get_modal_item(heading='Experiment Workflow', table=workflow_table),
+            get_modal_item(heading='Experiment Workflow', table=workflow_table),
 
-                get_modal_item(heading='Results', pre=json.dumps(results, indent=2)),
-            ]
+            get_modal_item(heading='Results', pre=json.dumps(results, indent=2)),
+        ]
 
-        if content:
-            return dict(display='block'), content, dict(marginLeft='50%')
+    if content:
+        return dict(display='block'), content, dict(marginLeft='50%')
 
     raise PreventUpdate
 
@@ -2600,7 +2591,7 @@ def process_add_graph(code, btn_add_empty, btn_duplicate_graph, btn_add_preset, 
         return dict(add=add, activate=[max(add.keys())], reset=True)
 
     # ************************************ Add Preset or empty Graph *************************************************
-    elif callback_context[0] in ['btn_add_preset.n_clicks', 'btn_add_empty.n_clicks']:
+    if callback_context[0] in ['btn_add_preset.n_clicks', 'btn_add_empty.n_clicks']:
         new_index = get_new_indices(store_dashboard_config[code])[0]
 
         if callback_context == ['btn_add_preset.n_clicks']:
@@ -2614,7 +2605,7 @@ def process_add_graph(code, btn_add_empty, btn_duplicate_graph, btn_add_preset, 
         return dict(add={new_index: new_graph}, activate=[new_index])
 
     # ************************************ Add Duplicate or add Table ***********************************************
-    elif callback_context[0] in ['btn_duplicate_graph.n_clicks', 'btn_add_table.n_clicks']:
+    if callback_context[0] in ['btn_duplicate_graph.n_clicks', 'btn_add_table.n_clicks']:
         # add statistics table or duplicate for every active graph
         new_graphs = dict()
 
@@ -2628,7 +2619,7 @@ def process_add_graph(code, btn_add_empty, btn_duplicate_graph, btn_add_preset, 
         return dict(add=new_graphs, activate=[max(new_indices)])
 
     # ************************************ Add Investigate Q1 ********************************************************
-    elif callback_context == ['btn_add_investigate_q1.n_clicks']:
+    if callback_context == ['btn_add_investigate_q1.n_clicks']:
         investigate_graphs = investigate_q1(connection_indices)
         new_indices = get_new_indices(store_dashboard_config[code], number=len(investigate_graphs))
         new_graphs = {new_indices[i]: investigate_graphs[i].__dict__ for i in range(0, len(investigate_graphs))}
@@ -2636,7 +2627,7 @@ def process_add_graph(code, btn_add_empty, btn_duplicate_graph, btn_add_preset, 
         return dict(add=new_graphs, activate=list(new_graphs.keys()))
 
     # ************************************ Load Favorites **********************************************************
-    elif callback_context == ['signal_load_favorite.data']:
+    if callback_context == ['signal_load_favorite.data']:
         # Load and RESET
         if signal_load_favorite.get('reset'):
 
@@ -2645,17 +2636,16 @@ def process_add_graph(code, btn_add_empty, btn_duplicate_graph, btn_add_preset, 
                         reset=True)
 
         # Load and APPEND
-        else:
-            config = signal_load_favorite.get('config')
-            config_indices = list(map(int, config.keys()))
-            config_indices.sort()
+        config = signal_load_favorite.get('config')
+        config_indices = list(map(int, config.keys()))
+        config_indices.sort()
 
-            activate_old = signal_load_favorite.get('active_graphs', [])
-            new_indices = get_new_indices(store_dashboard_config[code], number=len(config))
-            new_graphs = {new_indices[i]: config[str(config_indices[i])] for i in range(0, len(config))}
-            activate_new = [new_indices[i] for i in range(0, len(config)) if config_indices[i] in activate_old]
+        activate_old = signal_load_favorite.get('active_graphs', [])
+        new_indices = get_new_indices(store_dashboard_config[code], number=len(config))
+        new_graphs = {new_indices[i]: config[str(config_indices[i])] for i in range(0, len(config))}
+        activate_new = [new_indices[i] for i in range(0, len(config)) if config_indices[i] in activate_old]
 
-            return dict(add=new_graphs, activate=activate_new)
+        return dict(add=new_graphs, activate=activate_new)
 
     raise PreventUpdate
 
@@ -2689,7 +2679,7 @@ def update_store(signal_resize, signal_move, signal_update_settings, signal_dele
         raise PreventUpdate
 
     # ************************************ Signal Add Graph ***********************************************************
-    elif callback_context == ['signal_add_graph.data']:
+    if callback_context == ['signal_add_graph.data']:
         if code not in store_dashboard_config:
             store_dashboard_config[code] = dict()
 
@@ -2708,14 +2698,14 @@ def update_store(signal_resize, signal_move, signal_update_settings, signal_dele
         return store_dashboard_config, signal_update_graphs
 
     # ************************************ Signal Resize ***********************************
-    elif callback_context == ['signal_resize.data']:
+    if callback_context == ['signal_resize.data']:
         # save new size in config and don't request graph update
         for index in signal_resize['index']:
             store_dashboard_config[code][str(index)][signal_resize['key']] = signal_resize['value']
         return store_dashboard_config, no_update
 
     # ************************************ Signal Move ***********************************
-    elif callback_context == ['signal_move.data']:
+    if callback_context == ['signal_move.data']:
         keys = list(signal_move.keys())
         i1 = str(signal_move[keys[0]])
         i2 = str(signal_move[keys[1]])
@@ -2728,7 +2718,7 @@ def update_store(signal_resize, signal_move, signal_update_settings, signal_dele
         return store_dashboard_config, dict(swap=signal_move)
 
     # ************************************ Signal Update Settings ***************************************************
-    elif callback_context == ['signal_update_settings.data']:
+    if callback_context == ['signal_update_settings.data']:
         # save which graphs to update
         update_list = set()
 
@@ -2752,7 +2742,7 @@ def update_store(signal_resize, signal_move, signal_update_settings, signal_dele
         return store_dashboard_config, dict(update=list(update_list))
 
     # ************************************ Signal Delete ************************************************************
-    elif ['signal_delete.data'] == callback_context:
+    if ['signal_delete.data'] == callback_context:
         # delete all configs with index in signal_delete
         for index in signal_delete:
             del store_dashboard_config[code][str(index)]
@@ -2822,7 +2812,7 @@ def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, cod
             if not children:
                 continue
 
-            elif children['type'] == 'Graph':
+            if children['type'] == 'Graph':
                 children['props']['id']['index'] = swap[children['props']['id']['index']]
 
             elif children['type'] == 'Div':  # table
@@ -3023,16 +3013,15 @@ def highlight_active_graphs(active_graph, ids, class_name):
     if len(ids) == 0:
         raise PreventUpdate
 
-    else:
-        for i, element in enumerate(ids):
-            if element.get('index') in active_graph:
-                if 'active-graph' not in class_name[i]:
-                    class_name[i] += ' active-graph'
-            else:
-                if 'active-graph' in class_name[i]:
-                    class_name[i] = class_name[i].replace('active-graph', '')
+    for i, element in enumerate(ids):
+        if element.get('index') in active_graph:
+            if 'active-graph' not in class_name[i]:
+                class_name[i] += ' active-graph'
+        else:
+            if 'active-graph' in class_name[i]:
+                class_name[i] = class_name[i].replace('active-graph', '')
 
-        return class_name
+    return class_name
 
 
 ########################################################################################

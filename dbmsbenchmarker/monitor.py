@@ -276,8 +276,7 @@ class metrics():
             logger.debug("loadMetricsDataframe "+filename)
             df = pd.read_csv(filename)
             return df
-        else:
-            return None
+        return None
     def generateLatexForQuery(self, parameter):
         """
         LaTeX figure with the plots of the metrics of a query that exist as PNG files.
@@ -298,8 +297,7 @@ class metrics():
         if numPlots > 0:
             latex += "\\caption{{Query {queryNumber}: Server Hardware Metrics}}\\end{{figure}}"
             return latex.format(**parameter)
-        else:
-            return ""
+        return ""
     @staticmethod
     def fetchMetric(query, metric_code, connection, connectiondata, time_start, time_end, path, container=None, metrics_query_path='metrics', component=''):
         """

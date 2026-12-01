@@ -562,8 +562,7 @@ def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
         df = df[numRunBegin:numRunEnd].T
         df.index.name = 'DBMS'
         return df
-    else:
-        return pd.DataFrame()
+    return pd.DataFrame()
 def dfLatQ(query, warmup=0, cooldown=0):
     """
     Latencies of a query: the times of the timer ``run``, one value per run. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
@@ -736,8 +735,7 @@ def dfSubRows(dataframe, l):  # noqa: E741
     """
     if len(l) > 0:
         return dataframe[dataframe.index.isin(l)]
-    else:
-        return dataframe
+    return dataframe
 def dfLoadingMetric(evaluation, metric):
     """
     Monitoring metric of the loading phase, from ``general.loadingmetrics`` of an evaluation.

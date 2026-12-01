@@ -320,8 +320,7 @@ class timer():
         """
         if nameConnection is None:
             return (len(self.times) >= numQuery)
-        else:
-            return (len(self.times) >= numQuery and nameConnection in self.times[numQuery-1])
+        return (len(self.times) >= numQuery and nameConnection in self.times[numQuery-1])
     def checkForSuccessfulBenchmarks(self, numQuery, nameConnection = None):
         """
         Checks if there is a list of benchmark runs for a given query and connection and not all times are zero.
@@ -333,8 +332,7 @@ class timer():
         existing = self.checkForBenchmarks(numQuery, nameConnection)
         if nameConnection is not None:
             return(existing and not all(v == 0 for v in self.times[numQuery-1][nameConnection]))
-        else:
-            return(existing and not all(v == 0 for k,c in self.times[numQuery-1].items() for v in c))
+        return(existing and not all(v == 0 for k,c in self.times[numQuery-1].items() for v in c))
     def tolist(self, numQuery):
         """
         Returns benchmarks of a given query as a list of lists.
@@ -708,8 +706,7 @@ class dbms():
         """
         if self.cursor is not None:
             return self.cursor.fetchall()
-        else:
-            return []
+        return []
     def disconnect(self):
         """
         Disconnects from one single dbms.
@@ -736,10 +733,9 @@ class dbms():
         if 'monitoring' in self.connectiondata and 'grafanatoken' in self.connectiondata['monitoring'] and 'grafanaurl' in self.connectiondata['monitoring'] and self.connectiondata['monitoring']['grafanatoken'] and self.connectiondata['monitoring']['grafanaurl']:
             return True
         # should hardware metrics be fetched from prometheus
-        elif 'monitoring' in self.connectiondata and 'prometheus_url' in self.connectiondata['monitoring'] and len(self.connectiondata['monitoring']['prometheus_url']):
+        if 'monitoring' in self.connectiondata and 'prometheus_url' in self.connectiondata['monitoring'] and len(self.connectiondata['monitoring']['prometheus_url']):
             return True
-        else:
-            return False
+        return False
     def isActive(self):
         """True if the connection to the DBMS and its cursor are open."""
         return self.connection is not None and self.cursor is not None
@@ -1401,13 +1397,11 @@ class dataframehelper():
             # nothing to add
             if dataframe_collect is not None:
                 return dataframe_collect
-            else:
-                return pd.DataFrame()
+            return pd.DataFrame()
         df = pd.DataFrame(dataframe[column]).rename(columns = {column:alias})
         if dataframe_collect is not None:
             return dataframehelper.merge(dataframe_collect, df)
-        else:
-            return df
+        return df
     @staticmethod
     def getWorkflow(benchmarker):
         """
@@ -1456,8 +1450,7 @@ class dataframehelper():
                 workflow[i] = [step['step'], instance, volume, docker, script, connection, delay, clients, rpc]
             df = pd.DataFrame.from_dict(workflow, orient='index', columns=['step', 'instance', 'volume', 'dbms', 'script', 'connection', 'delay', 'clients', 'rpc'])
             return df
-        else:
-            return None
+        return None
 
 
 def findSuccessfulQueriesAllDBMS(benchmarker, numQuery, timer, dbms_filter=[]):  # noqa: B006
@@ -1705,12 +1698,12 @@ def anonymize_dbms(dbms_names):
     """
     if type(dbms_names) == list:  # noqa: E721
         return anonymize_list(dbms_names)
-    elif type(dbms_names) == dict:  # noqa: E721
+    if type(dbms_names) == dict:  # noqa: E721
         return anonymize_dict(dbms_names)
-    elif type(dbms_names) == pd.core.frame.DataFrame:  # noqa: E721
+    if type(dbms_names) == pd.core.frame.DataFrame:  # noqa: E721
         anonymize_dataframe(dbms_names)
         return dbms_names
-    elif type(dbms_names) == str:  # noqa: E721
+    if type(dbms_names) == str:  # noqa: E721
         return dbms.anonymizer[dbms_names]
     return dbms_names
  
