@@ -27,6 +27,7 @@ import ast
 from os import path
 import matplotlib.pyplot as plt
 import pickle
+from types import SimpleNamespace
 import warnings
 
 from dbmsbenchmarker import inspector, benchmarker
@@ -107,8 +108,8 @@ class timer():
         :param data: List of numbers
         :return: returns 6 statistical numbers as a list
         """
-        # remove Nones for all statistics
-        data = [x for x in data if x is not None]
+        # remove missing values for all statistics: None, or NaN as read from the CSV files (runs filled in after maxTime)
+        data = [x for x in data if x is not None and x == x]
         # remove zeros for some statistics
         data_no_zeros = list(filter((0.0).__ne__, data))
         if len(data_no_zeros) == 0:
@@ -432,7 +433,7 @@ class query():
         self.numRunEnd = self.numRun-self.cooldown
         self.timer['run'] = {'active': True}
         self.timer['session'] = {'active': True}
-    def dictToObject(self, query):
+    def dictToObject(self, query):  # noqa: C901
         """
         Converts dict into object.
         Sets missing values to defaults.
@@ -892,7 +893,7 @@ class dataframehelper():
             title = "Q"+str(numQuery)+": "+chartlabel+" [ms] in "+str(queryObject.numRun-queryObject.warmup-queryObject.cooldown)+" benchmark test runs"
         return d, title
     @staticmethod
-    def multiplyPerTimer(benchmarker, numQuery, timer):
+    def multiplyPerTimer(benchmarker, numQuery, timer):  # noqa: C901
         """
         Generates a dataframe (for bar charts) of the time series of a benchmarker.
         Rows=dbms, cols=timer, values=product of factors of times
@@ -1764,6 +1765,23 @@ from shutil import copyfile  # noqa: E402
 from operator import itemgetter  # noqa: E402
 
 
+def join_dicts(d1, d2):
+    """
+    Merges two dicts, recursively for values that are dicts; for other values d2 wins.
+
+    :param d1: Dict
+    :param d2: Dict
+    :return: New dict
+    """
+    result = d1.copy()
+    for k, v in d2.items():
+        if k in d1 and isinstance(d1[k], dict):
+            result[k] = join_dicts(d1[k], v)
+        else:
+            result[k] = v
+    return result
+
+
 def merge_partial_results(result_path, code, quiet=False):
     """
     Merges the subfolders of a result folder, one per connection (as Bexhoma's benchmarker pods write them).
@@ -1784,25 +1802,59 @@ def merge_partial_results(result_path, code, quiet=False):
     # connection subfolders, in a fixed order: listdir() has none on Linux, and the
     # merged connections and protocol depend on the order
     list_connections = natural_sort([f for f in listdir(folder) if isdir(join(folder, f))])
-    def joinDicts(d1, d2):
-        """Merges two dicts, recursively for values that are dicts; for other values d2 wins."""
-        result = d1.copy()
-        for k, v in d2.items():
-            if (k in d1 and isinstance(d1[k], dict)):
-                result[k] = joinDicts(d1[k], d2[k])
-            else:
-                result[k] = d2[k]
-        return result
-    # merging connection configs
-    # list of content of connection config files
+    connection_config = merge_connection_configs(folder, list_connections, problems)
+    if not quiet:
+        for connection in connection_config:
+            logger.info(f"Merged connection: {connection['name']}")
+    with open(folder+'/connections.config', 'w') as inf:
+        inf.write(str(connection_config))
+    if not quiet:
+        logger.info("Merge protocols")
+    protocols = []
+    for connection in list_connections:
+        with open(f'{folder}/{connection}/protocol.json') as f:
+            protocols.append(json.load(f))
+    protocol = merge_protocols(list_connections, protocols)
+    filename_protocol = f'{folder}/protocol.json'
+    with open(filename_protocol, 'w') as f:
+        json.dump(protocol, f)
+    if not quiet:
+        logger.info("Merge result sets")
+    for numQuery, query in protocol['query'].items():
+        compare_result_sets_of_query(folder, list_connections, numQuery, query, problems)
+    with open(filename_protocol, 'w') as f:
+        json.dump(protocol, f)
+    if not quiet:
+        logger.info("Merge timers")
+    merge_timers(folder, list_connections, protocols[0]['query'])
+    # copy partial metrics
+    for connection in list_connections:
+        folder_connection = folder+'/'+connection
+        files_metrics = [f for f in listdir(folder_connection) if isfile(join(folder_connection, f)) and 'metric' in f]
+        if not quiet:
+            logger.info(f"Copy Metrics {folder_connection}")
+        for file in files_metrics:
+            copyfile(folder_connection+'/'+file, folder+'/'+file)
+    return problems
+
+
+def merge_connection_configs(folder, list_connections, problems):
+    """
+    The connections of the subfolders, each name once; copies queries.config of a subfolder if the result folder
+    has none.
+
+    :param folder: Result folder
+    :param list_connections: Names of the subfolders
+    :param problems: List the problems are appended to
+    :return: List of connection data
+    """
     connections = []
     for connection in list_connections:
         filename = f'{folder}/{connection}/connections.config'
         try:
             if isfile(filename):
-                with open(filename,'r') as inf:
-                    content=parse_config(inf.read())
-                    connections.append(content)
+                with open(filename) as inf:
+                    connections.append(parse_config(inf.read()))
             # queries.config is the same experiment-level config shared by every
             # connection subfolder; only fall back to a subfolder's copy when the
             # top-level one is missing. Unconditionally re-copying it on every merge
@@ -1815,7 +1867,6 @@ def merge_partial_results(result_path, code, quiet=False):
         except Exception as e:
             problems.append(f"Connection {connection}: cannot merge {filename}: {e}")
             logger.error(problems[-1])
-    # join to single list
     # no connection name must be doubled
     connection_config = []
     connection_names = []
@@ -1824,195 +1875,153 @@ def merge_partial_results(result_path, code, quiet=False):
             if c['name'] not in connection_names:
                 connection_config.append(c)
                 connection_names.append(c['name'])
-    if not quiet:
-        for connection in connection_config:
-            logger.info(f"Merged connection: {connection['name']}")
-    # store merged config
-    filename = folder+'/connections.config'
-    with open(filename,'w') as inf:
-        inf.write(str(connection_config))
-    # merging protocols
-    if not quiet:
-        logger.info("Merge protocols")
-    # load partial protocols
-    protocols = []
-    for connection in list_connections:
-        filename = f'{folder}/{connection}/protocol.json'
-        with open(filename, 'r') as f:
-            protocols.append(json.load(f))
-    # merged protocol
-    protocol = {}
-    protocol['query'] = {}
-    protocol['connection'] = {}
-    protocol['total'] = {}
-    protocol['ordering'] = {}
-    for k,v in protocols[0]['query'].items():
+    return connection_config
+
+
+def merge_protocols(list_connections, protocols):
+    """
+    One protocol of the protocols of the subfolders: queries and total times joined, the orderings per subfolder.
+
+    :param list_connections: Names of the subfolders
+    :param protocols: Their protocols, in the same order
+    :return: Dict with query, connection, total, ordering
+    """
+    protocol = {'query': {}, 'connection': {}, 'total': {}, 'ordering': {}}
+    for k, v in protocols[0]['query'].items():
         if isinstance(v, dict):
             protocol['query'][k] = {}
             for p in protocols:
-                protocol['query'][k] = joinDicts(protocol['query'][k], p['query'][k])
+                protocol['query'][k] = join_dicts(protocol['query'][k], p['query'][k])
     for p in protocols:
-        protocol['total'] = joinDicts(protocol['total'], p['total'])
+        protocol['total'] = join_dicts(protocol['total'], p['total'])
     for connection, p in zip(list_connections, protocols):
         if 'ordering' in p:
             ordering = p['ordering']
             if isinstance(ordering, list):
                 # a run without stream id (-sid) stores its ordering as a plain list
                 ordering = {connection: ordering}
-            protocol['ordering'] = joinDicts(protocol['ordering'], ordering)
-    filename_protocol = f'{folder}/protocol.json'
-    with open(filename_protocol, 'w') as f:
-        json.dump(protocol, f)
-    # compare result sets
-    if not quiet:
-        logger.info("Merge result sets")
-    for numQuery, query in protocol['query'].items():
-        data_first = None
-        df_first = None
-        connection_first = None
-        titles_result = []
-        for connection in list_connections:
-            try:
-                filename = f'{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.pickle'
-                logger.debug(f"Looking for {filename}")
-                if isfile(filename):
-                    # result set of all runs
-                    with open(filename, 'rb') as f:
-                        data = pickle.load(f)
-                        if data_first is None:
-                            protocol['query'][numQuery]['dataStorage'] = data.copy()
-                            protocol['query'][numQuery]['warnings'][connection] = ''
-                            if len(protocol['query'][numQuery]['dataStorage'][0]) > 0:
-                                titles_result = protocol['query'][numQuery]['dataStorage'][0][0]
-                            data_first = data.copy()
-                            connection_first = connection
-                        else:
-                            different = False
-                            for numRun, resultset in enumerate(data):
-                                result = data[numRun].copy()
-                                # remove titles
-                                if len(data[numRun]) > 0:
-                                    titles_result = data[numRun][0]#list(range(len(result[0])))
-                                else:
-                                    continue
-                                result.pop(0)
-                                # convert datatypes
-                                precision = 2
-                                result = [[convert_to_rounded_float(item, int(precision)) for item in sublist] for sublist in result]
-                                if len(result) > 0:
-                                    df = pd.DataFrame(sorted(result, key=itemgetter(*list(range(0,len(result[0]))))), columns=titles_result)
-                                else:
-                                    df = pd.DataFrame([], columns=titles_result)
-                                storage = data_first[numRun].copy()
-                                # remove titles
-                                titles_storage = data_first[numRun][0]#list(range(len(storage[0])))
-                                storage.pop(0)
-                                # convert datatypes
-                                precision = 2
-                                storage = [[convert_to_rounded_float(item, int(precision)) for item in sublist] for sublist in storage]
-                                if len(storage) > 0:
-                                    df_first = pd.DataFrame(sorted(storage, key=itemgetter(*list(range(0,len(storage[0]))))), columns=titles_storage)
-                                else:
-                                    df_first = pd.DataFrame([], columns=titles_storage)
-                                # Check for duplicate column names
-                                duplicates = df.columns[df.columns.duplicated()]
-                                if not duplicates.empty:
-                                    logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely): {duplicates.tolist()}")
-                                    protocol['query'][numQuery]['warnings'][connection] = 'Not sortable at run #'+str(numRun+1)
-                                    protocol['query'][numQuery]['resultSets'][connection] = data
-                                    protocol['query'][numQuery]['resultSets'][connection_first] = data_first
-                                    different = True
-                                    break
-                                else:
-                                    duplicates = df_first.columns[df_first.columns.duplicated()]
-                                    if not duplicates.empty:
-                                        logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely): {duplicates.tolist()}")
-                                        protocol['query'][numQuery]['warnings'][connection] = 'Not sortable at run #'+str(numRun+1)
-                                        protocol['query'][numQuery]['resultSets'][connection] = data
-                                        protocol['query'][numQuery]['resultSets'][connection_first] = data_first
-                                        different = True
-                                        break
-                                df_1 = inspector.getDifference12(df_first, df)
-                                df_2 = inspector.getDifference12(df, df_first)
-                                if result == storage:
-                                    logger.debug("same")
-                                    pass
-                                if not df_1.empty or not df_2.empty:
-                                    logger.debug("different")#, df_1, df_2)
-                                    protocol['query'][numQuery]['warnings'][connection] = 'Different at run #'+str(numRun+1)
-                                    protocol['query'][numQuery]['resultSets'][connection] = data
-                                    protocol['query'][numQuery]['resultSets'][connection_first] = data_first
-                                    different = True
-                                    break
-                            if not different:
-                                protocol['query'][numQuery]['resultSets'][connection] = []
-                                protocol['query'][numQuery]['warnings'][connection] = ""
-                else:
-                    # result set of first run only
-                    filename = f'{folder}/{connection}/query_{numQuery}_resultset_{connection}.pickle'
-                    if isfile(filename):
-                        df = pd.read_pickle(filename)
-                        if df_first is None:
-                            df_first = df.copy()
-                            result_as_list = [[i[0] for i in list(df_first.columns)]]
-                            result_as_list.extend(df_first.values.tolist())
-                            protocol['query'][numQuery]['dataStorage'] = [result_as_list] # list, because this is (only) first run
-                            protocol['query'][numQuery]['warnings'][connection] = ""
-                        else:
-                            df_1 = inspector.getDifference12(df_first, df)
-                            df_2 = inspector.getDifference12(df, df_first)
-                            if not df_1.empty or not df_2.empty:
-                                protocol['query'][numQuery]['warnings'][connection] = 'Different'
-                                result_as_list = [[i[0] for i in list(df.columns)]]
-                                result_as_list.extend(df.values.tolist())
-                                protocol['query'][numQuery]['resultSets'][connection] = [result_as_list] # list, because this is (only) first run
-                            else:
-                                protocol['query'][numQuery]['resultSets'][connection] = []
-                                protocol['query'][numQuery]['warnings'][connection] = ""
-            except Exception as e:
-                # result sets of any shape and type are compared, so any error is possible here;
-                # the query gets the warning 'Missing' and the merge goes on
-                problems.append(f"Connection {connection}, query {numQuery}: cannot compare result sets: {e}")
-                logger.exception(problems[-1])
-                protocol['query'][numQuery]['warnings'][connection] = 'Missing'
-            finally:
-                pass
-    with open(filename_protocol, 'w') as f:
-        json.dump(protocol, f)
-    # merge timers
-    if not quiet:
-        logger.info("Merge timers")
-    # load partial timers, join and save
-    timer = ['connection', 'execution', 'datatransfer']
-    numQuery = 1
-    for numQuery, query in protocols[0]['query'].items():
-        for t in timer:
-            connection = list_connections[0]
+            protocol['ordering'] = join_dicts(protocol['ordering'], ordering)
+    return protocol
+
+
+def _rounded_sorted_frame(run):
+    """The rows of a result set of a run without its titles, rounded to 2 digits, and as a sorted DataFrame."""
+    titles = run[0]
+    rows = run.copy()
+    rows.pop(0)
+    rows = [[convert_to_rounded_float(item, 2) for item in row] for row in rows]
+    if len(rows) > 0:
+        return rows, pd.DataFrame(sorted(rows, key=itemgetter(*list(range(0, len(rows[0]))))), columns=titles)
+    return rows, pd.DataFrame([], columns=titles)
+
+
+def _first_run_as_list(df):
+    """The result set of a first run (DataFrame with tuples as column names) as a list, titles first."""
+    result_as_list = [[i[0] for i in list(df.columns)]]
+    result_as_list.extend(df.values.tolist())
+    # list, because this is (only) the first run
+    return [result_as_list]
+
+
+def compare_result_sets_of_query(folder, list_connections, numQuery, query, problems):
+    """
+    Compares the result sets of the connections at a query with those of the first connection that has some.
+
+    A subfolder has either the complete result sets of all runs (query_<n>_resultset_complete_<connection>.pickle) or
+    the first run only (query_<n>_resultset_<connection>.pickle). The first stays as dataStorage of the query; a
+    connection that differs gets a warning, and its result sets and those of the first are kept in resultSets.
+    A result set that cannot be compared gives the warning 'Missing' and a problem.
+
+    :param folder: Result folder
+    :param list_connections: Names of the subfolders
+    :param numQuery: Number of the query (str)
+    :param query: Protocol of the query, changed
+    :param problems: List the problems are appended to
+    """
+    first = SimpleNamespace(data=None, df=None, connection=None)
+    for connection in list_connections:
+        try:
+            filename = f'{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.pickle'
+            logger.debug(f"Looking for {filename}")
+            if isfile(filename):
+                # result set of all runs
+                with open(filename, 'rb') as f:
+                    data = pickle.load(f)
+                if first.data is None:
+                    query['dataStorage'] = data.copy()
+                    query['warnings'][connection] = ''
+                    first.data = data.copy()
+                    first.connection = connection
+                elif not _compare_complete_result_sets(numQuery, query, connection, data, first):
+                    query['resultSets'][connection] = []
+                    query['warnings'][connection] = ""
+                continue
+            # result set of first run only
+            filename = f'{folder}/{connection}/query_{numQuery}_resultset_{connection}.pickle'
+            if not isfile(filename):
+                continue
+            df = pd.read_pickle(filename)
+            if first.df is None:
+                first.df = df.copy()
+                query['dataStorage'] = _first_run_as_list(first.df)
+                query['warnings'][connection] = ""
+            elif not inspector.getDifference12(first.df, df).empty or not inspector.getDifference12(df, first.df).empty:
+                query['warnings'][connection] = 'Different'
+                query['resultSets'][connection] = _first_run_as_list(df)
+            else:
+                query['resultSets'][connection] = []
+                query['warnings'][connection] = ""
+        except Exception as e:
+            # result sets of any shape and type are compared, so any error is possible here;
+            # the query gets the warning 'Missing' and the merge goes on
+            problems.append(f"Connection {connection}, query {numQuery}: cannot compare result sets: {e}")
+            logger.exception(problems[-1])
+            query['warnings'][connection] = 'Missing'
+
+
+def _compare_complete_result_sets(numQuery, query, connection, data, first):
+    """
+    Compares the complete result sets of a connection run by run with those of the first connection.
+
+    :return: True if they differ or cannot be sorted (then the warning is set and the result sets are kept)
+    """
+    for numRun in range(len(data)):
+        if len(data[numRun]) == 0:
+            continue
+        _, df = _rounded_sorted_frame(data[numRun])
+        _, first.df = _rounded_sorted_frame(first.data[numRun])
+        if not df.columns[df.columns.duplicated()].empty or not first.df.columns[first.df.columns.duplicated()].empty:
+            logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely)")
+            warning = 'Not sortable at run #'+str(numRun+1)
+        elif not inspector.getDifference12(first.df, df).empty or not inspector.getDifference12(df, first.df).empty:
+            logger.debug("different")
+            warning = 'Different at run #'+str(numRun+1)
+        else:
+            continue
+        query['warnings'][connection] = warning
+        query['resultSets'][connection] = data
+        query['resultSets'][first.connection] = first.data
+        return True
+    return False
+
+
+def merge_timers(folder, list_connections, queries):
+    """
+    Joins the timer files (connection, execution, datatransfer) of the subfolders into the result folder.
+
+    :param folder: Result folder
+    :param list_connections: Names of the subfolders
+    :param queries: Protocol of the queries, by number
+    """
+    for numQuery in queries:
+        for t in ['connection', 'execution', 'datatransfer']:
             d = {}
             for connection in list_connections:
-                # load execution benchmarks
                 filename = f'{folder}/{connection}/query_{numQuery}_{t}.csv'
                 if isfile(filename):
-                    df1 = pd.read_csv(filename)
-                    d1 = df1.to_dict(orient="list")
-                else:
-                    continue
-                d = joinDicts(d,d1)
+                    d = join_dicts(d, pd.read_csv(filename).to_dict(orient="list"))
             if len(d) > 0:
-                df = pd.DataFrame(d)
-                # convert to csv
-                csv = df.to_csv(index_label=False,index=False,lineterminator='\n')
-                # save
+                csv = pd.DataFrame(d).to_csv(index_label=False, index=False, lineterminator='\n')
                 filename = f'{folder}/query_{numQuery}_{t}.csv'
                 benchmarker.write_file_atomic(filename, csv)
                 logger.debug(f"Merged timer {filename}")
-    # merge metrics
-    # copy partial metrics
-    for connection in list_connections:
-        folder_connection = folder+'/'+connection
-        files_metrics = [f for f in listdir(folder_connection) if isfile(join(folder_connection, f)) and 'metric' in f]
-        if not quiet:
-            logger.info(f"Copy Metrics {folder_connection}")
-        for file in files_metrics:
-            copyfile(folder_connection+'/'+file, folder+'/'+file)
-    return problems
