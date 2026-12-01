@@ -923,7 +923,7 @@ class dataframehelper():
                 # at least one DBMS does not contribute (because of zero value)
                 bMissingFound = False
                 # mean value (i.e. sum of all values)
-                for c,values in q.items():
+                for c in q:
                     if benchmarker.dbms[c].connectiondata['active']:
                         dbmsname = benchmarker.dbms[c].getName()
                         if dbmsname in df.index:
@@ -1012,7 +1012,7 @@ class dataframehelper():
         times1 = dict.fromkeys(cs, list())
         times = {c:[] for c,l in times1.items()}  # noqa: E741
         for i in range(len(qs)):
-            for q,c in enumerate(cs):
+            for c in cs:
                 if c in benchmarker.protocol['query'][str(qs[i]+1)]['durations']:
                     times[c].append(benchmarker.protocol['query'][str(qs[i]+1)]['durations'][c])
                 else:
@@ -1193,7 +1193,7 @@ class dataframehelper():
                 if 'benchmarks' in q and 'statistics' in q['benchmarks'][timer.name]:
                     # there are (some) results for this query
                     stats = q['benchmarks'][timer.name]['statistics']
-                    for j, c in enumerate(connections):
+                    for c in connections:
                         if c not in factors:
                             factors[c] = []
                         if c in stats:
@@ -1204,7 +1204,7 @@ class dataframehelper():
                             factors[c].append(None)
                 else:
                     # there are no results for this (active) query
-                    for j, c in enumerate(connections):
+                    for c in connections:
                         if c not in factors:
                             factors[c] = []
                         factors[c].append(None)
@@ -1682,7 +1682,7 @@ def joinDicts(d1, d2):
     :return: Merged dict
     """
     result = d1.copy()
-    for k, v in d2.items():
+    for k in d2:
         if (k in d1 and isinstance(d1[k], dict)):
             result[k] = joinDicts(d1[k], d2[k])
         else:

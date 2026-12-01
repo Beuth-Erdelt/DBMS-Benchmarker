@@ -346,7 +346,7 @@ class metricer(reporter):
         :param timer: Timer containing benchmark results
         :return: returns nothing
         """
-        for connectionname, connection in self.benchmarker.dbms.items():
+        for connection in self.benchmarker.dbms.values():
             if connection.hasHardwareMetrics():
                 logger.debug("Hardware metrics for Q"+str(numQuery))
                 metricsReporter = monitor.metrics(self.benchmarker)
@@ -365,10 +365,10 @@ class metricer(reporter):
         # per query
         if not self.per_stream:
             if self.benchmarker.bBatch:
-                range_runs = self.benchmarker.protocol['query'].items()
+                range_runs = self.benchmarker.protocol['query']
             else:
-                range_runs = tqdm(self.benchmarker.protocol['query'].items())
-            for numQuery, protocol in range_runs:
+                range_runs = tqdm(self.benchmarker.protocol['query'])
+            for numQuery in range_runs:
                 query = tools.query(self.benchmarker.queries[int(numQuery)-1])
                 if not query.active:
                     continue
@@ -405,7 +405,7 @@ class metricer(reporter):
                         metrics_dict = connection.connectiondata['monitoring']['metrics']
                     else:
                         metrics_dict = monitor.metrics.metrics
-                    for m, metric in metrics_dict.items():
+                    for m in metrics_dict:
                         logger.debug(f"Metric {m}")
                         monitor.metrics.fetchMetric(query, m, c, connection.connectiondata, time_start, time_end, f'{self.benchmarker.path}/')
 

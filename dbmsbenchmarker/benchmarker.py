@@ -957,7 +957,7 @@ class benchmarker():
     def store_connectiondata(self):
         """Writes the configuration of all connections, as the benchmarker holds it, to connections.config of the result folder."""
         connections_content = []
-        for key, dbms in self.dbms.items():
+        for dbms in self.dbms.values():
             connections_content.append(dbms.connectiondata)
         write_file_atomic(self.path+'/connections.config', str(connections_content))
     def store_querydata(self):
@@ -1943,7 +1943,7 @@ class benchmarker():
             query = tools.query(self.queries[q])
             self.timerRun.times.append({})
             self.timerRun.stats.append({})
-            for c,times in t.items():
+            for c in t:
                 l = self.timerExecution.times[q][c]  # noqa: E741
                 def addition_no_null(x,y):
                     """x + y, None if one of them is None."""
@@ -1968,7 +1968,7 @@ class benchmarker():
             query = tools.query(self.queries[q])
             self.timerSession.times.append({})
             self.timerSession.stats.append({})
-            for c,times in t.items():
+            for c in t:
                 def addition_no_null(x,y):
                     """x + y, None if one of them is None."""
                     return x+y if x is not None and y is not None else None

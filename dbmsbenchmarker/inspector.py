@@ -353,7 +353,7 @@ class inspector():
         dbms_colors={}
         list_colors = []
         num_colorset = 0
-        for i,j in list_connections.items():
+        for j in list_connections.values():
             list_colors.append(list(Color(color_ranges[num_colorset][0]).range_to(Color(color_ranges[num_colorset][1]), len(j))))
             for k,c in enumerate(j):
                 dbms_colors[c] = f'#{int(255*list_colors[num_colorset][k].red):02x}{int(255*list_colors[num_colorset][k].green):02x}{int(255*list_colors[num_colorset][k].blue):02x}'
@@ -427,7 +427,7 @@ class inspector():
         """
         # dataframe of dbms x throughput
         df = self.get_lat(numQuery, name, warmup, cooldown)
-        for i,c in enumerate(df.index):
+        for c in df.index:
             numClients = self.e.evaluation['query'][str(numQuery)]['dbms'][c]['connectionmanagement']['numProcesses']
             df.loc[c] = numClients*1000.0/df.loc[c]
         return df
@@ -490,7 +490,7 @@ class inspector():
         :return: Two DataFrames, one row per original connection: all measures, and their statistics
         """
         dbms_list = {}
-        for connection_nr, connection in self.benchmarks.dbms.items():
+        for connection in self.benchmarks.dbms.values():
             c = connection.connectiondata
             if 'orig_name' in c:
                 orig_name = c['orig_name']
@@ -1076,7 +1076,7 @@ class inspector():
         :return: DataFrame
         """
         if window > 0:
-            for i in range(0, number):
+            for _ in range(number):
                 dataframe = dataframe.rolling(window=window, axis=1).mean()
         return dataframe
     def plot_measures(self, dataframe, connection_colors):

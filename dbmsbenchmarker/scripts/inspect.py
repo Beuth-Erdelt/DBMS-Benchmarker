@@ -83,7 +83,7 @@ def result():
                 if c in list_warnings and len(list_warnings[c])>0:
                     s = evaluate.benchmarks.protocol['query'][str(numQuery)]['dataStorage']
                     r = evaluate.benchmarks.protocol['query'][str(numQuery)]['resultSets']
-                    for numRun, result in enumerate(s):
+                    for numRun, _result in enumerate(s):
                         if args.num_run is not None and int(args.num_run) != numRun:
                             continue
                         df2={}

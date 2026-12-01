@@ -395,9 +395,9 @@ class metrics():
         :param query: Number of the query, starting at 1
         """
         times = self.benchmarker.protocol['query'][str(query)]
-        for m, metric in metrics.metrics.items():
+        for m in metrics.metrics:
             logger.debug("Metric "+m)
-            for c,t in times["starts"].items():
+            for c in times["starts"]:
                 time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 logger.debug(f"Start={time_start} End={time_end}")
@@ -414,7 +414,7 @@ class metrics():
             intervals = {}
             df_all = None
             logger.debug("Metric "+m)
-            for c,t in times["starts"].items():
+            for c in times["starts"]:
                 time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
                 if 'extend' in self.benchmarker.dbms[c].connectiondata['monitoring']:
@@ -490,7 +490,7 @@ class metrics():
         numContribute = 0
         for query, protocol in self.benchmarker.protocol['query'].items():
             if int(query)-1 in qs:
-                for c,t in protocol["starts"].items():
+                for c in protocol["starts"]:
                     if 'monitoring' in self.benchmarker.dbms[c].connectiondata:
                         self.url = self.benchmarker.dbms[c].connectiondata['monitoring']['prometheus_url']
                         if self.benchmarker.dbms[c].connectiondata['active'] and self.url: # and self.token
@@ -498,7 +498,7 @@ class metrics():
                             if c not in m_n:
                                 m_n[c] = {}
                                 m_sum[c] = {}
-                            for m, metric in metrics.metrics.items():
+                            for m in metrics.metrics:
                                 if m not in m_n[c]:
                                     m_n[c][m] = 0
                                     m_sum[c][m] = 0

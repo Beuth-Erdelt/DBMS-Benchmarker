@@ -1093,7 +1093,7 @@ class Graph:
                 # add tooltip of filter group only in this certain case
                 if self.connection_aggregate is None:
                     if self.xaxis == 'Query':
-                        for i, item in enumerate(list(df.index)):
+                        for item in df.index:
                             tt_value = str(filter_by_connection[item])
                             if len(tt_value) == 0:
                                 tt_value = 'None'
@@ -1119,7 +1119,7 @@ class Graph:
 
             # apply colors to header row
             else:
-                for i, item in enumerate(list(df.index)):
+                for item in df.index:
                     style = {
                         'if': {
                             'column_id': item,
