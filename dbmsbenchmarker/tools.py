@@ -15,7 +15,7 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from statistics import *  # noqa: F403
+from statistics import mean, median, stdev
 import numpy as np
 import jaydebeapi
 from timeit import default_timer #as timer
@@ -119,10 +119,10 @@ class timer():
         numRun = len(data)
         if numRun == 0:
             return [0, 0, 0, 0, 0, 0, 0, 0, 0]
-        t_mean = mean(data)  # noqa: F405
-        t_stdev = stdev(data) if numRun > 1 else 0  # noqa: F405
+        t_mean = mean(data)
+        t_stdev = stdev(data) if numRun > 1 else 0
         t_cv = t_stdev / t_mean * 100.0 if t_mean > 0 and t_stdev > 0 else 0
-        t_median = median(data_no_zeros)  # noqa: F405
+        t_median = median(data_no_zeros)
         t_min = min(data_no_zeros)
         t_max = max(data_no_zeros)
         Q1 = np.percentile(data_no_zeros,25)

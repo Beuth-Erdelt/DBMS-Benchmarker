@@ -30,7 +30,7 @@ except ImportError as e:
     raise SystemExit(f'The dashboard needs the extra "dashboard": pip install "dbmsbenchmarker[dashboard]" ({e})') from e
 import pandas as pd
 
-from dbmsbenchmarker import *  # noqa: F403
+from dbmsbenchmarker import evaluator, inspector, monitor, tools
 from dbmsbenchmarker import layout
 
 import argparse
@@ -53,7 +53,7 @@ app = dash.Dash(__name__, external_stylesheets=external_stylesheets, suppress_ca
 
 
 
-def load_experiment(code: str) -> inspector.inspector:  # noqa: F405
+def load_experiment(code: str) -> inspector.inspector:
     """
     Loads the experiment with given code for global evaluate object.
     This doesn't work well with multiple users exploring different experiments,
@@ -72,7 +72,7 @@ def load_experiment(code: str) -> inspector.inspector:  # noqa: F405
     return evaluate
 
 
-def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:  # noqa: F405
+def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:
     """
     Call evaluate.get_experiment_list_connections_by_... method depending on a given filter keyword.
     If the filter keyword is not supported a KeyError is raised.
@@ -106,7 +106,7 @@ def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:  
     return connections_by_filter
 
 
-def get_connection_colors(color_by: str, filter_connections: list, e: inspector.inspector, inc_lists: bool = False):  # noqa: F405
+def get_connection_colors(color_by: str, filter_connections: list, e: inspector.inspector, inc_lists: bool = False):
     """
     Calculates the colors for GIVEN connections using the given color by keyword.
     The filtering for connections is done AFTER get_experiment_list_connection_colors()
@@ -150,7 +150,7 @@ def get_connection_colors(color_by: str, filter_connections: list, e: inspector.
         connection_colors = {key: connection_colors[key] for key in filter_connections}
 
     if not inc_lists:
-        return tools.anonymize_dbms(connection_colors)  # noqa: F405
+        return tools.anonymize_dbms(connection_colors)
 
     # filter connections_by_filter_sorted (the value lists)
     connections_by_filter_sorted_filtered = dict()
@@ -182,7 +182,7 @@ def get_connection_colors(color_by: str, filter_connections: list, e: inspector.
             for c in connections:
                 filter_by_connection[c] = filter_
 
-    return tools.anonymize_dbms(connection_colors), tools.anonymize_dbms(legend_connections), tools.anonymize_dbms(filter_by_connection)  # noqa: F405
+    return tools.anonymize_dbms(connection_colors), tools.anonymize_dbms(legend_connections), tools.anonymize_dbms(filter_by_connection)
 
 
 def sort_df_by_list(df: pd.DataFrame, some_list: list) -> pd.DataFrame:
@@ -341,7 +341,7 @@ class Graph:
         for key, value in attributes.items():
             setattr(self, key, value)
 
-    def calculate_connection_aggregate(self, df: pd.DataFrame, e: inspector.inspector) -> pd.DataFrame:  # noqa: F405
+    def calculate_connection_aggregate(self, df: pd.DataFrame, e: inspector.inspector) -> pd.DataFrame:
         """
         Calculate the connection aggregate by calling get_aggregated_by_connection() for given DataFrame.
         Only connections in connection_ids attribute are taken into account.
@@ -371,7 +371,7 @@ class Graph:
                                             connection_aggregate=self.connection_aggregate)
         return df
 
-    def calculate_df(self, e: inspector.inspector) -> pd.DataFrame:  # noqa: F405
+    def calculate_df(self, e: inspector.inspector) -> pd.DataFrame:
         """
         Calculate DataFrame depending on instance attributes by calling matching inspector method.
 
@@ -446,7 +446,7 @@ class Graph:
         else:
             if self.type == 'monitoring':
                 try:
-                    name = monitor.metrics.metrics[self.name].get('title', self.name)  # noqa: F405
+                    name = monitor.metrics.metrics[self.name].get('title', self.name)
                 except KeyError:
                     name = self.name
             else:
@@ -488,7 +488,7 @@ class Graph:
 
         return title
 
-    def color_switch(self, axis_no_color: str, df: pd.DataFrame, e: inspector.inspector) -> (dict, pd.DataFrame):  # noqa: F405
+    def color_switch(self, axis_no_color: str, df: pd.DataFrame, e: inspector.inspector) -> (dict, pd.DataFrame):
         """
         Returns color dict depending on xaxis, colorby and connection_aggregate.
         It removes duplicate code in render_go_... functions.
@@ -528,7 +528,7 @@ class Graph:
 
         return color, df
 
-    def render_go_boxplot(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:  # noqa: F405
+    def render_go_boxplot(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
 
@@ -553,7 +553,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby,
                                                                                                 self.connection_ids,
                                                                                                 e, inc_lists=True)
-            tools.anonymize_dbms(df)  # noqa: F405
+            tools.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Box(x=[index] * len(row),
@@ -568,7 +568,7 @@ class Graph:
         else:
             color, df = self.color_switch('Query', df, e)
             
-            tools.anonymize_dbms(df)  # noqa: F405
+            tools.anonymize_dbms(df)
 
             # df may change
             common.update(dict(hovertext=df.columns, showlegend=True))
@@ -596,7 +596,7 @@ class Graph:
                           legend_title_text=legend_title_text)
         return fig
 
-    def render_go_histogram(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:  # noqa: F405
+    def render_go_histogram(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
 
@@ -615,7 +615,7 @@ class Graph:
 
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
-            tools.anonymize_dbms(df)  # noqa: F405
+            tools.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Histogram(x=row,
@@ -629,7 +629,7 @@ class Graph:
         else:
             color, df = self.color_switch('Query', df, e)
             
-            tools.anonymize_dbms(df)  # noqa: F405
+            tools.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Histogram(x=row,
@@ -658,7 +658,7 @@ class Graph:
                           legend_title_text=legend_title_text)
         return fig
 
-    def render_go_line_chart(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:  # noqa: F405
+    def render_go_line_chart(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
 
@@ -675,7 +675,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
             
-            tools.anonymize_dbms(df)  # noqa: F405
+            tools.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Scatter(x=df.columns,
@@ -690,7 +690,7 @@ class Graph:
         else:
             color, df = self.color_switch('Connection', df, e)
             
-            tools.anonymize_dbms(df)  # noqa: F405
+            tools.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Scatter(x=df.columns,
@@ -721,7 +721,7 @@ class Graph:
                           legend_title_text=legend_title_text)
         return fig
 
-    def render_go_bar_chart(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:  # noqa: F405
+    def render_go_bar_chart(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
 
@@ -735,7 +735,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
             
-            tools.anonymize_dbms(df)  # noqa: F405
+            tools.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Bar(x=df.columns,
@@ -751,7 +751,7 @@ class Graph:
         else:
             color, df = self.color_switch('Connection', df, e)
             
-            tools.anonymize_dbms(df)  # noqa: F405
+            tools.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Bar(x=df.columns,
@@ -781,7 +781,7 @@ class Graph:
         :return: plotly.go figure object
         """
 
-        tools.anonymize_dbms(df)  # noqa: F405
+        tools.anonymize_dbms(df)
 
         # manual rotate
         if self.xaxis == 'Connection':
@@ -824,7 +824,7 @@ class Graph:
 
         return fig
 
-    def render_go_preset(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):  # noqa: F405
+    def render_go_preset(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):
         """
         Render preset figure based on instance attributes.
 
@@ -851,7 +851,7 @@ class Graph:
             df = df[df.index.isin(self.connection_ids)]
         return df
 
-    def heatmap_of_preset(self, e: inspector.inspector) -> (pd.DataFrame, pd.DataFrame):  # noqa: F405
+    def heatmap_of_preset(self, e: inspector.inspector) -> (pd.DataFrame, pd.DataFrame):
         """
         Data of a heatmap preset: result set sizes, total times, errors, warnings, or latency, throughput and run
         time of the queries (which set type and name).
@@ -876,7 +876,7 @@ class Graph:
         self.name = 'run'
         return self.calculate_df(e=e), None
 
-    def heatmap_of_messages(self, e: inspector.inspector) -> (pd.DataFrame, pd.DataFrame):  # noqa: F405
+    def heatmap_of_messages(self, e: inspector.inspector) -> (pd.DataFrame, pd.DataFrame):
         """
         Errors or warnings (preset) per connection and query: 1 where there is one, and its text in the cell.
 
@@ -902,7 +902,7 @@ class Graph:
                     df_text.at[index, column] = text
         return df, df_text
 
-    def render_run_drilldown(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):  # noqa: F405
+    def render_run_drilldown(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):
         """
         Preset barchart_run_drill: the run times of the queries (or of the query) stacked by timer execution,
         datatransfer and connection.
@@ -936,7 +936,7 @@ class Graph:
                           legend_title_text='Timer')
         return fig, df
 
-    def render_ingestion_time(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):  # noqa: F405
+    def render_ingestion_time(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):
         """
         Preset barchart_ingestion_time: the loading time of the connections [s], colored by connection or group.
 
@@ -951,7 +951,7 @@ class Graph:
         df = df / 1000
         df = df.round(decimals=3)
         df.index.name = 'DBMS'
-        tools.anonymize_dbms(df)  # noqa: F405
+        tools.anonymize_dbms(df)
         name = lambda x: x  # noqa: E731
         showlegend = lambda x: False  # noqa: E731
         legendgroup = lambda x: ""  # noqa: E731
@@ -990,7 +990,7 @@ class Graph:
         fig.update_layout(xaxis_title='Connection', yaxis_title='')
         return fig, df
 
-    def render_go(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):  # noqa: F405
+    def render_go(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):
         """
         # Call the according render_go_... function based on an instance graph type.
 
@@ -1049,7 +1049,7 @@ class Graph:
 
         return graph, df
 
-    def render_table(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):  # noqa: F405
+    def render_table(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):
         """
         Render the table widget based on instance attributes.
 
@@ -1060,7 +1060,7 @@ class Graph:
 
         df = self.calculate_df(e)
 
-        tools.anonymize_dbms(df)  # noqa: F405
+        tools.anonymize_dbms(df)
 
         style_data_conditional = []
         style_header_conditional = []
@@ -1127,10 +1127,10 @@ class Graph:
             df.index.name = 'Query'
 
         if self.graph_type == 'Table Statistics':
-            df = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)  # noqa: F405
+            df = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
 
         df_return = df  # save dataframe to return before manipulation
-        df = evaluator.addStatistics(df.T, drop_nan=False).T  # noqa: F405
+        df = evaluator.addStatistics(df.T, drop_nan=False).T
         df = df.round(decimals=3)  # todo make optional
         df = df.reset_index()
 
@@ -1389,7 +1389,7 @@ def render_connection_table(code, session_id):
     #                 for c in e.get_experiment_list_connections()]
 
     columns = [{'name': 'connection', "id": 'connection'}]
-    data = [{'connection': tools.anonymize_dbms(x), 'id': x} for x in e.get_experiment_list_connections()]  # noqa: F405
+    data = [{'connection': tools.anonymize_dbms(x), 'id': x} for x in e.get_experiment_list_connections()]
     return columns, data
 
 
@@ -1550,7 +1550,7 @@ def fill_name_dropdown(value):
     if value is None:
         raise PreventUpdate
     if value == 'monitoring':
-        temp = list(monitor.metrics.metrics.keys())  # todo adjust for cache  # noqa: F405
+        temp = list(monitor.metrics.metrics.keys())  # todo adjust for cache
     else:
         temp = ['connection', 'execution', 'datatransfer', 'run', 'session']
 
@@ -2316,7 +2316,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
         # ************************************** Query Properties *************************************************
 
         query_properties = e.get_experiment_query_properties(num_query)
-        query_properties['datastorage_size'] = tools.sizeof_fmt(e.get_datastorage_size(num_query))  # noqa: F405
+        query_properties['datastorage_size'] = tools.sizeof_fmt(e.get_datastorage_size(num_query))
         query_properties_json = json.dumps(query_properties, indent=2)
 
         # correct missing indention in query_properties_json
@@ -2397,7 +2397,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
         # ************************************** Query Received Sizes *********************************************
 
         received_sizes = e.get_received_sizes(num_query)
-        received_sizes_pretty = {key: tools.sizeof_fmt(value) for key, value in received_sizes.items()}  # noqa: F405
+        received_sizes_pretty = {key: tools.sizeof_fmt(value) for key, value in received_sizes.items()}
         received_sizes_df = pd.DataFrame.from_dict(data=received_sizes_pretty,
                                                    orient='index',
                                                    columns=['received_size'])
@@ -3267,7 +3267,7 @@ def startup():
         raise ValueError('No result path was given.')
 
     # create inspector instance using the result path
-    evaluate = inspector.inspector(result_path, anonymize=args.anonymize)  # noqa: F405
+    evaluate = inspector.inspector(result_path, anonymize=args.anonymize)
     # preview of all available experiments in result path
     preview = evaluate.get_experiments_preview()
 
@@ -3286,5 +3286,5 @@ def startup():
         )
 
     # Assign layout to app
-    app.layout = layout.serve_layout(preview)  # noqa: F405
+    app.layout = layout.serve_layout(preview)
     app.run(debug=args.debug, host=args.host, threaded=True, processes=1)
