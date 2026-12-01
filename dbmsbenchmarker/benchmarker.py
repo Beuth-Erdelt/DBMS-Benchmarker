@@ -18,7 +18,6 @@
 from timeit import default_timer as timer
 from tabulate import tabulate
 import pandas as pd
-from tqdm import tqdm
 import logging
 from os import makedirs, path
 import os
@@ -287,9 +286,8 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         connection, durationConnect = connect_for_runs(connectiondata, inputConfig[numRuns[0]].queryConfig, output)
     if output.process:
         print(f"singleRun batch size {len(numRuns):d}: ")
-    if durationConnect > 0:
-        if not output.none:
-            print(f"numRun {'/'.join([str(i+1) for i in numRuns])}: connection [ms]: {durationConnect}")
+    if durationConnect > 0 and not output.none:
+        print(f"numRun {'/'.join([str(i+1) for i in numRuns])}: connection [ms]: {durationConnect}")
     explainTemplates = explain_templates(connectiondata, output)
     # perform runs for this connection
     for numRun in numRuns:
@@ -559,10 +557,7 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
             size = 0
             if query.result:
                 data = [[str(item).strip() for item in sublist] for sublist in data]
-                if query.restrict_precision is not None:
-                    precision = query.restrict_precision
-                else:
-                    precision = 10
+                precision = query.restrict_precision if query.restrict_precision is not None else 10
                 if query.sorted and len(data) > 0:
                     logger.debug(workername+"Begin sorting")
                     data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]
@@ -581,18 +576,17 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
             logger.debug(workername+f'DataFrame size: {str(size)}')
             # store result set for connection and query
             storeResultSet = query.storeResultSet
-            if storeResultSet and numRun==0:
-                if path is not None:
-                    if 'dataframe' in query.storeResultSetFormat:
-                        filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".pickle"
-                        logger.debug(workername+"Store pickle of result set to "+filename)
-                        with open(filename, "wb") as f:
-                            pickle.dump(df, f)
-                    if 'csv' in query.storeResultSetFormat:
-                        filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".csv"
-                        logger.debug(workername+"Store csv of result set to "+filename)
-                        with open(filename, "w") as f:
-                            f.write(df.to_csv(index_label=False,index=False))
+            if storeResultSet and numRun==0 and path is not None:
+                if 'dataframe' in query.storeResultSetFormat:
+                    filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".pickle"
+                    logger.debug(workername+"Store pickle of result set to "+filename)
+                    with open(filename, "wb") as f:
+                        pickle.dump(df, f)
+                if 'csv' in query.storeResultSetFormat:
+                    filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".csv"
+                    logger.debug(workername+"Store csv of result set to "+filename)
+                    with open(filename, "w") as f:
+                        f.write(df.to_csv(index_label=False,index=False))
             # store (compressed) data for comparison
             if query.result == 'hash':
                 # replace by hash information
@@ -948,11 +942,7 @@ class benchmarker():
         self.connections = tools.parse_config(read_file(filename))
         # add all dbms
         for c in self.connections:
-            if self.anonymize and c['name'] not in self.unanonymize:
-                # this dbms shoud be anonymized
-                anonymous = True
-            else:
-                anonymous = False
+            anonymous = bool(self.anonymize) and c['name'] not in self.unanonymize
             self.dbms[c['name']] = tools.dbms(c, anonymous, quiet=self.output.none)
     def store_connectiondata(self):
         """Writes the configuration of all connections, as the benchmarker holds it, to connections.config of the result folder."""
@@ -1351,12 +1341,6 @@ class benchmarker():
             # it is a query template
             bParametrized = len(protocol['parameter']) > 0 or len(protocol['runs']) > 0
             protocol['errors'][c] = []
-            # tqdm does not allow break
-            if self.bBatch:
-                range_runs = range(0, query.numRun)  # noqa: F841
-            else:
-                # shows a progress bar
-                range_runs = tqdm(range(0, query.numRun))  # noqa: F841
             # prepare input data for processes: replace parameter in query template
             inputConfig = [singleRunInput(i, self.getQueryString(numQuery, c, i), self.queries[numQuery-1])
                            for i in range(query.numRun)]

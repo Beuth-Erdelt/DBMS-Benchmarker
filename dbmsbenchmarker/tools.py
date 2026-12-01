@@ -120,27 +120,15 @@ class timer():
         if numRun == 0:
             return [0, 0, 0, 0, 0, 0, 0, 0, 0]
         t_mean = mean(data)  # noqa: F405
-        if numRun > 1:
-            t_stdev = stdev(data)  # noqa: F405
-        else:
-            t_stdev = 0
-        if t_mean > 0 and t_stdev > 0:
-            t_cv = t_stdev / t_mean * 100.0
-        else:
-            t_cv = 0
+        t_stdev = stdev(data) if numRun > 1 else 0  # noqa: F405
+        t_cv = t_stdev / t_mean * 100.0 if t_mean > 0 and t_stdev > 0 else 0
         t_median = median(data_no_zeros)  # noqa: F405
         t_min = min(data_no_zeros)
         t_max = max(data_no_zeros)
         Q1 = np.percentile(data_no_zeros,25)
         Q3 = np.percentile(data_no_zeros,75)
-        if Q3+Q1 > 0:
-            t_qcod = 100.0*(Q3-Q1)/(Q3+Q1)
-        else:
-            t_qcod = 0
-        if Q3-Q1 > 0:
-            t_iqr = (Q3-Q1)
-        else:
-            t_iqr = 0
+        t_qcod = 100.0 * (Q3 - Q1) / (Q3 + Q1) if Q3 + Q1 > 0 else 0
+        t_iqr = Q3 - Q1 if Q3 - Q1 > 0 else 0
         result = [numRun, t_mean, t_stdev, t_cv, t_qcod, t_iqr, t_median, t_min, t_max]
         return result
     def startTimer(self, numQuery, query, nameConnection):
@@ -555,14 +543,13 @@ class dbms():
         self.version = "unknown"
         self.driver = "unknown"
         self.driverversion = "unknown"
-        if 'JDBC' in connectiondata:
-            if connectiondata['JDBC']['jar'] not in dbms.jars:
-                if isinstance(connectiondata['JDBC']['jar'], list):
-                    # accept list of jars
-                    dbms.jars.extend(connectiondata['JDBC']['jar'])
-                else:
-                    # append single jar
-                    dbms.jars.append(connectiondata['JDBC']['jar'])
+        if 'JDBC' in connectiondata and connectiondata['JDBC']['jar'] not in dbms.jars:
+            if isinstance(connectiondata['JDBC']['jar'], list):
+                # accept list of jars
+                dbms.jars.extend(connectiondata['JDBC']['jar'])
+            else:
+                # append single jar
+                dbms.jars.append(connectiondata['JDBC']['jar'])
         if 'version' not in self.connectiondata:
             self.connectiondata['version'] = "-"
         if 'info' not in self.connectiondata:
@@ -1305,7 +1292,7 @@ class dataframehelper():
         :return: DataFrame in bytes, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
         # heatmap of resultsize
-        l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
+        l = {i: {c: d.get('received_size_byte', 0) for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
         df = df.T
         df.index = ['Q'+j for i,j in enumerate(df.index)]
@@ -1323,7 +1310,7 @@ class dataframehelper():
         :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); 1.0 is the smallest, NaN for size 0
         """
         # heatmap of (normalized) resultsize
-        l = {i: {c: d['received_size_byte'] if 'received_size_byte' in d else 0 for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
+        l = {i: {c: d.get('received_size_byte', 0) for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
         d = df.replace(0, np.nan).min()
         # normalization
@@ -1424,14 +1411,8 @@ class dataframehelper():
             clients = ''
             rpc = ''
             for i,step in enumerate(d):
-                if 'connection' in step:
-                    connection = step['connection']
-                else:
-                    connection = ''
-                if 'delay' in step:
-                    delay = step['delay']
-                else:
-                    delay = ''
+                connection = step.get('connection', '')
+                delay = step.get('delay', '')
                 if 'instance' in step:
                     instance = step['instance']
                 if 'docker' in step:
@@ -1607,11 +1588,8 @@ def convert_to_rounded_float_2(var, decimals=2):
         # only a single number is converted (bool too: True and 1 compare equal);
         # other literals stay text, e.g. a description "False," is the tuple (False,)
         if isinstance(evaluated_var, (int, float)):
-            # Convert the evaluated variable to a float and round it
-            rounded_float = round(float(evaluated_var), decimals)
-        else:
-            rounded_float = var
-        return rounded_float
+            return round(float(evaluated_var), decimals)
+        return var
     except (ValueError, SyntaxError):
         # Return the original value if conversion is not possible
         return var
@@ -1714,7 +1692,7 @@ def anonymize_list(list_dbms):
     :param list_dbms: Names of connections
     :return: List of names
     """
-    list_mapped = [dbms.anonymizer[l] if l in dbms.anonymizer else l for l in list_dbms]  # noqa: E741
+    list_mapped = [dbms.anonymizer.get(l, l) for l in list_dbms]  # noqa: E741
     return list_mapped
 
 def anonymize_dict(dict_dbms):

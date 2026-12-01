@@ -108,6 +108,7 @@ select = [
     "C901",                     # complexity, limit below; the functions above it carry a noqa (#302)
     "RET505", "RET506", "RET507", "RET508",  # else after return, raise, continue, break
     "B007", "PERF102",          # unused loop variable, .items() with one part unused
+    "SIM102", "SIM108", "SIM115", "SIM401",  # nested if, if-else for a value, open without with, dict.get
 ]
 
 [tool.ruff.lint.mccabe]

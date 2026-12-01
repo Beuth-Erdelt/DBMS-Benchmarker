@@ -52,11 +52,8 @@ def result():
     # dataframe of experiments
     evaluate.get_experiments_preview()
 
-    if not len(args.code) > 0:
-        # pick last experiment
-        code = evaluate.list_experiments[len(evaluate.list_experiments)-1]
-    else:
-        code = args.code
+    # default: the last experiment
+    code = args.code if len(args.code) > 0 else evaluate.list_experiments[-1]
     # load it
     evaluate.load_experiment(code)
 

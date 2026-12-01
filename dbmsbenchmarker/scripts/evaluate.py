@@ -185,11 +185,8 @@ def evaluate(argv=None):
     logging.basicConfig(level=logging.INFO)
     evaluate = inspector.inspector(args.result_folder)
     evaluate.get_experiments_preview()
-    if len(args.experiment) > 0:
-        code = args.experiment
-    else:
-        # pick last experiment
-        code = evaluate.list_experiments[-1]
+    # default: the last experiment
+    code = args.experiment if len(args.experiment) > 0 else evaluate.list_experiments[-1]
     evaluate.load_experiment(code)
     list_connections = evaluate.get_experiment_list_connections()
     list_queries = evaluate.get_experiment_list_queries()

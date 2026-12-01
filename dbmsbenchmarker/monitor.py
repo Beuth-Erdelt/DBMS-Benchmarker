@@ -325,7 +325,7 @@ class metrics():
         logger.debug("Metric "+metric_code)
         if 'monitoring' in connectiondata:
             url = connectiondata['monitoring']['prometheus_url']
-            url_app = connectiondata['monitoring']['prometheus_url_application'] if 'prometheus_url_application' in connectiondata['monitoring'] else ''
+            url_app = connectiondata['monitoring'].get('prometheus_url_application', '')
             if connectiondata['active'] and url: #
                 logger.debug("Connection "+connection)
                 # is there a custom query for this metric and dbms?
@@ -333,8 +333,8 @@ class metrics():
                     metric = connectiondata['monitoring'][metrics_query_path][metric_code].copy()
                 else:
                     metric = metrics.metrics[metric_code].copy()
-                type = metric['type'] if 'type' in metric else ''  # noqa: A001
-                active = metric['active'] if 'active' in metric else True
+                type = metric.get('type', '')  # noqa: A001
+                active = metric.get('active', True)
                 if not active:
                     df = pd.DataFrame()
                     return df
@@ -425,10 +425,7 @@ class metrics():
                 df = metrics.fetchMetric(query, m, c, self.benchmarker.dbms[c].connectiondata, time_start, time_end, self.benchmarker.path)
                 if df.empty or len(df.index)==1:
                     continue
-                if df_all is None:
-                    df_all = df
-                else:
-                    df_all = df_all.merge(df,how='outer', left_index=True,right_index=True)
+                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             if df_all is None:
                 continue
             # options
@@ -542,10 +539,7 @@ class metrics():
                 if df is None:
                     continue
                 df.columns=[c]
-                if df_all is None:
-                    df_all = df
-                else:
-                    df_all = df_all.merge(df, how='outer', left_index=True,right_index=True)
+                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             filename = self.benchmarker.path+'/query_'+str(numQuery)+'_metric_'+str(metric)+'.csv'
             metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
@@ -621,11 +615,8 @@ class metrics():
                 if df is None:
                     continue
                 df.columns=[connectionname]
-                if df_all is None:
-                    df_all = df
-                else:
-                    # produces suffixes because of duplicate columns 
-                    df_all = df_all.merge(df, how='outer', left_index=True,right_index=True)
+                # produces suffixes because of duplicate columns
+                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
             return pd.DataFrame()
@@ -665,10 +656,7 @@ class metrics():
                 if df is None:
                     continue
                 df.columns=[connectionname]
-                if df_all is None:
-                    df_all = df
-                else:
-                    df_all = df_all.merge(df, how='outer', left_index=True,right_index=True)
+                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
             return pd.DataFrame()

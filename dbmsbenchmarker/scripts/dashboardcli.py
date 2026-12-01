@@ -590,10 +590,7 @@ class Graph:
             xaxis_title = None
             fig.update_layout(showlegend=False)
 
-        if self.xaxis == 'Connection' and self.colorby is not None:
-            legend_title_text = self.colorby
-        else:
-            legend_title_text = xaxis_title
+        legend_title_text = self.colorby if self.xaxis == 'Connection' and self.colorby is not None else xaxis_title
 
         fig.update_layout(xaxis_title=xaxis_title,
                           legend_title_text=legend_title_text)
@@ -709,19 +706,13 @@ class Graph:
 
 
         if self.xaxis == 'Query':
-            if self.colorby is not None:
-                legend_title_text = self.colorby
-            else:
-                legend_title_text = 'Connection'
+            legend_title_text = self.colorby if self.colorby is not None else 'Connection'
 
             if self.query_id is not None:
                 xaxis_title = 'run number'
 
         else:  # graph_xaxis == 'Connection'
-            if self.query_id is not None:
-                legend_title_text = 'run number'
-            else:
-                legend_title_text = 'Query'
+            legend_title_text = 'run number' if self.query_id is not None else 'Query'
 
         if len(fig.data) == 1:
             fig.update_layout(showlegend=False)
@@ -1703,14 +1694,13 @@ def pre_set_settings(active_graph, store_dashboard_config, code, signal_add_grap
     """
     logging.debug('\n** pre_set_settings **')
 
-    if active_graph:
-        if len(active_graph) == 1:
+    if active_graph and len(active_graph) == 1:
 
-            # load preset value from config or signal_add_graph
-            combined_dict = {**signal_add_graph.get('add', dict()), **store_dashboard_config.get(code, dict())}
-            preset = combined_dict[str(active_graph[0])].get('preset', '')
-            if len(preset) > 0:
-                return preset, 1
+        # load preset value from config or signal_add_graph
+        combined_dict = {**signal_add_graph.get('add', dict()), **store_dashboard_config.get(code, dict())}
+        preset = combined_dict[str(active_graph[0])].get('preset', '')
+        if len(preset) > 0:
+            return preset, 1
 
     return None, 1
 
@@ -2069,9 +2059,8 @@ def process_delete_input(icon_delete, btn_close_all_active, signal_update_graphs
 
         # verify that n_clicks of trigger is not None
         for i, item in enumerate(icon_delete_ids):
-            if item['index'] == trigger['index']:
-                if icon_delete[i] is None:
-                    raise PreventUpdate
+            if item['index'] == trigger['index'] and icon_delete[i] is None:
+                raise PreventUpdate
 
         # return index if trigger in signal
         if trigger['type'] == 'delete':
@@ -2133,7 +2122,7 @@ def set_checklist_active(nc1, nc2, signal_delete, signal_add_graph, signal_move,
     elif callback_context == ['signal_move.data']:
         # convert keys to int
         signal_move = {int(key): value for key, value in signal_move.items()}
-        new_active_graphs = [signal_move[x] if x in signal_move else x for x in store_active_graph]
+        new_active_graphs = [signal_move.get(x, x) for x in store_active_graph]
         if new_active_graphs == store_active_graph:
             raise PreventUpdate
         checklist_active_values = [['active'] if item['index'] in new_active_graphs else []
@@ -2384,10 +2373,8 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
             length = len(datastorage.index)
             for j in range(1, 1 + length):
-                if length == 1 and j == 1:
-                    key = str(i + 1)  # start table at num run = 1
-                else:
-                    key = f'{i + 1} ({j})'
+                # start table at num run = 1
+                key = str(i + 1) if length == 1 and j == 1 else f'{i + 1} ({j})'
                 datastorage_df.loc[key] = datastorage.loc[j]
 
         datastorage_df.index.name = 'num run'
@@ -2726,12 +2713,11 @@ def update_store(signal_resize, signal_move, signal_update_settings, signal_dele
             for key, value in signal_update_settings.items():
 
                 # don't allow update of certain attributes for preset graphs
-                if store_dashboard_config[code][str(index)]['graph_type'] == 'Preset':
-                    if key in ['type', 'name']:
-                        # allow type update for barchart run drilldown only
-                        if not(key == 'type' and
-                               store_dashboard_config[code][str(index)]['preset'] == 'barchart_run_drill'):
-                            continue
+                # (allow type update for barchart run drilldown only)
+                graph_config = store_dashboard_config[code][str(index)]
+                if (graph_config['graph_type'] == 'Preset' and key in ['type', 'name']
+                        and not (key == 'type' and graph_config['preset'] == 'barchart_run_drill')):
+                    continue
 
                 # update config
                 store_dashboard_config[code][str(index)][key] = value

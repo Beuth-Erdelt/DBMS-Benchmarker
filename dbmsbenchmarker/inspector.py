@@ -220,10 +220,7 @@ class inspector():
         # dict of lists of dbms
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
-            if self.benchmarks.anonymize and 'docker_alias' in d:
-                dbms_name = d['docker_alias']
-            else:
-                dbms_name = d['docker']
+            dbms_name = d['docker_alias'] if self.benchmarks.anonymize and 'docker_alias' in d else d['docker']
             if dbms_name not in dbms_list:
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
@@ -237,7 +234,7 @@ class inspector():
         # dict of lists of scripts
         dbms_list = {}
         for c,d in self.e.evaluation['dbms'].items():
-            dbms_name = d['script'] if 'script' in d else ''
+            dbms_name = d.get('script', '')
             if dbms_name not in dbms_list:
                 dbms_list[dbms_name] = []
             dbms_list[dbms_name].append(c)
@@ -492,10 +489,7 @@ class inspector():
         dbms_list = {}
         for connection in self.benchmarks.dbms.values():
             c = connection.connectiondata
-            if 'orig_name' in c:
-                orig_name = c['orig_name']
-            else:
-                orig_name = c['name']
+            orig_name = c['orig_name'] if 'orig_name' in c else c['name']
             if orig_name not in dbms_list:
                 dbms_list[orig_name] = [c['name']]
             else:
