@@ -320,6 +320,29 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
     return results
 
 
+def wait_for_dbms(connectiondata, max_wait):
+    """
+    Waits until the DBMS accepts a connection, with a probe connection that is closed again. Runs in a process of
+    its own, so that the benchmarker process does not start a JVM before it forks the processes of the runs.
+
+    :param connectiondata: Data about the connection
+    :param max_wait: Seconds to wait at most
+    :return: Seconds waited, None if the first attempt connected
+    :raises tools.DBMSNotReachable: If the DBMS did not accept a connection in time
+    """
+    connection = tools.dbms(connectiondata, quiet=True)
+    try:
+        connection.connect()
+        connection.disconnect()
+        return None
+    except Exception:  # noqa: BLE001
+        # the DBMS does not answer (yet); reconnect() waits for it
+        pass
+    waited = connection.reconnect(max_wait)
+    connection.disconnect()
+    return waited
+
+
 def connect_for_runs(connectiondata, queryConfig, output):
     """
     Opens a connection for a batch of runs, after the delay of the connection timer of the query.
@@ -623,7 +646,7 @@ class benchmarker():
     """
     Class for running benchmarks
     """
-    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None):  # noqa: B006, C901
+    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None, reconnect_wait=300):  # noqa: B006, C901
         """
         Construct a new 'benchmarker' object.
         Allocated the reporters store (always called) and printer (if reports are to be generated).
@@ -640,8 +663,15 @@ class benchmarker():
         :param numStreams: Number of parallel (independent) streams, i.e. instances of the benchmarker. Noted just for info here, has no effect
         :param seed: -
         :param code: Optional code for result folder
+        :param reconnect_wait: Seconds to wait for the DBMS when a connection is broken after a failed query (e.g.
+            the DBMS restarted); 0 does not reconnect
         :return: returns nothing
         """
+        # broken connections (#311): seconds to wait for the DBMS; connections whose last query failed, so their
+        # connection is checked before the next query; connections whose DBMS did not come back in time
+        self.reconnect_wait = float(reconnect_wait or 0)
+        self.connection_suspect = set()
+        self.connection_given_up = set()
         # what is printed and stored besides the measurements
         self.output = output if output is not None else OutputOptions()
         # settings that override those of every query (e.g. -pn, -sd, -dd); merged into queries.config when
@@ -1344,6 +1374,8 @@ class benchmarker():
             # prepare input data for processes: replace parameter in query template
             inputConfig = [singleRunInput(i, self.getQueryString(numQuery, c, i), self.queries[numQuery-1])
                            for i in range(query.numRun)]
+            # before the start: a wait for the DBMS is in no time of the query
+            self.waitForDBMS(numQuery, c, settings)
             start = default_timer()
             # store start time for query / connection
             protocol['starts'][c] = str(datetime.datetime.now())
@@ -1362,6 +1394,10 @@ class benchmarker():
             self.timerTransfer.time_c = l_transfer
             protocol['durations'][c] = durationBenchmark
             protocol['errors'][c] = error
+            if len(error):
+                self.connection_suspect.add(c)
+            else:
+                self.connection_given_up.discard(c)
             if query.storeData != False:  # noqa: E712
                 l_data, l_size = self.processResultSets(numQuery, connectionname, query, l_data, l_columnnames)
             size = int(sum(l_size))
@@ -1383,8 +1419,14 @@ class benchmarker():
         except Exception as e:
             self.logger.exception(f'Caught an error: {str(e)}')
             protocol['errors'][c] = f'ERROR ({type(e).__name__}) - {e}'
+            self.connection_suspect.add(c)
+            if isinstance(e, tools.DBMSNotReachable):
+                # the next queries try once, without waiting again
+                self.connection_given_up.add(c)
             # store end time for query / connection
             protocol['ends'][c] = str(datetime.datetime.now())
+            # it failed before it started (e.g. the DBMS did not come back)
+            protocol['starts'].setdefault(c, protocol['ends'][c])
             # benchmark is 0 due to error
             self.timerExecution.abortTimerRun()
             self.timerTransfer.abortTimerRun()
@@ -1477,6 +1519,56 @@ class benchmarker():
                             ('explain', "")]:
             if c not in protocol[part]:
                 protocol[part][c] = copy.copy(empty)
+    def waitForDBMS(self, numQuery, connectionname, settings):
+        """
+        Before a query, if the previous query at the connection had an error: if the connection is broken (e.g. the
+        DBMS was restarted), connects again and waits for the DBMS up to reconnect_wait seconds (#311).
+
+        Runs before the query starts, so the wait is in no time of the query, only in the time span of the stream.
+        Each reconnect is recorded in the protocol (total, reconnects of the connection). Without singleConnection
+        the runs open their own connections, and a probe connection in a process of its own waits for the DBMS.
+
+        :param numQuery: Number of the query, starting at 1
+        :param connectionname: Name of the connection
+        :param settings: Settings of the run (runSettings())
+        :raises tools.DBMSNotReachable: If the DBMS did not accept a connection in time
+        """
+        if self.reconnect_wait <= 0 or connectionname not in self.connection_suspect:
+            return
+        self.connection_suspect.discard(connectionname)
+        # after the DBMS did not come back in time: one attempt only
+        max_wait = 0 if connectionname in self.connection_given_up else self.reconnect_wait
+        start = default_timer()
+        try:
+            if settings.singleConnection and len(self.activeConnections):
+                broken = [connection for connection in self.activeConnections if not connection.isAlive()]
+                waited = max([connection.reconnect(max_wait) for connection in broken], default=None)
+            else:
+                with mp.Pool(processes=1, initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
+                    try:
+                        waited = pool.apply(wait_for_dbms, (self.dbms[connectionname].connectiondata, max_wait))
+                    finally:
+                        # the process ends by itself; terminate() at the end of 'with' does not end a JVM
+                        pool.close()
+                        pool.join()
+        except tools.DBMSNotReachable as e:
+            self.recordReconnect(numQuery, connectionname, default_timer() - start, str(e))
+            raise
+        if waited is not None:
+            self.logger.info(f"Reconnected to {connectionname} before Q{numQuery} after {waited:.1f} s")
+            self.recordReconnect(numQuery, connectionname, waited)
+    def recordReconnect(self, numQuery, connectionname, waited, error=''):
+        """
+        Records a reconnect in the protocol: total, reconnects of the connection.
+
+        :param numQuery: Number of the query before which it reconnected
+        :param connectionname: Name of the connection
+        :param waited: Seconds waited for the DBMS
+        :param error: Why it failed, empty if it reconnected
+        """
+        total = self.protocol.setdefault('total', {}).setdefault(connectionname, {})
+        total.setdefault('reconnects', []).append({'query': numQuery, 'time': str(datetime.datetime.now()),
+                                                   'waited_s': round(waited, 3), 'error': error})
     def openGlobalConnections(self, connectionname, numProcesses):
         """
         Opens global connections (singleConnection) until there are numProcesses of them.
@@ -2453,7 +2545,8 @@ def run_cli(parameter):
         seed=args.seed,
         output=output,
         # settings that override those of every query, for the benchmarker of this call only
-        query_template=query_template_from_args(args))
+        query_template=query_template_from_args(args),
+        reconnect_wait=getattr(args, 'reconnect_wait', 300))
     # overwrite parameters of workload header
     if len(args.workload_intro):
         experiments.workload['intro'] = args.workload_intro
@@ -2668,6 +2761,7 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
                    title_of_label)
     print_messages(evaluate.get_total_warnings(dbms_filter=dbms_filter).T, "\n### Warnings (result mismatch)",
                    "No warnings", title_of_label)
+    print_reconnects(experiments.protocol, dbms_filter)
     for name, query_aggregate, heading, column in [
             ('connection', 'Median', "Geometric Mean of Medians of Connection Times", 'average connection time [s]'),
             ('connection', 'Max', "Max of Connection Times", 'max connection time [s]'),
@@ -2732,6 +2826,25 @@ def print_messages(df, heading, none, title_of_label):
         print(df[~all_false_rows])
     else:
         print(none)
+
+
+def print_reconnects(protocol, dbms_filter):
+    """
+    Prints the reconnects after broken connections (#311), if there are any: connection, the query before which it
+    reconnected, seconds waited for the DBMS, and why it failed. The waits are in no time of a query, but in the
+    time span of the stream.
+
+    :param protocol: Protocol of the experiment
+    :param dbms_filter: Names of the connections to show; all if empty
+    """
+    rows = [[c, f"Q{r['query']}", r['waited_s'], r.get('error', '')]
+            for c, total in sorted(protocol.get('total', {}).items())
+            for r in total.get('reconnects', [])
+            if not dbms_filter or c in dbms_filter]
+    if not rows:
+        return
+    print(f"\n### Reconnects (broken connections): {len(rows)}")
+    print(pd.DataFrame(rows, columns=['connection', 'before', 'waited [s]', 'error']).to_string(index=False))
 
 
 def print_seconds(df, heading, column):

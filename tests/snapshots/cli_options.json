@@ -504,6 +504,18 @@
     ],
     "help": "replace schema template with fixed name",
     "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "300",
+    "dest": "reconnect_wait",
+    "flags": [
+     "-rw",
+     "--reconnect-wait"
+    ],
+    "help": "seconds to wait for the DBMS when a connection is broken after a failed query (e.g. the DBMS restarted), then reconnect; 0 does not reconnect",
+    "nargs": null
    }
   ]
  },
