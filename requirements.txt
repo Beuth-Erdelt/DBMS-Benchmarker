@@ -2,7 +2,7 @@
 # Direct dependencies only, with lower bounds; no exact pins, so the package installs
 # next to other packages (e.g. Bexhoma) that pin their own versions.
 # The dashboard has its own list: requirements-dashboard.txt, pip install "dbmsbenchmarker[dashboard]".
-JayDeBeApi>=1.1.1
+JayDeBeApi>=1.2.3
 JPype1>=1.2.0
 matplotlib>=3.1.1
 numpy>=1.22.2
