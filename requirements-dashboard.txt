@@ -2,7 +2,7 @@
 # pip install "dbmsbenchmarker[dashboard]"
 dash>=4.5.2
 dash-auth>=2.0.0
-dash-daq>=0.5.0
+dash-daq>=0.6.0
 plotly>=7.2.0
 
 # Security floors of packages that are not imported directly (pinned by Snyk to avoid
