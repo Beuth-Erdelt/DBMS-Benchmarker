@@ -21,7 +21,6 @@ from dbmsbenchmarker import tools, monitor, reporter  # noqa: F401
 import datetime
 import sys
 import math
-from scipy import stats
 import numpy as np
 import logging
 
@@ -121,6 +120,20 @@ def geometric_mean(values):
     if any(value == 0 for value in values):
         return 0.0
     return math.exp(sum(math.log(value) for value in values) / len(values))
+
+
+def geometric_means_of_columns(df):
+    """
+    Geometric mean of each column of a dataframe, by the mean of the logarithms.
+
+    :param df: Dataframe of numbers
+    :return: Numpy array, one value per column; 0 for a column with a 0, NaN for a column with a NaN or negative value, and for all columns if there is no row
+    """
+    values = np.asarray(df, dtype=float)
+    if values.shape[0] == 0:
+        return np.full(values.shape[1:], np.nan)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        return np.exp(np.mean(np.log(values), axis=0))
 
 
 def find_non_serializable(obj, path=""):
@@ -610,7 +623,7 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     stat_last = df.ffill().iloc[-1]
     stat_sum = df.sum()
     # remove 0 and nan
-    stat_geo = stats.gmean(df.replace(0., np.nan).dropna(), axis=0)
+    stat_geo = geometric_means_of_columns(df.replace(0., np.nan).dropna())
     stat_n = df.count(axis=0).array
     df.loc['n']= stat_n
     df.loc['Mean']= stat_mean

@@ -1,0 +1,3 @@
+# Dependencies of plots in Jupyter notebooks (pandas DataFrame.plot()), installed with the extra:
+# pip install "dbmsbenchmarker[notebooks]"
+matplotlib>=3.10.9
