@@ -44,7 +44,7 @@ NUM_ORDERS = 300
 CONNECTIONS = ['SQLite-A', 'SQLite-B']
 NUM_RUN = {1: 3, 2: 3, 3: 6}
 
-DATATRANSFER = {'active': True, 'sorted': True, 'compare': 'result', 'store': 'dataframe', 'precision': 0}
+DATATRANSFER = {'active': True, 'sorted': True, 'compare': 'result', 'store': 'parquet', 'precision': 0}
 QUERIES = {
     'name': 'SQLite test workload',
     'connectionmanagement': {'timeout': 60, 'numProcesses': 1, 'runsPerConnection': 0, 'singleConnection': False},

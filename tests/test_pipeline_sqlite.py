@@ -174,7 +174,7 @@ class PipelineSQLiteTest(unittest.TestCase):
                               self.steps['benchmark ' + name].stdout)
                 files = os.listdir(os.path.join(self.folder, pod))
                 for query in NUM_RUN:
-                    self.assertIn(f'query_{query}_resultset_complete_{pod}.pickle', files)
+                    self.assertIn(f'query_{query}_resultset_complete_{pod}.parquet', files)
 
     def test_pods_used_the_same_parameters(self):
         expected = self.protocol()['query']['3']['parameter']
