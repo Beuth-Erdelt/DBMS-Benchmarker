@@ -20,7 +20,6 @@ snapshot, then review its diff:
 
 Needs no Java. Run from the repository root: python -m unittest tests.test_result_validations
 """
-import ast
 import contextlib
 import io
 import json
@@ -36,6 +35,8 @@ import zipfile
 from unittest import mock
 
 import pandas as pd
+
+from dbmsbenchmarker import tools
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_benchmark_sqlite import NUM_RUN, REPO
@@ -234,7 +235,7 @@ class ResultValidationTest(unittest.TestCase):
             with mock.patch.object(tools, 'listdir', listing), contextlib.redirect_stdout(io.StringIO()):
                 tools.merge_partial_results(results, CODE)
             with open(results + CODE + '/connections.config') as file:
-                connections = ast.literal_eval(file.read())
+                connections = json.loads(file.read())
             with open(results + CODE + '/protocol.json') as file:
                 protocol = json.load(file)
             merged[order] = {'connections': [c['name'] for c in connections], 'protocol': protocol}
@@ -254,7 +255,7 @@ class ResultValidationTest(unittest.TestCase):
                         data = archive.read(member)
                         self.assertIsNone(local_path.search(data))
                         if member.endswith('connections.config'):
-                            for connection in ast.literal_eval(data.decode()):
+                            for connection in tools.parse_config(data.decode()):
                                 self.assertEqual(connection['JDBC']['auth'], ['', ''])
 
     def test_the_comparison_sees_differences(self):

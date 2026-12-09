@@ -27,7 +27,7 @@ from unittest import mock
 
 import pandas as pd
 
-from dbmsbenchmarker import benchmarker, inspector, monitor, reporter, tools
+from dbmsbenchmarker import benchmarker, inspector, monitor, reporter, resultsets, tools
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ZIP = os.path.join(REPO, 'tests', 'validations', 'sqlite_pipeline.zip')
@@ -104,8 +104,8 @@ class MergeTest(unittest.TestCase):
         self.assertIn('SQLite-B-1', problems[0])
 
     def test_broken_result_set_is_reported(self):
-        with open(os.path.join(self.result, 'SQLite-B-1', 'query_1_resultset_complete_SQLite-B-1.pickle'), 'wb') as f:
-            f.write(b'not a pickle')
+        with open(os.path.join(self.result, 'SQLite-B-1', 'query_1_resultset_complete_SQLite-B-1.parquet'), 'wb') as f:
+            f.write(b'not a parquet file')
         with mock.patch('builtins.print'), self.assertLogs('dbmsbenchmarker', level='ERROR'):
             problems = tools.merge_partial_results(self.folder+'/', CODE)
         self.assertEqual(len(problems), 1)
@@ -150,7 +150,7 @@ class GettersTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         df = pd.DataFrame({'A': [1, 2]})
         df.to_csv(os.path.join(folder, 'query_1_resultset_X.csv'), index=False)
-        df.to_pickle(os.path.join(folder, 'query_1_resultset_X.pickle'))
+        resultsets.write_result_sets([[['A'], [1], [2]]], os.path.join(folder, 'query_1_resultset_X.parquet'))
         holder = SimpleNamespace(path=folder)
         self.assertEqual(list(benchmarker.benchmarker.getResultSetCSV(holder, 1, 'X')['A']), [1, 2])
         self.assertEqual(list(benchmarker.benchmarker.getResultSetDF(holder, 1, 'X')['A']), [1, 2])
@@ -165,12 +165,12 @@ class GettersTest(unittest.TestCase):
         read = benchmarker.benchmarker.getIsolatedResultset(holder, 'X', 'q')
         pd.testing.assert_frame_equal(read, stored)
 
-    def test_pickler_saves(self):
+    def test_parqueter_saves(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-        filename = os.path.join(folder, 'report.pickle')
-        reporter.pickler.save(None, pd.DataFrame({'A': [1]}), filename)
-        self.assertEqual(list(pd.read_pickle(filename)['A']), [1])
+        filename = os.path.join(folder, 'report.parquet')
+        reporter.parqueter.save(None, pd.DataFrame({'A': [1]}), filename)
+        self.assertEqual(list(pd.read_parquet(filename)['A']), [1])
 
     def test_init_scripts_are_read(self):
         folder = tempfile.mkdtemp()

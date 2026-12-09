@@ -348,7 +348,7 @@
        "compare": "result",
        "precision": 0,
        "sorted": true,
-       "store": "dataframe"
+       "store": "parquet"
       }
      },
      "title": "Count orders"
@@ -655,7 +655,7 @@
        "compare": "result",
        "precision": 0,
        "sorted": true,
-       "store": "dataframe"
+       "store": "parquet"
       }
      },
      "title": "Revenue per segment"
@@ -997,7 +997,7 @@
        "compare": "result",
        "precision": 0,
        "sorted": true,
-       "store": "dataframe"
+       "store": "parquet"
       }
      },
      "title": "Orders of a random segment"

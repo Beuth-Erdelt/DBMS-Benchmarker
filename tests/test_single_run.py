@@ -12,7 +12,7 @@ from unittest import mock
 
 from dbmsbenchmarker import benchmarker
 
-STORED = {'active': True, 'sorted': True, 'compare': 'result', 'store': 'dataframe', 'precision': 0}
+STORED = {'active': True, 'sorted': True, 'compare': 'result', 'store': 'parquet', 'precision': 0}
 
 
 class FakeResultSet:
