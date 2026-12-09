@@ -27,7 +27,6 @@ import time
 import hashlib
 import pickle
 import sys
-import json
 import math
 from collections import Counter
 import multiprocessing as mp
@@ -35,7 +34,6 @@ from timeit import default_timer
 import random
 from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, inspector, resultsets
 import dbmsbenchmarker
-import pprint
 import copy
 import threading
 import warnings
@@ -154,36 +152,16 @@ def wait_until(start_time, verbose=True):
     return wait
 
 
-def copy_file_atomic(source, target):
-    """
-    Copies a file so that readers of the target never see it half-written (see write_file_atomic()).
-
-    :param source: File to copy
-    :param target: File to replace
-    """
-    tmp = f'{target}.{os.getpid()}.{threading.get_ident()}.tmp'
-    copyfile(source, tmp)
-    _replace(tmp, target)
-
-
 def copy_config_atomic(source, target):
     """
     Copies a config file (queries.config, connections.config) into the result folder.
     Config files may be given as JSON or as a Python literal; in the result folder
-    they are always stored as a Python literal, so tools that read result folders
-    and the text replacements on connections.config keep working. A Python literal
-    file is copied unchanged.
+    they are always stored as JSON (tools.config_to_text()).
 
     :param source: Config file to copy
     :param target: File in the result folder
     """
-    content = read_file(source)
-    try:
-        config = json.loads(content)
-    except ValueError:
-        copy_file_atomic(source, target)
-        return
-    write_file_atomic(target, pprint.pformat(config, sort_dicts=False))
+    write_file_atomic(target, tools.config_to_text(tools.parse_config(read_file(source))))
 
 
 def read_file(filename, attempts=50, pause=0.02):
@@ -893,7 +871,7 @@ class benchmarker():
         if self.query_template is not None:
             for i,q in enumerate(self.queryconfig['queries']):
                 self.queryconfig['queries'][i] = tools.joinDicts(q, self.query_template)
-                write_file_atomic(self.path+'/queries.config', pprint.pformat(self.queryconfig))
+                write_file_atomic(self.path+'/queries.config', tools.config_to_text(self.queryconfig))
         self.queries = self.queryconfig["queries"].copy()
         # default for all queries is being 'active'
         for numQuery in range(len(self.queries)):
@@ -955,17 +933,14 @@ class benchmarker():
                 self.logger.debug("copied connection file {} to {}".format(filename, self.path+'/connections.config'))
                 # 'name': 'MemSQL-5' replace by 'MemSQL-5-1' in connections.config? self.rename_connection
                 if self.fixedConnection is not None and len(self.fixedConnection) > 0 and len(self.rename_connection) > 0:
-                    with open(self.path+'/connections.config', "r") as connections_file:
-                        connections_content = connections_file.read()
-                    connections_content = connections_content.replace(f"'name': '{self.fixedConnection}'", f"'name': '{self.rename_connection}', 'orig_name': '{self.fixedConnection}'")
-                    connections_content = connections_content.replace(f"'alias': '{self.fixedAlias}'", f"'alias': '{self.rename_alias}', 'orig_alias': '{self.fixedAlias}'")
+                    connections = tools.parse_config(read_file(self.path+'/connections.config'))
+                    tools.rename_connection(connections, self.fixedConnection, self.rename_connection,
+                                            self.fixedAlias, self.rename_alias, self.fixed_database, self.fixed_schema)
                     if self.fixed_database:
-                        connections_content = connections_content.replace("DBMSBENCHMARKER_DATABASE", self.fixed_database)
                         self.logger.debug(f"Fixed database to {self.fixed_database}")
                     if self.fixed_schema:
-                        connections_content = connections_content.replace("DBMSBENCHMARKER_SCHEMA", self.fixed_schema)
                         self.logger.debug(f"Fixed schema to {self.fixed_schema}")
-                    write_file_atomic(self.path+'/connections.config', connections_content)
+                    write_file_atomic(self.path+'/connections.config', tools.config_to_text(connections))
                     self.logger.debug(f"Renamed connection {self.fixedConnection} to {self.rename_connection}")
                     self.logger.debug(f"Renamed alias {self.fixedAlias} to {self.rename_alias}")
                     self.fixedConnection = self.rename_connection
@@ -984,10 +959,10 @@ class benchmarker():
         connections_content = []
         for dbms in self.dbms.values():
             connections_content.append(dbms.connectiondata)
-        write_file_atomic(self.path+'/connections.config', str(connections_content))
+        write_file_atomic(self.path+'/connections.config', tools.config_to_text(connections_content))
     def store_querydata(self):
         """Writes the configuration of the workload to queries.config of the result folder."""
-        write_file_atomic(self.path+'/queries.config', str(self.queryconfig))
+        write_file_atomic(self.path+'/queries.config', tools.config_to_text(self.queryconfig))
     def connectDBMSAll(self):
         """
         Connects to all dbms we have collected connection data of.
@@ -2523,8 +2498,8 @@ def run_cli(parameter):
         # make a copy of result folder
         if args.result_folder is not None and not path.isdir(args.result_folder):
             makedirs(args.result_folder)
-            copyfile(args.config_folder+'/connections.config', args.result_folder+'/connections.config')
-            copyfile(args.config_folder+'/queries.config', args.result_folder+'/queries.config')
+            copy_config_atomic(args.config_folder+'/connections.config', args.result_folder+'/connections.config')
+            copy_config_atomic(args.config_folder+'/queries.config', args.result_folder+'/queries.config')
         subfolder = args.subfolder
         if args.copy_subfolder and len(subfolder) > 0:
             subfolder, rename_connection, rename_alias = claim_subfolder(args)

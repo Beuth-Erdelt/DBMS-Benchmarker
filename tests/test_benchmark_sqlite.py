@@ -18,7 +18,6 @@ Without them the test is skipped locally and fails in CI (``CI`` is set).
 
 Run from the repository root: python -m unittest tests.test_benchmark_sqlite -v
 """
-import ast
 import glob
 import json
 import math
@@ -177,10 +176,10 @@ class BenchmarkSQLiteTest(unittest.TestCase):
         for query in NUM_RUN:
             self.assertIn(f'query_{query}_execution.csv', files)
 
-    def test_json_query_file_stored_as_python_literal(self):
+    def test_query_file_stored_as_json(self):
         # the result folder keeps its format, whatever format the config files were given in
         with open(os.path.join(self.result_folder, self.code, 'queries.config')) as file:
-            queries = ast.literal_eval(file.read())
+            queries = json.loads(file.read())
         self.assertEqual([q['title'] for q in queries['queries']], [q['title'] for q in QUERIES['queries']])
         self.assertIs(queries['queries'][0]['timer']['datatransfer']['sorted'], True)
 

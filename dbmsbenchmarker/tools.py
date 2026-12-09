@@ -1718,6 +1718,76 @@ def parse_config(text):
     except ValueError:
         return ast.literal_eval(text)
 
+
+def _json_value(value):
+    """A value json.dumps() cannot write: a NumPy scalar or array as its Python value, anything else as text."""
+    if isinstance(value, (np.generic, np.ndarray)):
+        return value.tolist()
+    if isinstance(value, (set, frozenset)):
+        return sorted(value, key=str)
+    return str(value)
+
+
+def config_to_text(config):
+    """
+    Content of a config file, such as queries.config or connections.config, as written into a result folder: JSON.
+
+    Tuples become lists; a value JSON cannot hold (e.g. a NumPy number) becomes its Python value or text.
+
+    :param config: The config (dict or list)
+    :return: JSON text
+    """
+    return json.dumps(config, indent=2, default=_json_value)
+
+
+def rename_connection(connections, name, new_name, alias=None, new_alias=None, database=None, schema=None):
+    """
+    Renames a connection of a config, as a client in a subfolder does (benchmark.py -csf): the old name and alias
+    are kept as ``orig_name`` and ``orig_alias``, the placeholders DBMSBENCHMARKER_DATABASE and DBMSBENCHMARKER_SCHEMA
+    are replaced in every text of the config.
+
+    :param connections: Connections (list of dict); changed and returned
+    :param name: Name of the connection
+    :param new_name: New name
+    :param alias: Alias of the connection, renamed in every connection that has it
+    :param new_alias: New alias
+    :param database: Name of the database, None keeps the placeholder
+    :param schema: Name of the schema, None keeps the placeholder
+    :return: The connections
+    """
+    def renamed(c, key, old, new):
+        """The connection with key renamed from old to new, the old value as orig_<key> right after it."""
+        if old is None or c.get(key) != old:
+            return c
+        result = {}
+        for k, v in c.items():
+            if k == 'orig_' + key:
+                continue
+            if k == key:
+                result[key] = new
+                result['orig_' + key] = old
+            else:
+                result[k] = v
+        return result
+    def replaced(value):
+        """The value with the placeholders replaced in every text it holds."""
+        if isinstance(value, str):
+            if database:
+                value = value.replace('DBMSBENCHMARKER_DATABASE', database)
+            if schema:
+                value = value.replace('DBMSBENCHMARKER_SCHEMA', schema)
+            return value
+        if isinstance(value, dict):
+            return {k: replaced(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [replaced(v) for v in value]
+        return value
+    for i, c in enumerate(connections):
+        c = renamed(c, 'name', name, new_name)
+        c = renamed(c, 'alias', alias, new_alias)
+        connections[i] = replaced(c)
+    return connections
+
 def joinDicts(d1, d2):
     """
     Merges two dicts, recursively for values that are dicts; for other values d2 wins. d1 is not changed.
@@ -1844,8 +1914,7 @@ def merge_partial_results(result_path, code, quiet=False):
     if not quiet:
         for connection in connection_config:
             logger.info(f"Merged connection: {connection['name']}")
-    with open(folder+'/connections.config', 'w') as inf:
-        inf.write(str(connection_config))
+    benchmarker.write_file_atomic(folder+'/connections.config', config_to_text(connection_config))
     if not quiet:
         logger.info("Merge protocols")
     protocols = []
@@ -1898,7 +1967,7 @@ def merge_connection_configs(folder, list_connections, problems):
             # with a per-connection snapshot frozen at whatever point that pod started.
             if not isfile(folder+'/queries.config'):
                 filename = f'{folder}/{connection}/queries.config'
-                copyfile(filename, folder+'/queries.config')
+                benchmarker.copy_config_atomic(filename, folder+'/queries.config')
         except Exception as e:  # noqa: BLE001
             problems.append(f"Connection {connection}: cannot merge {filename}: {e}")
             logger.error(problems[-1])
