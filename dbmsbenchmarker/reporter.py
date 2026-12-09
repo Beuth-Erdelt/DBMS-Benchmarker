@@ -21,11 +21,9 @@ import pandas as pd
 import matplotlib
 matplotlib.use('Agg')
 import os
-import json
-from dbmsbenchmarker import tools, monitor, evaluator  # noqa: F401
+from dbmsbenchmarker import tools, monitor, evaluator, resultsets  # noqa: F401
 from datetime import datetime
 from tqdm import tqdm
-import pickle
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +100,8 @@ class storer(reporter):
     """
     def __init__(self, benchmarker):
         reporter.__init__(self, benchmarker)
+        # result set files already written, see resultsets.ProtocolFiles
+        self.protocol_files = resultsets.ProtocolFiles()
     def save(self, dataframe, filename):
         """
         Saves benchmark table of a query as csv file.
@@ -164,24 +164,21 @@ class storer(reporter):
         return True
     def writeProtocol(self):
         """
-        Saves procol of benchmarker in JSON format.
+        Saves procol of benchmarker in JSON format; the result sets in Parquet files it names.
 
         :return: returns nothing
         """
-        filename = self.benchmarker.path+'/protocol.json'
-        with open(filename, 'w') as f:
-            json.dump(self.benchmarker.protocol, f)
+        resultsets.write_protocol(self.benchmarker.protocol, self.benchmarker.path, self.protocol_files)
     def readProtocol(self, silent=False):
         """
-        Loads procol of benchmarker in JSON format.
+        Loads procol of benchmarker in JSON format, with the result sets of the files it names.
 
         :param silent: No output of status
         :return: returns nothing
         """
         filename = self.benchmarker.path+'/protocol.json'
         try:
-            with open(filename, 'r') as f:
-                self.benchmarker.protocol = json.load(f)
+            self.benchmarker.protocol = resultsets.read_protocol(self.benchmarker.path)
         except FileNotFoundError:
             # e.g. a new result folder
             logger.debug("No protocol found")
@@ -258,29 +255,25 @@ class printer(reporter):
 
 
 
-class pickler(reporter):
+class parqueter(reporter):
     """
     Class for generating reports.
-    Generates a pickle file of statistics as a dataframe and saves it to disk.
+    Generates a Parquet file of statistics as a dataframe and saves it to disk.
     """
     def __init__(self, benchmarker):
         reporter.__init__(self, benchmarker)
     def save(self, dataframe, filename):
         """
-        Saves report of a given query as pickle file of a dataframe per timer.
-        Anonymizes dbms if activated.
+        Saves report of a given query as Parquet file of a dataframe per timer.
 
         :param dataframe: Report data given as a pandas DataFrame (rows=dbms, cols=benchmarks)
-        :param title: Title of the report
-        :param subtitle: Subtitle of the report
         :param filename: Name of the file the report will be saved to
         :return: returns nothing
         """
-        with open(filename, "wb") as f:
-            pickle.dump(dataframe, f)
+        dataframe.to_parquet(filename)
     def generate(self, numQuery, timer):
         """
-        Generates a pickle file of statistics as a dataframe and saves it to disk.
+        Generates a Parquet file of statistics as a dataframe and saves it to disk.
         Anonymizes dbms if activated.
 
         :param numQuery: Number of query to generate report of
@@ -306,11 +299,11 @@ class pickler(reporter):
                 return
             # remove inactive connections
             # add factor column
-            logger.debug("Pickle Q"+str(numQuery)+" for timer "+t.name)
+            logger.debug("Parquet Q"+str(numQuery)+" for timer "+t.name)
             # save as plot
             self.save(
                 dataframe = dataframe,
-                filename = self.benchmarker.path+'/query_'+str(numQuery)+'_'+t.name+'_statistics.pickle')
+                filename = self.benchmarker.path+'/query_'+str(numQuery)+'_'+t.name+'_statistics.parquet')
 
 
 

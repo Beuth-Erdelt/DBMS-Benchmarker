@@ -27,7 +27,7 @@ from test_benchmark_sqlite import create_database, find_jar, find_java  # noqa: 
 from dbmsbenchmarker import benchmarker  # noqa: E402
 
 TIMER = {'connection': {'active': True}, 'datatransfer': {'active': True, 'sorted': True, 'compare': 'result',
-                                                           'store': 'dataframe', 'precision': 0}}
+                                                           'store': 'parquet', 'precision': 0}}
 QUERIES = [
     {'title': 'Count customers', 'query': 'SELECT COUNT(*) AS c FROM customer', 'numRun': 3, 'timer': TIMER},
     {'title': 'Random number', 'query': 'SELECT ABS(RANDOM()) AS r', 'numRun': 3, 'timer': TIMER},
@@ -162,7 +162,7 @@ class RunBenchmarkTest(unittest.TestCase):
     def test_client_in_subfolder_stores_complete_result_sets(self):
         self.assertTrue(self.pool.path.endswith('/1700000002/client-1'))
         stored = [f for f in os.listdir(self.pool.path) if '_resultset_complete_' in f]
-        self.assertIn('query_1_resultset_complete_SQLite-A.pickle', stored)
+        self.assertIn('query_1_resultset_complete_SQLite-A.parquet', stored)
 
     def test_summary_of_the_evaluation(self):
         experiment = benchmarker.benchmarker(result_path=self.single.path, batch=True,

@@ -77,7 +77,7 @@ This timer gives the time in ms and per session.
 It aggregates all runs of a session and sums up their *timerRun*s.  
 A session starts with establishing a connection and ends when the connection is disconnected.  
 
-The benchmark times of a query are stored in csv files (optional pickeled pandas dataframe): For connection, execution and transfer.
+The benchmark times of a query are stored in csv files: For connection, execution and transfer.
 The columns represent DBMS and each row contains a run.
 
 We also measure and store the **total time** of the benchmark of the query, since for parallel execution this differs from the **sum of times** based on *timerRun*. Total time means measurement starts before first benchmark run and stops after the last benchmark run has been finished. Thus total time also includes some overhead (for spawning a pool of subprocesses, compute size of result sets and joining results of subprocesses).
@@ -129,7 +129,7 @@ columnnames = [[i[0].upper() for i in connection.cursor.description]]
 hashed = columnnames + [[hashlib.sha224(pickle.dumps(data)).hexdigest()]]
 ```
 Result sets of different runs (not randomized) and different DBMS can be compared by their sorted table (small data sets) or their hash value or size (bigger data sets).
-In order to do so, result sets (or their hash value or size) are stored as lists of lists and additionally can be saved as csv files or pickled pandas dataframes.
+In order to do so, result sets (or their hash value or size) are stored as lists of lists and additionally can be saved as csv or Parquet files.
 
 ## Monitoring Hardware Metrics
 

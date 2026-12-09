@@ -302,7 +302,7 @@ Excerpt from `example/tpch/queries.config`:
       'active': True,
       'sorted': True,
       'compare': 'hash',
-      'store': 'dataframe',
+      'store': 'parquet',
       'precision': 0,
     },
     'connection':
@@ -314,7 +314,7 @@ Excerpt from `example/tpch/queries.config`:
 ```
 That is each simulated user runs the (randomized) TPC-H query number 1.
 The result sets will be truncated to no decimals, sorted and compared by their hash values.
-The result set of the first run will be stored to disk as a pickled pandas dataframe.
+The result set of the first run will be stored to disk as a Parquet file.
 The time for connection, execution and data transfer will be measured.
 
 
@@ -352,7 +352,7 @@ Excerpt from `example/demo/queries.config`:
           'active': True,
           'sorted': True,
           'compare': 'result',
-          'store': 'dataframe',
+          'store': 'parquet',
           'precision': 4,
         },
         'connection':
@@ -366,7 +366,7 @@ Excerpt from `example/demo/queries.config`:
 ```
 That is each simulated user counts the number of rows in table nations (five times per connection).
 The result sets will be truncated to 4 decimals, sorted and compared.
-The result set of the first run will be stored to disk as a pickled pandas dataframe.
+The result set of the first run will be stored to disk as a Parquet file.
 The time for connection, execution and data transfer will be measured.
 
 

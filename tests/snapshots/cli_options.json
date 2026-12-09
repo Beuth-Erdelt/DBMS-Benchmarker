@@ -290,7 +290,7 @@
     "choices": [
      "None",
      "'csv'",
-     "'pandas'"
+     "'parquet'"
     ],
     "default": "None",
     "dest": "store_data",

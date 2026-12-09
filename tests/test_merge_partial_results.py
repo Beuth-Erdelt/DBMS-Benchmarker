@@ -10,14 +10,13 @@ import contextlib
 import io
 import json
 import os
-import pickle
 import shutil
 import tempfile
 import unittest
 
 import pandas as pd
 
-from dbmsbenchmarker import tools
+from dbmsbenchmarker import resultsets, tools
 
 CODE = '1700000003'
 CONNECTIONS = ['A', 'B', 'C', 'D', 'E']
@@ -56,19 +55,16 @@ class MergePartialResultsTest(unittest.TestCase):
                         'ordering': [1, 2]}
             write(f'{sub}/protocol.json', json.dumps(protocol))
             if c in COMPLETE:
-                with open(f'{sub}/query_1_resultset_complete_{c}.pickle', 'wb') as file:
-                    pickle.dump(COMPLETE[c], file)
-            # first run only, as a dataframe with the titles as a column index of tuples
+                resultsets.write_result_sets(COMPLETE[c], f'{sub}/query_1_resultset_complete_{c}.parquet')
+            # first run only
             values = [[1, 2.0]] if c != 'C' else [[1, 3.0]]
-            pd.DataFrame(values, columns=pd.MultiIndex.from_tuples([('ID',), ('VALUE',)])).to_pickle(
-                f'{sub}/query_2_resultset_{c}.pickle')
+            resultsets.write_result_sets([[['ID', 'VALUE']] + values], f'{sub}/query_2_resultset_{c}.parquet')
             if c != 'E':
                 write(f'{sub}/query_1_execution.csv', f'{c}\n1.5\n2.5\n')
             write(f'{sub}/query_stream_metric_cpu_{c}.csv', f'{c}\n1\n')
         with contextlib.redirect_stdout(io.StringIO()):
             cls.problems = tools.merge_partial_results(cls.base, CODE)
-        with open(cls.folder + '/protocol.json') as file:
-            cls.protocol = json.load(file)
+        cls.protocol = resultsets.read_protocol(cls.folder)
 
     @classmethod
     def tearDownClass(cls):
@@ -101,6 +97,18 @@ class MergePartialResultsTest(unittest.TestCase):
         self.assertEqual(query['warnings'], {'A': '', 'B': '', 'C': 'Different', 'D': '', 'E': ''})
         self.assertEqual(query['resultSets']['C'], [[['ID', 'VALUE'], [1, 3.0]]])
         self.assertEqual(query['resultSets']['B'], [])
+
+    def test_protocol_names_the_result_set_files(self):
+        with open(self.folder + '/protocol.json') as file:
+            query = json.load(file)['query']['1']
+        self.assertEqual(query['dataStorage'], 'query_1_datastorage.parquet')
+        self.assertEqual(query['resultSets'], {'A': 'query_1_resultsets_A.parquet', 'B': [],
+                                               'C': 'query_1_resultsets_C.parquet', 'D': 'query_1_resultsets_D.parquet'})
+        self.assertEqual(resultsets.read_result_sets(self.folder + '/query_1_resultsets_C.parquet'), COMPLETE['C'])
+
+    def test_no_pickle_written(self):
+        for root, _, files in os.walk(self.folder):
+            self.assertEqual([f for f in files if f.endswith('.pickle')], [], root)
 
     def test_timers_of_the_connections_that_have_them(self):
         df = pd.read_csv(self.folder + '/query_1_execution.csv')

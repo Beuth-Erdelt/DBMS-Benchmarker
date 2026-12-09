@@ -22,7 +22,6 @@ Needs a Java runtime and the SQLite JDBC driver, see test_benchmark_sqlite.py.
 
 Run from the repository root: python -m unittest tests.test_pipeline_sqlite -v
 """
-import ast
 import json
 import os
 import shutil
@@ -174,7 +173,7 @@ class PipelineSQLiteTest(unittest.TestCase):
                               self.steps['benchmark ' + name].stdout)
                 files = os.listdir(os.path.join(self.folder, pod))
                 for query in NUM_RUN:
-                    self.assertIn(f'query_{query}_resultset_complete_{pod}.pickle', files)
+                    self.assertIn(f'query_{query}_resultset_complete_{pod}.parquet', files)
 
     def test_pods_used_the_same_parameters(self):
         expected = self.protocol()['query']['3']['parameter']
@@ -186,7 +185,7 @@ class PipelineSQLiteTest(unittest.TestCase):
     def test_merged_connections(self):
         self.assertEqual(sorted(self.evaluate.get_experiment_list_connections()), PODS)
         with open(self.folder + '/connections.config') as file:
-            merged = ast.literal_eval(file.read())
+            merged = json.loads(file.read())
         self.assertEqual(sorted((c['name'], c['orig_name']) for c in merged), list(zip(PODS, CONNECTIONS)))
 
     def test_version_recorded_per_pod(self):

@@ -10,7 +10,6 @@ Settings of a run belong to the benchmarker object, not to the process (issue #2
 
 Run from the repository root: python -m unittest discover tests
 """
-import ast
 import os
 import shutil
 import tempfile
@@ -170,7 +169,7 @@ class QueryTemplateTest(unittest.TestCase):
 
     def num_runs(self):
         with open(self.queries) as f:
-            return [q.get('numRun') for q in ast.literal_eval(f.read())['queries']]
+            return [q.get('numRun') for q in tools.parse_config(f.read())['queries']]
 
     def test_template_is_merged_into_queries_config(self):
         b = new_benchmarker(os.path.join(self.folder, CODE), query_template={'numRun': 7})
