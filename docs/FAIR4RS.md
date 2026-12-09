@@ -30,7 +30,7 @@ Open points are listed at the end.
 
 | Principle | Status | Evidence |
 |---|---|---|
-| I1. Software reads, writes and exchanges data in a way that meets domain-relevant community standards. | partly met | Systems under test are reached through JDBC and SQL, the common interfaces of relational DBMS. Hardware metrics are read from Prometheus. Measurements are written as CSV (timers, monitoring metrics), the protocol and the evaluation as JSON (`protocol.json`, `evaluation.json`). Result sets are stored as Parquet, the result set of the first run also as CSV if the user chooses (`--store-data csv`, or `'store': ['csv']` per query); `protocol.json` names the Parquet files, and the format of the result folder is [documented](Options.html#result-folder). However, the configuration files are documented ([Query File](Options.html#query-file), [Connection File](Options.html#connection-file)) and accepted as JSON or as Python literals; in the result folder they are stored as Python literals, which tools outside Python cannot read directly. |
+| I1. Software reads, writes and exchanges data in a way that meets domain-relevant community standards. | met | Systems under test are reached through JDBC and SQL, the common interfaces of relational DBMS. Hardware metrics are read from Prometheus. Measurements are written as CSV (timers, monitoring metrics), the protocol and the evaluation as JSON (`protocol.json`, `evaluation.json`). Result sets are stored as Parquet, the result set of the first run also as CSV if the user chooses (`--store-data csv`, or `'store': ['csv']` per query); `protocol.json` names the Parquet files, and the format of the result folder is [documented](Options.html#result-folder). The configuration files are documented ([Query File](Options.html#query-file), [Connection File](Options.html#connection-file)), accepted as JSON or as Python literals, and stored in the result folder as JSON. |
 | I2. Software includes qualified references to other objects. | met | `.zenodo.json` and `codemeta.json` refer to the describing publications (JOSS paper and two conference papers, by DOI), to the documentation, and to [Bexhoma](https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager), which requires DBMS-Benchmarker. |
 
 ## Reusable
@@ -45,7 +45,6 @@ Open points are listed at the end.
 
 ## Open points
 
-* **I1:** store the configuration files in the result folder as JSON.
 * **I1:** if other tools are to write these files, publish a JSON Schema of both and check the examples against it in the tests.
 * **R3:** raise test coverage, in particular of the inspector, the evaluator and the dashboard, and raise the floor with it.
 * **F1.1:** if the result format is used by other tools, release and identify it separately.

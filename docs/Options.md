@@ -135,7 +135,7 @@ Example: `-r /tmp/dbmsresults/`, and a subfolder, say `1234`, will be generated 
 
 Files of a result folder:
 
-* `queries.config`, `connections.config`: the configuration, see [Config Folder](#config-folder)
+* `queries.config`, `connections.config`: the configuration as JSON, see [Config Folder](#config-folder)
 * `protocol.json`: per query the errors, warnings, durations, parameters and sizes, per connection the DBMS, the JDBC driver and the version of DBMS-Benchmarker
 * `query_<n>_<timer>.csv`: the times of the runs per connection, for the timers `connection`, `execution` and `datatransfer`
 * `evaluation.json`: the evaluation, see [Evaluations](Evaluations.html)
@@ -153,7 +153,7 @@ Name of folder containing query and connection config files.
 If set, the names `connections.config` and `queries.config` are assumed automatically.
 
 Both config files may be written as JSON or as a Python literal (a `dict` or `list`, as in the examples below).
-In the result folder they are always stored as a Python literal.
+In the result folder they are always stored as JSON, with the same file names.
 
 
 ### Monitoring
