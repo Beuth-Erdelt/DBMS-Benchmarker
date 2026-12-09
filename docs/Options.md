@@ -36,7 +36,7 @@ How to configure the benchmarker can be illustrated best by looking at the sourc
 
 ```
 usage: dbmsbenchmarker [-h] [-d] [-b] [-qf QUERY_FILE] [-cf CONNECTION_FILE] [-q QUERY] [-c CONNECTION] [-ca CONNECTION_ALIAS] [-f CONFIG_FOLDER] [-r RESULT_FOLDER] [-e {no,yes}] [-w {query,connection}]
-                       [-p NUMPROCESSES] [-pp] [-s SEED] [-cs] [-ms MAX_SUBFOLDERS] [-sl SLEEP] [-st START_TIME] [-sf SUBFOLDER] [-sd {None,csv,pandas}] [-dd] [-vq] [-vs] [-vr] [-vp] [-vn] [-pn NUM_RUN]
+                       [-p NUMPROCESSES] [-pp] [-s SEED] [-cs] [-ms MAX_SUBFOLDERS] [-sl SLEEP] [-st START_TIME] [-sf SUBFOLDER] [-sd {None,csv,parquet}] [-dd] [-vq] [-vs] [-vr] [-vp] [-vn] [-pn NUM_RUN]
                        [-m] [-mps] [-sid STREAM_ID] [-ssh STREAM_SHUFFLE] [-wli WORKLOAD_INTRO] [-wln WORKLOAD_NAME] [-fixdb FIX_DATABASE] [-fixs FIX_SCHEMA]
                        [-rw RECONNECT_WAIT]
                        {run,read,continue}
@@ -83,7 +83,7 @@ options:
                         sleep until START-TIME before beginning benchmarking
   -sf SUBFOLDER, --subfolder SUBFOLDER
                         stores results in a SUBFOLDER of the result folder
-  -sd {None,csv,pandas}, --store-data {None,csv,pandas}
+  -sd {None,csv,parquet}, --store-data {None,csv,parquet}
                         store result of first execution of each query
   -dd, --discard-data   result sets of all queries are discarded (not fetched at all)
   -vq, --verbose-queries
@@ -132,6 +132,19 @@ It's name is set automatically to some number derived from current timestamp.
 Results and reports are stored there.
 Input files for connections and queries are copied to this folder.  
 Example: `-r /tmp/dbmsresults/`, and a subfolder, say `1234`, will be generated containing results.
+
+Files of a result folder:
+
+* `queries.config`, `connections.config`: the configuration, see [Config Folder](#config-folder)
+* `protocol.json`: per query the errors, warnings, durations, parameters and sizes, per connection the DBMS, the JDBC driver and the version of DBMS-Benchmarker
+* `query_<n>_<timer>.csv`: the times of the runs per connection, for the timers `connection`, `execution` and `datatransfer`
+* `evaluation.json`: the evaluation, see [Evaluations](Evaluations.html)
+* `query_<n>_datastorage.parquet`, `query_<n>_resultsets_<connection>.parquet`: the result sets the connections are compared with, and those of a connection that differ; `protocol.json` names them (`dataStorage`, `resultSets`)
+* `query_<n>_resultset_<connection>.parquet`, `.csv`: the result set of the first run, if `store` asks for it (see [Results and Comparison](#results-and-comparison))
+
+A Parquet file of result sets holds one row per row of a result set: the column `run` (number of the run, from 0) and the values in the columns `c0`, `c1`, ... by position.
+Its schema metadata `dbmsbenchmarker` (JSON) has the titles per run (`null` for a run without result set) and the numbers of the columns stored as text: a column of mixed or nested types is stored as text, the others keep their type.
+`dbmsbenchmarker.resultsets.read_result_sets()` reads such a file as a list per run, the titles first.
 
 
 ### Config Folder
@@ -315,7 +328,7 @@ For convenience, you can overwrite some metadata via command line.
 Metadata of a workload is set inside the query config file.
 There is a section, that defines if result sets should be retrieved and what happens after retrieval.
 For convenience, you can overwrite via command line, if result sets should be stored on disk locally.
-The parameter `--store-data` allows the settings csv or pandas (for pickled pandas DataFrame) to activate local storage and to set the format.
+The parameter `--store-data` allows the settings `csv` or `parquet` to activate local storage and to set the format.
 The parameter `--discard-data` deactivates all fetching of data.
 Queries are only sent. After receiving a success message, result is discarded and not fetched or stored.
 
@@ -401,7 +414,7 @@ Extended example for `QUERY_FILE`:
           'active': True,
           'sorted': True,
           'compare': 'result',
-          'store': 'dataframe',
+          'store': 'parquet',
           'precision': 4,
         }
       }
@@ -459,7 +472,7 @@ The result set can optionally be sorted by each column before comparison by usin
 This helps avoid mismatch due to different orderings in the received sets.
 
 Note that comparing result sets necessarily means they have to be stored, so `result` should only be used for small data sets. The parameter `store` commands the tool to keep the result set and is automatically set to `True` if any of the above is used. It can be set to `False` to command the tool to fetch the result set and immediately forget it. This helps measuring the time for data transfer without having to store all result sets, which in particular for large result sets and numbers of runs can exhauste the RAM.
-Setting `store` can also yield the result sets to be stored in extra files. Possible values are: `'store': ['dataframe', 'csv']`
+Setting `store` can also yield the result set of the first run to be stored in extra files. Possible values are: `'store': ['parquet', 'csv']`. `'dataframe'` and `'pandas'` (pickled DataFrames in earlier versions) are stored as `'parquet'`.
 
 
 

@@ -39,9 +39,6 @@ Options:
 
 When you start the dashboard it is available at `localhost:8050` (port from the environment variable `PORT`).
 
-Result folders contain pickled pandas DataFrames, and reading a pickle can run code.
-Open only result folders from sources you trust, in the dashboard as in the [inspector](Inspection.html).
-
 ### Select Experiment
 
 You will be shown a list of experiments available at the path you have provided.
