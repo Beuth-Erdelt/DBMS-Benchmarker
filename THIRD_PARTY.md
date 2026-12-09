@@ -32,7 +32,7 @@ Their licences, as stated in the metadata of the installed versions (checked 202
 | Package | Licence |
 |---|---|
 | JayDeBeApi | LGPL-3.0 |
-| JPype1 | Apache-2.0 |
+| JPype1, pyarrow | Apache-2.0 |
 | pandas, numpy, scipy | BSD-3-Clause |
 | matplotlib | Matplotlib licence (PSF-based) |
 | idna, colour | BSD-3-Clause |

@@ -27,11 +27,10 @@ import re
 import ast
 from os import path
 import matplotlib.pyplot as plt
-import pickle
 from types import SimpleNamespace
 import warnings
 
-from dbmsbenchmarker import inspector, benchmarker
+from dbmsbenchmarker import inspector, benchmarker, resultsets
 
 logger = logging.getLogger(__name__)
 
@@ -369,6 +368,23 @@ class timer():
 
 
 
+def store_formats(store):
+    """
+    Formats of the stored result set of the first run, from ``store`` of the timer ``datatransfer``.
+
+    ``dataframe`` and ``pandas`` (a pickle in earlier versions) are read as ``parquet``, with a warning.
+
+    :param store: A format or a list of formats: ``parquet``, ``csv``
+    :return: List of formats
+    """
+    formats = [store] if isinstance(store, str) else list(store)
+    for old in ('dataframe', 'pandas'):
+        if old in formats:
+            logger.warning(f"store: '{old}' is no longer written, the result set is stored as 'parquet'")
+            formats = ['parquet' if f == old else f for f in formats]
+    return formats
+
+
 class query():
     """
     A query of the workload: its configuration from queries.config, with defaults for missing values.
@@ -463,30 +479,27 @@ class query():
                 self.result = self.timer['datatransfer']['compare']
                 self.storeData = True
                 self.storeResultSet = True
-                self.storeResultSetFormat = 'dataframe'
+                self.storeResultSetFormat = ['parquet']
             if 'precision' in self.timer['datatransfer']:
                 self.restrict_precision = self.timer['datatransfer']['precision']
                 self.storeData = True
                 self.storeResultSet = True
-                self.storeResultSetFormat = 'dataframe'
+                self.storeResultSetFormat = ['parquet']
             if 'sorted' in self.timer['datatransfer']:
                 self.sorted = self.timer['datatransfer']['sorted']
                 self.storeData = True
                 self.storeResultSet = True
-                self.storeResultSetFormat = 'dataframe'
+                self.storeResultSetFormat = ['parquet']
             if 'store' in self.timer['datatransfer']:
                 if self.timer['datatransfer']['store'] == False:  # noqa: E712
                     self.storeResultSet = False
                     self.storeData = False
-                    self.storeResultSetFormat = ''
+                    self.storeResultSetFormat = []
                 else:
                     self.storeResultSet = True
                     self.storeData = True
                     if not self.timer['datatransfer']['store'] == True:  # noqa: E712
-                        if isinstance(self.timer['datatransfer']['store'], str):
-                            self.storeResultSetFormat = [self.timer['datatransfer']['store']]
-                        else:
-                            self.storeResultSetFormat = self.timer['datatransfer']['store']
+                        self.storeResultSetFormat = store_formats(self.timer['datatransfer']['store'])
         # timerConnect
         if 'connection' in self.timer:
             if self.timer['connection']['active']:
@@ -1837,18 +1850,15 @@ def merge_partial_results(result_path, code, quiet=False):
         logger.info("Merge protocols")
     protocols = []
     for connection in list_connections:
-        with open(f'{folder}/{connection}/protocol.json') as f:
-            protocols.append(json.load(f))
+        protocols.append(resultsets.read_protocol(f'{folder}/{connection}'))
     protocol = merge_protocols(list_connections, protocols)
-    filename_protocol = f'{folder}/protocol.json'
-    with open(filename_protocol, 'w') as f:
-        json.dump(protocol, f)
+    files = resultsets.ProtocolFiles()
+    resultsets.write_protocol(protocol, folder, files)
     if not quiet:
         logger.info("Merge result sets")
     for numQuery, query in protocol['query'].items():
         compare_result_sets_of_query(folder, list_connections, numQuery, query, problems)
-    with open(filename_protocol, 'w') as f:
-        json.dump(protocol, f)
+    resultsets.write_protocol(protocol, folder, files)
     if not quiet:
         logger.info("Merge timers")
     merge_timers(folder, list_connections, protocols[0]['query'])
@@ -1940,20 +1950,25 @@ def _rounded_sorted_frame(run):
     return rows, pd.DataFrame([], columns=titles)
 
 
-def _first_run_as_list(df):
-    """The result set of a first run (DataFrame with tuples as column names) as a list, titles first."""
-    result_as_list = [[i[0] for i in list(df.columns)]]
-    result_as_list.extend(df.values.tolist())
-    # list, because this is (only) the first run
-    return [result_as_list]
+def _first_run_as_frame(data):
+    """
+    Titles and rows of the result set of a first run; the rows as a DataFrame with the columns by position, so
+    titles may repeat.
+
+    :param data: Result sets as read from a file, the first run only
+    :return: (titles, DataFrame)
+    """
+    run = data[0] if len(data) > 0 else []
+    titles = run[0] if len(run) > 0 else []
+    return titles, pd.DataFrame(run[1:], columns=range(len(titles)))
 
 
 def compare_result_sets_of_query(folder, list_connections, numQuery, query, problems):
     """
     Compares the result sets of the connections at a query with those of the first connection that has some.
 
-    A subfolder has either the complete result sets of all runs (query_<n>_resultset_complete_<connection>.pickle) or
-    the first run only (query_<n>_resultset_<connection>.pickle). The first stays as dataStorage of the query; a
+    A subfolder has either the complete result sets of all runs (query_<n>_resultset_complete_<connection>.parquet) or
+    the first run only (query_<n>_resultset_<connection>.parquet). The first stays as dataStorage of the query; a
     connection that differs gets a warning, and its result sets and those of the first are kept in resultSets.
     A result set that cannot be compared gives the warning 'Missing' and a problem.
 
@@ -1963,15 +1978,14 @@ def compare_result_sets_of_query(folder, list_connections, numQuery, query, prob
     :param query: Protocol of the query, changed
     :param problems: List the problems are appended to
     """
-    first = SimpleNamespace(data=None, df=None, connection=None)
+    first = SimpleNamespace(data=None, df=None, titles=None, connection=None)
     for connection in list_connections:
         try:
-            filename = f'{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.pickle'
+            filename = f'{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.parquet'
             logger.debug(f"Looking for {filename}")
             if isfile(filename):
                 # result set of all runs
-                with open(filename, 'rb') as f:
-                    data = pickle.load(f)
+                data = resultsets.read_result_sets(filename)
                 if first.data is None:
                     query['dataStorage'] = data.copy()
                     query['warnings'][connection] = ''
@@ -1982,17 +1996,20 @@ def compare_result_sets_of_query(folder, list_connections, numQuery, query, prob
                     query['warnings'][connection] = ""
                 continue
             # result set of first run only
-            filename = f'{folder}/{connection}/query_{numQuery}_resultset_{connection}.pickle'
+            filename = f'{folder}/{connection}/query_{numQuery}_resultset_{connection}.parquet'
             if not isfile(filename):
                 continue
-            df = pd.read_pickle(filename)
+            data = resultsets.read_result_sets(filename)[:1]
+            titles, df = _first_run_as_frame(data)
             if first.df is None:
-                first.df = df.copy()
-                query['dataStorage'] = _first_run_as_list(first.df)
+                first.df = df
+                first.titles = titles
+                query['dataStorage'] = data
                 query['warnings'][connection] = ""
-            elif not inspector.getDifference12(first.df, df).empty or not inspector.getDifference12(df, first.df).empty:
+            elif (titles != first.titles or not inspector.getDifference12(first.df, df).empty
+                  or not inspector.getDifference12(df, first.df).empty):
                 query['warnings'][connection] = 'Different'
-                query['resultSets'][connection] = _first_run_as_list(df)
+                query['resultSets'][connection] = data
             else:
                 query['resultSets'][connection] = []
                 query['warnings'][connection] = ""

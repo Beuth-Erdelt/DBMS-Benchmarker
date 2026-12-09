@@ -1,0 +1,272 @@
+"""
+    Result sets in Parquet files, for the Python Package DBMS Benchmarker
+    Copyright (C) 2026  Patrick Erdelt
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as
+    published by the Free Software Foundation, either version 3 of the
+    License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+The result sets of a query at a connection are a list with one entry per run; an entry is a list of rows with the
+titles first, or empty for a run without result set. A result set file holds such a list:
+
+* one Parquet row per row of a result set, the column ``run`` (number of the run, from 0) and the values in the
+  columns ``c0``, ``c1``, ... by position, so titles may repeat or be of any type
+* the schema metadata ``dbmsbenchmarker`` (JSON): the titles of every run (``null`` for a run without result set)
+  and the columns stored as text
+* a column keeps its type (integer, float, decimal, text, date, time, ...); a column of mixed or nested types is
+  stored as text, None stays None
+
+``protocol.json`` names the result set files instead of holding the rows: :func:`protocol_to_files` and
+:func:`protocol_from_files`. An older ``protocol.json`` holds the rows itself and is read as it is.
+"""
+import json
+import logging
+import os
+import threading
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+logger = logging.getLogger(__name__)
+
+#: key of the schema metadata
+METADATA_KEY = b'dbmsbenchmarker'
+#: Arrow types a column keeps; other columns are stored as text
+_PLAIN_TYPES = (pa.types.is_null, pa.types.is_boolean, pa.types.is_integer, pa.types.is_floating,
+                pa.types.is_decimal, pa.types.is_string, pa.types.is_large_string, pa.types.is_binary,
+                pa.types.is_date, pa.types.is_time, pa.types.is_timestamp, pa.types.is_duration)
+
+
+def _replace(tmp, target):
+    """Renames tmp to target, see :func:`dbmsbenchmarker.benchmarker._replace` (retried while Windows locks it)."""
+    from dbmsbenchmarker.benchmarker import _replace as replace
+    replace(tmp, target)
+
+
+def _column(values):
+    """
+    Arrow array of the values of a column, and whether it is stored as text.
+
+    :param values: Values of the column (list)
+    :return: (pyarrow.Array, bool)
+    """
+    try:
+        array = pa.array(values)
+        if any(is_type(array.type) for is_type in _PLAIN_TYPES):
+            return array, False
+    except (pa.ArrowException, OverflowError, TypeError, ValueError):
+        pass
+    return pa.array([None if v is None else str(v) for v in values], pa.string()), True
+
+
+def _title(title):
+    """A title as JSON can hold it: text, number, bool or None stay, anything else becomes text."""
+    return title if title is None or isinstance(title, (str, int, float, bool)) else str(title)
+
+
+def write_result_sets(data, filename):
+    """
+    Writes result sets to a Parquet file, in one step (temporary file, then renamed).
+
+    :param data: Result sets, one entry per run: a list of rows with the titles first, or empty
+    :param filename: Parquet file
+    """
+    titles = [[_title(t) for t in run[0]] if len(run) > 0 else None for run in data]
+    width = max([len(t) for t in titles if t is not None], default=0)
+    runs = []
+    columns = [[] for _ in range(width)]
+    for num_run, run in enumerate(data):
+        for row in run[1:]:
+            runs.append(num_run)
+            for i in range(width):
+                columns[i].append(row[i] if i < len(row) else None)
+    arrays = [pa.array(runs, pa.int32())]
+    as_text = []
+    for i, values in enumerate(columns):
+        array, text = _column(values)
+        arrays.append(array)
+        if text:
+            as_text.append(i)
+    metadata = {'titles': titles, 'as_text': as_text}
+    fields = [pa.field('run', pa.int32())] + [pa.field(f'c{i}', a.type) for i, a in enumerate(arrays[1:])]
+    schema = pa.schema(fields, metadata={METADATA_KEY: json.dumps(metadata).encode()})
+    tmp = f'{filename}.{os.getpid()}.{threading.get_ident()}.tmp'
+    pq.write_table(pa.Table.from_arrays(arrays, schema=schema), tmp, compression='zstd')
+    _replace(tmp, filename)
+
+
+def read_result_sets(filename):
+    """
+    Reads result sets from a Parquet file written by :func:`write_result_sets`.
+
+    :param filename: Parquet file
+    :return: Result sets, one entry per run: a list of rows with the titles first, or empty
+    """
+    table = pq.read_table(filename)
+    metadata = json.loads(table.schema.metadata[METADATA_KEY])
+    data = [[] if titles is None else [titles] for titles in metadata['titles']]
+    runs = table.column('run').to_pylist()
+    columns = [table.column(name).to_pylist() for name in table.column_names[1:]]
+    for j, num_run in enumerate(runs):
+        data[num_run].append([column[j] for column in columns[:len(data[num_run][0])]])
+    return data
+
+
+def result_set_as_frame(filename):
+    """
+    The result set of the first run in a Parquet file, as a DataFrame.
+
+    :param filename: Parquet file
+    :return: DataFrame; empty if the first run has no result set
+    """
+    import pandas as pd
+    data = read_result_sets(filename)
+    if len(data) == 0 or len(data[0]) == 0:
+        return pd.DataFrame()
+    return pd.DataFrame(data[0][1:], columns=data[0][0])
+
+
+def filename_data_storage(numQuery):
+    """Name of the file of the result sets of a query that the other connections are compared with."""
+    return f'query_{numQuery}_datastorage.parquet'
+
+
+def filename_result_sets(numQuery, connection):
+    """Name of the file of the result sets of a connection that differ from those of the query."""
+    return f'query_{numQuery}_resultsets_{connection}.parquet'
+
+
+class ProtocolFiles:
+    """
+    Writes the result sets of a protocol to files, and only those that changed since the last call.
+
+    A result folder writes its protocol after every query; without this, all result sets would be written again
+    each time. A list is written again if it is another list or has another length than at the last call.
+    """
+    def __init__(self):
+        self.written = {}
+    def to_files(self, protocol, folder):
+        """
+        Copy of the protocol for ``protocol.json``: result sets are replaced by the names of their files.
+
+        :param protocol: Protocol, holding the result sets; not changed
+        :param folder: Folder of ``protocol.json``, the files are written there
+        :return: Protocol for ``protocol.json``
+        """
+        result = dict(protocol)
+        if 'query' not in protocol:
+            return result
+        result['query'] = {}
+        for numQuery, query in protocol['query'].items():
+            query_file = dict(query)
+            if isinstance(query.get('dataStorage'), list):
+                query_file['dataStorage'] = self._to_file(query['dataStorage'], folder, filename_data_storage(numQuery))
+            if isinstance(query.get('resultSets'), dict):
+                query_file['resultSets'] = {
+                    connection: self._to_file(data, folder, filename_result_sets(numQuery, connection))
+                    if isinstance(data, list) else data
+                    for connection, data in query['resultSets'].items()}
+            result['query'][numQuery] = query_file
+        return result
+    def _to_file(self, data, folder, filename):
+        """Name of the file holding the result sets, or an empty list if there are none."""
+        if len(data) == 0:
+            return []
+        path = os.path.join(folder, filename)
+        last = self.written.get(path)
+        if last is None or last[0] is not data or last[1] != len(data) or not os.path.isfile(path):
+            write_result_sets(data, path)
+            # keeps the list, so its id cannot be taken by another list
+            self.written[path] = (data, len(data))
+        return filename
+
+
+def protocol_to_files(protocol, folder):
+    """
+    Copy of the protocol for ``protocol.json``: result sets are written to files and replaced by their names.
+
+    :param protocol: Protocol, holding the result sets; not changed
+    :param folder: Folder of ``protocol.json``, the files are written there
+    :return: Protocol for ``protocol.json``
+    """
+    return ProtocolFiles().to_files(protocol, folder)
+
+
+def protocol_from_files(protocol, folder):
+    """
+    Protocol as read from ``protocol.json``, with the result sets read from the files it names.
+
+    An older protocol holds the result sets itself, they stay. A missing or unreadable file gives a warning and no
+    result sets.
+
+    :param protocol: Protocol from ``protocol.json``; changed and returned
+    :param folder: Folder of ``protocol.json``
+    :return: Protocol holding the result sets
+    """
+    def load(name):
+        """Result sets of the file of that name; anything else (older protocols hold the rows) stays."""
+        if not isinstance(name, str):
+            return name
+        try:
+            return read_result_sets(os.path.join(folder, name))
+        except (OSError, ValueError, KeyError, pa.ArrowException) as e:
+            logger.warning(f"Result sets cannot be read: {os.path.join(folder, name)}: {e}")
+            return []
+    for query in protocol.get('query', {}).values():
+        if 'dataStorage' in query:
+            query['dataStorage'] = load(query['dataStorage'])
+        if isinstance(query.get('resultSets'), dict):
+            query['resultSets'] = {connection: load(data) for connection, data in query['resultSets'].items()}
+    return protocol
+
+
+def read_protocol(folder):
+    """
+    Reads ``protocol.json`` of a folder, with the result sets.
+
+    :param folder: Folder of ``protocol.json``
+    :return: Protocol
+    """
+    with open(os.path.join(folder, 'protocol.json')) as f:
+        protocol = json.load(f)
+    return protocol_from_files(protocol, folder)
+
+
+def write_protocol(protocol, folder, files=None):
+    """
+    Writes ``protocol.json`` of a folder, the result sets to files next to it.
+
+    :param protocol: Protocol, holding the result sets; not changed
+    :param folder: Folder of ``protocol.json``
+    :param files: :class:`ProtocolFiles` that remembers what has been written; None writes all
+    """
+    content = (files or ProtocolFiles()).to_files(protocol, folder)
+    filename = os.path.join(folder, 'protocol.json')
+    tmp = f'{filename}.{os.getpid()}.{threading.get_ident()}.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(content, f)
+    _replace(tmp, filename)
+
+
+def copy_protocol(folder_from, folder_to):
+    """
+    Copies ``protocol.json`` with the result set files it names.
+
+    :param folder_from: Folder of the protocol
+    :param folder_to: Folder of the copy
+    """
+    write_protocol(read_protocol(folder_from), folder_to)
+
+
+__all__ = ['write_result_sets', 'read_result_sets', 'result_set_as_frame', 'filename_data_storage',
+           'filename_result_sets', 'ProtocolFiles', 'protocol_to_files', 'protocol_from_files', 'read_protocol',
+           'write_protocol', 'copy_protocol']

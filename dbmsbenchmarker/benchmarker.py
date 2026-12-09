@@ -33,7 +33,7 @@ from collections import Counter
 import multiprocessing as mp
 from timeit import default_timer
 import random
-from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, inspector
+from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, inspector, resultsets
 import dbmsbenchmarker
 import pprint
 import copy
@@ -604,11 +604,11 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
             # store result set for connection and query
             storeResultSet = query.storeResultSet
             if storeResultSet and numRun==0 and path is not None:
-                if 'dataframe' in query.storeResultSetFormat:
-                    filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".pickle"
-                    logger.debug(workername+"Store pickle of result set to "+filename)
-                    with open(filename, "wb") as f:
-                        pickle.dump(df, f)
+                if 'parquet' in query.storeResultSetFormat:
+                    filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".parquet"
+                    logger.debug(workername+"Store Parquet of result set to "+filename)
+                    titles = columnnames[0] if len(columnnames) > 0 else []
+                    resultsets.write_result_sets([[titles] + [list(row) for row in data]], filename)
                 if 'csv' in query.storeResultSetFormat:
                     filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".csv"
                     logger.debug(workername+"Store csv of result set to "+filename)
@@ -784,7 +784,8 @@ class benchmarker():
                         client = client + 1
             """
             if path.isfile(self.resultfolder_base+'/protocol.json'):
-                copyfile(self.resultfolder_base+'/protocol.json', self.path+'/protocol.json')
+                # with the result set files it names
+                resultsets.copy_protocol(self.resultfolder_base, self.path)
                 self.continuing = True
         self.logger.debug(f"Results in folder {self.path}")
         # querywise or connectionwise
@@ -1415,11 +1416,10 @@ class benchmarker():
             keepResultsets, data = self.compareResultSets(protocol, c, l_data, bParametrized)
             # TODO: why always store complete resultset for subfolders, even if there is none?
             if self.resultfolder_subfolder is not None and len(self.resultfolder_subfolder) > 0:
-                filename = self.path+"/query_"+str(numQuery)+"_resultset_complete_"+connectionname+".pickle"
+                filename = self.path+"/query_"+str(numQuery)+"_resultset_complete_"+connectionname+".parquet"
                 if self.output.process:
-                    self.logger.info("Store pickle of complete result set to "+filename)
-                with open(filename, "wb") as f:
-                    pickle.dump(data, f)
+                    self.logger.info("Store Parquet of complete result set to "+filename)
+                resultsets.write_result_sets(data, filename)
         except Exception as e:
             self.logger.exception(f'Caught an error: {str(e)}')
             protocol['errors'][c] = f'ERROR ({type(e).__name__}) - {e}'
@@ -2116,18 +2116,17 @@ class benchmarker():
         return pd.read_csv(filename)
     def getResultSetDF(self, query, connection):
         """
-        Result set of the first run of a query at a connection, stored as pickle (``store`` includes ``dataframe``).
+        Result set of the first run of a query at a connection, stored as Parquet (``store`` includes ``parquet``).
 
         :param query: Number of the query, starting at 1
         :param connection: Name of the connection
-        :return: DataFrame; None (and a logged warning) if there is no file
+        :return: DataFrame, the titles as column names; None (and a logged warning) if there is no file
         """
-        filename=self.path+"/query_"+str(query)+"_resultset_"+connection+".pickle"
+        filename=self.path+"/query_"+str(query)+"_resultset_"+connection+".parquet"
         if not os.path.isfile(filename):
             logger.warning(f"No result found: {filename}")
             return None
-        with open(filename, "rb") as f:
-            return pickle.load(f)
+        return resultsets.result_set_as_frame(filename)
     def getBenchmarks(self, query):
         """
         Execution times of a query, see getBenchmarksCSV().
@@ -2350,7 +2349,7 @@ class benchmarker():
                     'active': True,
                     'sorted': True,
                     'compare': 'result',
-                    'store': 'dataframe',
+                    'store': 'parquet',
                     'precision': 4,
                 },
                 'connection':
@@ -2376,7 +2375,7 @@ class benchmarker():
     def runAndStoreIsolatedQuery(self, connectionname, queryString, queryName=None):
         """
         Runs a query text once (runIsolatedQuery()), prints its result and, with a name, stores it as
-        ``query_resultset_<connection>_<name>.pickle`` in the result folder.
+        ``query_resultset_<connection>_<name>.parquet`` in the result folder.
 
         :param connectionname: Name of the connection
         :param queryString: Query text
@@ -2388,10 +2387,9 @@ class benchmarker():
         df = tools.dataframehelper.resultsetToDataFrame(output.data)
         print(df)
         if queryName is not None:
-            filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".pickle"
-            logger.info("Store pickle of result set to "+filename)
-            with open(filename, "wb") as f:
-                pickle.dump(df, f)
+            filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".parquet"
+            logger.info("Store Parquet of result set to "+filename)
+            resultsets.write_result_sets([output.data], filename)
         return df
     def getIsolatedResultset(self, connectionname, queryName):
         """
@@ -2401,9 +2399,8 @@ class benchmarker():
         :param queryName: Name given when storing
         :return: DataFrame
         """
-        filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".pickle"
-        with open(filename, "rb") as f:
-            return pickle.load(f)
+        filename = self.path+"/query_resultset_"+connectionname+"_"+queryName+".parquet"
+        return tools.dataframehelper.resultsetToDataFrame(resultsets.read_result_sets(filename)[0])
     def getParameterDF(self, numQuery):
         """
         Parameters a randomized query used in each run.
