@@ -18,7 +18,7 @@ colour>=0.1.5
 # vulnerabilities); lower bounds only.
 certifi>=2023.7.22
 fonttools>=4.43.0
-idna>=2.9
+idna>=3.21
 pillow>=10.0.1
 setuptools>=78.1.1
 urllib3>=2.8.0
