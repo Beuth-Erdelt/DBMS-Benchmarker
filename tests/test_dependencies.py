@@ -8,6 +8,7 @@ Rules of the dependency lists (issue #287):
   not listed.
 - The benchmarker, the inspector and the command line work without the dashboard
   extra: importing them does not import dash or plotly.
+- They do not need matplotlib (extra "notebooks"), scipy or colour either.
 
 Run from the repository root: python -m unittest discover tests
 """
@@ -18,7 +19,7 @@ import sys
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ['requirements.txt', 'requirements-dashboard.txt']
+FILES = ['requirements.txt', 'requirements-dashboard.txt', 'requirements-notebooks.txt']
 # stdlib or Python 2 backports, and packages that have been part of dash since 2.0
 OBSOLETE = {'future', 'six', 'uuid', 'dash-core-components', 'dash-html-components',
             'dash-table', 'dash-renderer'}
@@ -62,6 +63,11 @@ class DependencyListTest(unittest.TestCase):
         with open(os.path.join(REPO, 'pyproject.toml'), encoding='utf-8') as f:
             pyproject = f.read()
         self.assertIn('optional-dependencies.dashboard = { file = ["requirements-dashboard.txt"] }', pyproject)
+        self.assertIn('optional-dependencies.notebooks = { file = ["requirements-notebooks.txt"] }', pyproject)
+
+    def test_plot_and_science_packages_not_in_core(self):
+        core = {name_of(r) for r in requirements('requirements.txt')}
+        self.assertEqual(core & {'matplotlib', 'scipy', 'colour', 'fonttools', 'pillow'}, set())
 
 
 class CoreWithoutDashboardTest(unittest.TestCase):
@@ -72,6 +78,16 @@ class CoreWithoutDashboardTest(unittest.TestCase):
                 'from dbmsbenchmarker import *\n'
                 'from dbmsbenchmarker.scripts import cli, inspect\n'
                 'print(sorted(m for m in ("dash", "plotly", "dash_auth", "dash_daq", "flask") if m in sys.modules))\n')
+        result = subprocess.run([sys.executable, '-c', code], cwd=REPO, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], '[]')
+
+    def test_core_imports_no_plot_or_science_packages(self):
+        # a fresh interpreter, so that modules loaded by other tests do not count
+        code = ('import sys\n'
+                'from dbmsbenchmarker import *\n'
+                'from dbmsbenchmarker.scripts import cli, inspect\n'
+                'print(sorted(m for m in ("matplotlib", "scipy", "colour") if m in sys.modules))\n')
         result = subprocess.run([sys.executable, '-c', code], cwd=REPO, capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip().splitlines()[-1], '[]')

@@ -64,6 +64,8 @@ version = { attr = "dbmsbenchmarker.__version__" }
 dependencies = { file = ["requirements.txt"] }
 # pip install "dbmsbenchmarker[dashboard]" adds the dashboard (dbmsdashboard)
 optional-dependencies.dashboard = { file = ["requirements-dashboard.txt"] }
+# pip install "dbmsbenchmarker[notebooks]" adds matplotlib for plots in notebooks
+optional-dependencies.notebooks = { file = ["requirements-notebooks.txt"] }
 
 # Test coverage: python -m coverage run -m unittest discover tests, then
 # python -m coverage combine and python -m coverage report.

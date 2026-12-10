@@ -1,12 +1,13 @@
 """
-Statistics and factors of measures, as the docstrings of evaluator.addStatistics() and
-evaluator.addFactor() describe them.
+Statistics and factors of measures, as the docstrings of evaluator.addStatistics(),
+evaluator.geometric_means_of_columns() and evaluator.addFactor() describe them.
 
 Run from the repository root: python -m unittest tests.test_evaluator_statistics
 """
 import math
 import unittest
 
+import numpy as np
 import pandas as pd
 
 from dbmsbenchmarker import evaluator
@@ -87,6 +88,31 @@ class AddFactorTest(unittest.TestCase):
     def test_only_zeros(self):
         df = evaluator.addFactor(pd.DataFrame({'Mean': [0.0, 0.0]}, index=['A', 'B']), 'Mean')
         self.assertEqual(df['factor'].tolist(), [1, 1])
+
+
+
+class GeometricMeansOfColumnsTest(unittest.TestCase):
+
+    def test_one_value_per_column(self):
+        result = evaluator.geometric_means_of_columns(pd.DataFrame({'A': [1.0, 4.0], 'B': [2.0, 8.0]}))
+        self.assertEqual(result.tolist(), [2.0, 4.0])
+
+    def test_large_values_do_not_overflow(self):
+        result = evaluator.geometric_means_of_columns(pd.DataFrame({'A': [1e200, 1e200, 1e200]}))
+        self.assertAlmostEqual(result[0] / 1e200, 1.0)
+
+    def test_nan_zero_or_negative(self):
+        df = pd.DataFrame({'A': [1.0, np.nan], 'B': [1.0, 0.0], 'C': [1.0, -1.0], 'D': [3.0, 3.0]})
+        result = evaluator.geometric_means_of_columns(df)
+        self.assertTrue(np.isnan(result[0]))
+        self.assertEqual(result[1], 0.0)
+        self.assertTrue(np.isnan(result[2]))
+        self.assertAlmostEqual(result[3], 3.0)
+
+    def test_no_rows(self):
+        result = evaluator.geometric_means_of_columns(pd.DataFrame({'A': [], 'B': []}, dtype=float))
+        self.assertEqual(len(result), 2)
+        self.assertTrue(np.isnan(result).all())
 
 
 if __name__ == '__main__':

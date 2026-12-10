@@ -19,7 +19,6 @@ import pandas as pd
 from os import listdir, stat
 from os.path import isdir, isfile, join
 import sys
-from colour import Color
 from numpy import nan
 from datetime import datetime
 import copy
@@ -50,6 +49,73 @@ color_ranges = [
     ["#666666", "#cccccc"],
     ["#2288aa", "#aaccff"],
 ]
+
+def _rgb_to_hsl(r, g, b):
+    """
+    RGB to HSL, all values between 0 and 1. Adapted from colour
+    (https://github.com/vaab/colour), Copyright (c) 2012-2017, Valentin Lab, licence in
+    THIRD_PARTY.md. colorsys rounds the hue slightly differently and gives other colours.
+    """
+    vmin, vmax = min(r, g, b), max(r, g, b)
+    diff, vsum = vmax - vmin, vmin + vmax
+    lum = vsum / 2
+    if diff < 0.0000005:
+        return (0.0, 0.0, lum)
+    s = diff / vsum if lum < 0.5 else diff / (2.0 - vsum)
+    dr, dg, db = ((((vmax - v) / 6) + (diff / 2)) / diff for v in (r, g, b))
+    if r == vmax:
+        h = db - dg
+    elif g == vmax:
+        h = (1.0 / 3) + dr - db
+    else:
+        h = (2.0 / 3) + dg - dr
+    if h < 0:
+        h += 1
+    if h > 1:
+        h -= 1
+    return (h, s, lum)
+
+def _hsl_to_rgb(h, s, lum):
+    """
+    HSL to RGB, all values between 0 and 1; the inverse of _rgb_to_hsl().
+    """
+    if s == 0:
+        return (lum, lum, lum)
+    v2 = lum * (1.0 + s) if lum < 0.5 else (lum + s) - (s * lum)
+    v1 = 2.0 * lum - v2
+    def hue_to_rgb(vh):
+        """One RGB channel for a hue, shifted by a third for red and blue."""
+        while vh < 0:
+            vh += 1
+        while vh > 1:
+            vh -= 1
+        if 6 * vh < 1:
+            return v1 + (v2 - v1) * 6 * vh
+        if 2 * vh < 1:
+            return v2
+        if 3 * vh < 2:
+            return v1 + (v2 - v1) * ((2.0 / 3) - vh) * 6
+        return v1
+    return (hue_to_rgb(h + (1.0 / 3)), hue_to_rgb(h), hue_to_rgb(h - (1.0 / 3)))
+
+def color_range(begin, end, steps):
+    """
+    Colours between two colours, evenly spaced in HSL (hue, saturation, lightness), both ends included.
+
+    :param begin: First colour ``#rrggbb``
+    :param end: Last colour ``#rrggbb``
+    :param steps: Number of colours, at least 1
+    :return: List of ``steps`` colours ``#rrggbb``
+    """
+    begin_hsl = _rgb_to_hsl(*(int(begin[i:i+2], 16) / 255 for i in (1, 3, 5)))
+    end_hsl = _rgb_to_hsl(*(int(end[i:i+2], 16) / 255 for i in (1, 3, 5)))
+    nb = steps - 1
+    step = tuple((end_hsl[i] - begin_hsl[i]) / nb for i in range(3)) if nb > 0 else (0, 0, 0)
+    colors = []
+    for r in range(steps):
+        rgb = _hsl_to_rgb(*(begin_hsl[i] + step[i] * r for i in range(3)))
+        colors.append('#' + ''.join(f'{int(255*v):02x}' for v in rgb))
+    return colors
 
 def getIntersection(df1, df2):
     """
@@ -348,13 +414,10 @@ class inspector():
         :return: Dict, connection name to colour ``#rrggbb``
         """
         dbms_colors={}
-        list_colors = []
-        num_colorset = 0
-        for j in list_connections.values():
-            list_colors.append(list(Color(color_ranges[num_colorset][0]).range_to(Color(color_ranges[num_colorset][1]), len(j))))
+        for num_colorset, j in enumerate(list_connections.values()):
+            colors = color_range(color_ranges[num_colorset][0], color_ranges[num_colorset][1], len(j))
             for k,c in enumerate(j):
-                dbms_colors[c] = f'#{int(255*list_colors[num_colorset][k].red):02x}{int(255*list_colors[num_colorset][k].green):02x}{int(255*list_colors[num_colorset][k].blue):02x}'
-            num_colorset = num_colorset + 1
+                dbms_colors[c] = colors[k]
         return dbms_colors
     def get_experiment_connection_properties(self, connection=None):
         """

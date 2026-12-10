@@ -26,13 +26,16 @@ import math
 import re
 import ast
 from os import path
-import matplotlib.pyplot as plt
 from types import SimpleNamespace
 import warnings
 
 from dbmsbenchmarker import inspector, benchmarker, resultsets
 
 logger = logging.getLogger(__name__)
+
+#: colours of the DBMS, in the order they are added: the ten colours of matplotlib's default cycle (tab10)
+DBMS_COLORS = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
+               '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf']
 
 # Set query timeout
 jaydebeapi.QUERY_TIMEOUT = 0
@@ -610,9 +613,8 @@ class dbms():
         if 'numProcesses' not in self.connectiondata:
             self.connectiondata['numProcesses'] = 0
         # color of dbms
-        colors = plt.rcParams['axes.prop_cycle'].by_key()['color']
         if self.connectiondata['active']:
-            dbms.dbmscolors[self.name] = colors[len(dbms.dbmscolors) % len(plt.rcParams['axes.prop_cycle'].by_key()['color'])]
+            dbms.dbmscolors[self.name] = DBMS_COLORS[len(dbms.dbmscolors) % len(DBMS_COLORS)]
     def connect(self):
         """
         Connects to one single dbms.

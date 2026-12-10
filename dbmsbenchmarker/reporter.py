@@ -18,8 +18,6 @@
 from tabulate import tabulate
 import logging
 import pandas as pd
-import matplotlib
-matplotlib.use('Agg')
 import os
 from dbmsbenchmarker import tools, monitor, evaluator, resultsets  # noqa: F401
 from datetime import datetime
