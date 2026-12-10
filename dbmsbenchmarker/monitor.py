@@ -19,7 +19,6 @@ import requests
 from math import nan
 import pandas as pd
 from datetime import datetime
-import matplotlib.pyplot as plt
 import os.path
 import logging
 import threading
@@ -403,68 +402,6 @@ class metrics():
                 logger.debug(f"Start={time_start} End={time_end}")
                 df = self.fetchMetric(query, m, c, self.benchmarker.dbms[c].connectiondata, time_start, time_end, self.benchmarker.path)
                 logger.debug(df)
-    def DEPRECATED_generatePlotForQuery(self, query):
-        """
-        Plots the metrics of a query as PNG files ``query_<query>_metric_<metric>.png``. Deprecated.
-
-        :param query: Number of the query, starting at 1
-        """
-        times = self.benchmarker.protocol['query'][str(query)]
-        for m, metric in metrics.metrics.items():
-            intervals = {}
-            df_all = None
-            logger.debug("Metric "+m)
-            for c in times["starts"]:
-                time_start = int(datetime.timestamp(datetime.strptime(times["starts"][c],'%Y-%m-%d %H:%M:%S.%f')))
-                time_end = int(datetime.timestamp(datetime.strptime(times["ends"][c],'%Y-%m-%d %H:%M:%S.%f')))
-                if 'extend' in self.benchmarker.dbms[c].connectiondata['monitoring']:
-                    add_interval = int(self.benchmarker.dbms[c].connectiondata['monitoring']['extend'])
-                else:
-                    add_interval = 0
-                intervals[c] = time_end-time_start #+1# because of ceil()
-                df = metrics.fetchMetric(query, m, c, self.benchmarker.dbms[c].connectiondata, time_start, time_end, self.benchmarker.path)
-                if df.empty or len(df.index)==1:
-                    continue
-                df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
-            if df_all is None:
-                continue
-            # options
-            remove_delay = True
-            show_shift_line = False
-            show_end_line = True
-            show_first_connection_line = False
-            # remove connection delay (metrics are collected, but nothing happens here)
-            queryObject = tools.query(self.benchmarker.queries[int(query)-1])
-            if remove_delay:
-                df_all = df_all.iloc[int(queryObject.delay_connect):]
-            # anonymize dbms
-            df_all.columns = df_all.columns.map(tools.dbms.anonymizer)
-            df_all.index.name = "Seconds"
-            if add_interval > 0:
-                df_all.index = df_all.index.map(mapper=(lambda i: i-add_interval))
-            title=metric['title']
-            # remove zeros to compensate monitoring shifts
-            # plot lines
-            ax = df_all.plot(title=title, color=[tools.dbms.dbmscolors.get(x, '#333333') for x in df_all.columns], legend=False)
-            ax.set_ylim(bottom=0, top=df_all.max().max()*1.10+0.00001)
-            # show start line
-            plt.axvline(x=int(queryObject.delay_connect), linestyle="--", color="black")
-            # show shift line
-            if show_shift_line and time_shift > 0:  # noqa: F821
-                plt.axvline(x=time_shift, linestyle=":", color="black")  # noqa: F821
-            # show first connection
-            if show_first_connection_line and queryObject.delay_connect > 0:
-                plt.axvline(x=queryObject.delay_connect, linestyle=":", color="black")
-            # show end line
-            if show_end_line:
-                i = 0
-                for c, end in intervals.items():
-                    if self.benchmarker.dbms[c].getName() in df_all.columns:
-                        plt.axvline(x=end, linestyle="--", color=tools.dbms.dbmscolors[self.benchmarker.dbms[c].getName()])#list_of_colors[i])
-                        i = i + 1
-            plt.ticklabel_format(useOffset=False)
-            plt.savefig(self.benchmarker.path+'/query_'+str(query)+'_metric_'+str(m)+'.png', bbox_inches='tight')
-            plt.close()
     def computeAverages(self):
         """
         Mean of each metric per connection over the queries all connections ran successfully.
