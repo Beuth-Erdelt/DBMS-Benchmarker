@@ -1771,10 +1771,7 @@ class benchmarker():
                 if not self.output.none:
                     logger.info("Query file provides shuffling")
                     logger.info(f"We are on stream {int(self.stream_id)}")
-                num_total_streams = len(self.queryconfig['stream_ordering'])
-                # stream ids start at 1 and are limited by the number of streams in the ordering list
-                num_current_stream = (int(self.stream_id)-1)%num_total_streams+1
-                ordered_list_of_queries = self.queryconfig['stream_ordering'][num_current_stream]
+                ordered_list_of_queries = tools.stream_ordering(self.queryconfig['stream_ordering'], self.stream_id)
                 if not self.output.none:
                     logger.info(f"Ordering: {ordered_list_of_queries}")
             else:
@@ -1849,10 +1846,7 @@ class benchmarker():
                 if not self.output.none:
                     logger.info("Query file provides shuffling")
                     logger.info(f"We are on stream {int(self.stream_id)}")
-                num_total_streams = len(self.queryconfig['stream_ordering'])
-                # stream ids start at 1 and are limited by the number of streams in the ordering list
-                num_current_stream = (int(self.stream_id)-1)%num_total_streams+1
-                ordered_list_of_queries = self.queryconfig['stream_ordering'][num_current_stream]
+                ordered_list_of_queries = tools.stream_ordering(self.queryconfig['stream_ordering'], self.stream_id)
                 if not self.output.none:
                     logger.info(f"Ordering: {ordered_list_of_queries}")
             else:

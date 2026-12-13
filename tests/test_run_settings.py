@@ -125,13 +125,23 @@ class StreamOrderingOutputTest(unittest.TestCase):
 
     def test_ordering_from_query_file(self):
         queryconfig = {'stream_ordering': {1: [1, 2, 3], 2: [3, 1, 2]}}
+        # the query file as stored in the result folder: JSON, keys are str
+        stored = tools.parse_config(tools.config_to_text(queryconfig))
         for method in [benchmarker.benchmarker.runBenchmarksQuery, benchmarker.benchmarker.runBenchmarksConnection]:
-            with self.subTest(method=method.__name__):
-                logged, ordering = self.run_loop(method, False, queryconfig)
-                self.assertEqual(ordering, [3, 1, 2])
-                self.assertTrue(any('Ordering: [3, 1, 2]' in line for line in logged))
-                logged, ordering = self.run_loop(method, True, queryconfig)
-                self.assertEqual(ordering, [3, 1, 2])
+            for config in [queryconfig, stored]:
+                with self.subTest(method=method.__name__, keys=type(next(iter(config['stream_ordering']))).__name__):
+                    logged, ordering = self.run_loop(method, False, config)
+                    self.assertEqual(ordering, [3, 1, 2])
+                    self.assertTrue(any('Ordering: [3, 1, 2]' in line for line in logged))
+                    logged, ordering = self.run_loop(method, True, config)
+                    self.assertEqual(ordering, [3, 1, 2])
+
+    def test_stream_ordering_wraps_around(self):
+        for ordering in [{1: [1, 2], 2: [2, 1]}, {'1': [1, 2], '2': [2, 1]}]:
+            with self.subTest(ordering=ordering):
+                self.assertEqual(tools.stream_ordering(ordering, 1), [1, 2])
+                self.assertEqual(tools.stream_ordering(ordering, '2'), [2, 1])
+                self.assertEqual(tools.stream_ordering(ordering, 3), [1, 2])
 
     def test_random_ordering(self):
         for method in [benchmarker.benchmarker.runBenchmarksQuery, benchmarker.benchmarker.runBenchmarksConnection]:
