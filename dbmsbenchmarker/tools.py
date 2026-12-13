@@ -1721,6 +1721,21 @@ def parse_config(text):
         return ast.literal_eval(text)
 
 
+def stream_ordering(ordering, stream_id):
+    """
+    Order of queries of a stream, as given by ``stream_ordering`` of a query file.
+    Stream ids start at 1 and wrap around the number of orderings given.
+    Keys are numbers of streams: int in a Python literal, str once the config has been stored as JSON.
+
+    :param ordering: Dict of number of stream -> list of numbers of queries
+    :param stream_id: Id of the stream, starting at 1
+    :return: List of numbers of queries
+    """
+    orderings = {int(key): value for key, value in ordering.items()}
+    num_current_stream = (int(stream_id)-1)%len(orderings)+1
+    return orderings[num_current_stream]
+
+
 def _json_value(value):
     """A value json.dumps() cannot write: a NumPy scalar or array as its Python value, anything else as text."""
     if isinstance(value, (np.generic, np.ndarray)):
