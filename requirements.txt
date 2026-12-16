@@ -4,7 +4,7 @@
 # The dashboard has its own list: requirements-dashboard.txt, pip install "dbmsbenchmarker[dashboard]".
 # Plots in notebooks (DataFrame.plot()) need requirements-notebooks.txt, pip install "dbmsbenchmarker[notebooks]".
 JayDeBeApi>=1.2.3
-JPype1>=1.2.0
+JPype1>=1.8.1
 numpy>=1.22.2
 pandas>=2.1
 pyarrow>=14.0.1
