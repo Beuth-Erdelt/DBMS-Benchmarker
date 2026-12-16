@@ -20,7 +20,7 @@ from dbmsbenchmarker import tools
 
 def _deprecated(name):
     def func():
-        warnings.warn('jpype.%s is deprecated' % name, DeprecationWarning, stacklevel=2)
+        warnings.warn(f'jpype.{name} is deprecated', DeprecationWarning, stacklevel=2)
         func.calls += 1
         return False
     func.calls = 0

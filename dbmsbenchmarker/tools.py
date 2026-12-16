@@ -83,11 +83,8 @@ def _shim_jpype_thread_attach():
     if getattr(original_is_attached, '_dbmsbenchmarker_shim', False):
         return
     def _thread_class():
-        """java.lang.Thread if it has isAttached() and attach(), else None."""
-        try:
-            thread = jpype.JClass('java.lang.Thread')
-        except Exception:
-            return None
+        """java.lang.Thread if it has isAttached() and attach(), else None. Needs a running JVM."""
+        thread = jpype.JClass('java.lang.Thread')
         if hasattr(thread, 'isAttached') and hasattr(thread, 'attach'):
             return thread
         return None
