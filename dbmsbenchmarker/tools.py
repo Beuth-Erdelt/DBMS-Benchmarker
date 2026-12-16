@@ -66,6 +66,51 @@ def _to_decimal_or_integer(rs, col):
 jaydebeapi._DEFAULT_CONVERTERS['DECIMAL'] = _to_decimal_or_integer
 jaydebeapi._DEFAULT_CONVERTERS['NUMERIC'] = _to_decimal_or_integer
 
+def _shim_jpype_thread_attach():
+    """
+    jaydebeapi.connect() calls jpype.isThreadAttachedToJVM() and jpype.attachThreadToJVM().
+    JPype deprecates both in favour of java.lang.Thread.isAttached() and java.lang.Thread.attach(),
+    and jaydebeapi is no longer maintained. Replace both module functions by wrappers that use
+    the new API (the JVM is running when jaydebeapi calls them) and fall back to the old
+    functions on JPype releases without it.
+    """
+    try:
+        import jpype
+    except ImportError:
+        return
+    original_is_attached = getattr(jpype, 'isThreadAttachedToJVM', None)
+    original_attach = getattr(jpype, 'attachThreadToJVM', None)
+    if getattr(original_is_attached, '_dbmsbenchmarker_shim', False):
+        return
+    def _thread_class():
+        """java.lang.Thread if it has isAttached() and attach(), else None."""
+        try:
+            thread = jpype.JClass('java.lang.Thread')
+        except Exception:
+            return None
+        if hasattr(thread, 'isAttached') and hasattr(thread, 'attach'):
+            return thread
+        return None
+    def isThreadAttachedToJVM():
+        """True if the current thread is attached to the JVM."""
+        thread = _thread_class()
+        if thread is not None:
+            return bool(thread.isAttached())
+        return original_is_attached()
+    def attachThreadToJVM():
+        """Attach the current thread to the JVM."""
+        thread = _thread_class()
+        if thread is not None:
+            thread.attach()
+            return
+        original_attach()
+    isThreadAttachedToJVM._dbmsbenchmarker_shim = True
+    attachThreadToJVM._dbmsbenchmarker_shim = True
+    jpype.isThreadAttachedToJVM = isThreadAttachedToJVM
+    jpype.attachThreadToJVM = attachThreadToJVM
+
+_shim_jpype_thread_attach()
+
 
 class timer():
     """
