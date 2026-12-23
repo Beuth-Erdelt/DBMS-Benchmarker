@@ -11,7 +11,7 @@ pyarrow>=25.0.1
 python-dateutil>=3.0.0
 requests>=2.34.2
 tabulate>=0.10.0
-tqdm>=4.70.1
+tqdm>=4.70.2
 
 # Security floors of packages that are not imported directly (pinned by Snyk to avoid
 # vulnerabilities); lower bounds only.
