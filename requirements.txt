@@ -17,5 +17,5 @@ tqdm>=4.70.1
 # vulnerabilities); lower bounds only.
 certifi>=2023.7.22
 idna>=3.22
-urllib3>=2.8.0
+urllib3>=2.8.1
 zipp>=3.19.1
