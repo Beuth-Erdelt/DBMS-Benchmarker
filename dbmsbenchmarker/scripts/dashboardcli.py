@@ -107,6 +107,43 @@ def load_experiment(code: str) -> inspector.inspector:
         return e
 
 
+#: entries of connections and queries that tell the DBMS and are not shown in anonymized mode
+HIDDEN_IF_ANONYMIZED = {'version', 'dockerimage', 'args', 'sut_parameters', 'loading_parameters', 'JDBC', 'DBMS'}
+HIDDEN_TEXT = 'not shown in anonymized mode'
+
+
+def anonymize_info(e: inspector.inspector, value):
+    """
+    Content of the info windows without the names of the DBMS, if the experiment is anonymized: names of connections
+    and docker images are replaced in all texts and keys, entries that tell the DBMS otherwise are hidden.
+
+    :param e: evaluate object
+    :param value: Dict, list, text or other value, not changed
+    :return: The value to show
+    """
+    if not e.benchmarks.anonymize:
+        return value
+    names = {}
+    for name, connection in e.benchmarks.dbms.items():
+        names[name.lower()] = connection.name
+        docker = connection.connectiondata.get('docker')
+        if docker:
+            names[docker.lower()] = connection.connectiondata.get('docker_alias') or 'DBMS'
+    # the longest name first: ClickHouseCluster before ClickHouse
+    pattern = re.compile('|'.join(re.escape(name) for name in sorted(names, key=len, reverse=True)), re.IGNORECASE)
+
+    def shown(x):
+        """The value with all names replaced, recursively."""
+        if isinstance(x, dict):
+            return {shown(k): HIDDEN_TEXT if k in HIDDEN_IF_ANONYMIZED else shown(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [shown(v) for v in x]
+        if isinstance(x, str):
+            return pattern.sub(lambda match: names[match.group(0).lower()], x)
+        return x
+    return shown(value)
+
+
 def get_connection_indices(code: str) -> list:
     """
     Indices of all connections of an experiment, as in the preview.
@@ -2384,10 +2421,10 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
         connection = connection_active_cell['row_id']
         content = [
             get_modal_item(heading='Connection Properties',
-                           pre=json.dumps(e.get_experiment_connection_properties(connection), indent=2)),
+                           pre=json.dumps(anonymize_info(e, e.get_experiment_connection_properties(connection)), indent=2)),
 
             get_modal_item(heading='Initialization Script',
-                           pre=e.get_experiment_initscript(connection))
+                           pre=HIDDEN_TEXT if e.benchmarks.anonymize else e.get_experiment_initscript(connection))
         ]
 
     # query
@@ -2403,7 +2440,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         query_properties = e.get_experiment_query_properties(num_query)
         query_properties['datastorage_size'] = tools.sizeof_fmt(e.get_datastorage_size(num_query))
-        query_properties_json = json.dumps(query_properties, indent=2)
+        query_properties_json = json.dumps(anonymize_info(e, query_properties), indent=2)
 
         # correct missing indention in query_properties_json
         groups = []
@@ -2482,7 +2519,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         # ************************************** Query Received Sizes *********************************************
 
-        received_sizes = e.get_received_sizes(num_query)
+        received_sizes = e.anonymize_dbms(e.get_received_sizes(num_query))
         received_sizes_pretty = {key: tools.sizeof_fmt(value) for key, value in received_sizes.items()}
         received_sizes_df = pd.DataFrame.from_dict(data=received_sizes_pretty,
                                                    orient='index',
@@ -2508,7 +2545,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         # ************************************** Resultset Dict *********************************************
 
-        resultset_dict = e.get_resultset_dict(num_query)
+        resultset_dict = e.anonymize_dbms(e.get_resultset_dict(num_query))
         ind = pd.MultiIndex.from_arrays([[]] * 2, names=('num_run', 'resultset_row'))
         col = pd.MultiIndex.from_arrays([[]] * 2, names=('connection', 'result_heading'))
         resultset_df = pd.DataFrame(columns=col, index=ind)
@@ -2563,13 +2600,13 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         e = load_experiment(code)
 
-        workload_properties = copy.deepcopy(e.get_experiment_workload_properties())
+        workload_properties = anonymize_info(e, copy.deepcopy(e.get_experiment_workload_properties()))
         workload_properties['numQueries'] = preview.loc[code]['queries']
         workload_properties['numConnections'] = preview.loc[code]['connections']
 
         results = workload_properties.pop('results', None)
 
-        experiment_workflow = e.get_experiment_workflow().reset_index()
+        experiment_workflow = e.get_experiment_workflow().reset_index().map(lambda x: anonymize_info(e, x))
 
         workflow_table = dash_table.DataTable(id='table_experiment_workflow',
                                               style_data={

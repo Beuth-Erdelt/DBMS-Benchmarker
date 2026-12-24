@@ -625,7 +625,13 @@ class dbms():
         if self.anonymous:
             if 'alias' in self.connectiondata and len(self.connectiondata['alias']) > 0:
                 # rename using docker alias names
-                self.name = connectiondata['name'].replace(connectiondata['docker'], connectiondata['docker_alias'])
+                # the name of a connection may be written in lower case
+                docker, docker_alias = connectiondata.get('docker', ''), connectiondata.get('docker_alias', '')
+                self.name = connectiondata['name']
+                if docker and docker_alias:
+                    self.name = re.sub(re.escape(docker), lambda _: docker_alias, self.name, flags=re.IGNORECASE)
+                if self.name == connectiondata['name']:
+                    self.name = connectiondata['alias']
                 logger.info("Alias for "+self.connectiondata['name']+" is "+self.name)
                 """
                 if self.connectiondata['alias'] in dbms.anonymizer.values():

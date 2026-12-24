@@ -954,9 +954,18 @@ class benchmarker():
         num_anonymous = 0
         for c in self.connections:
             anonymous = bool(self.anonymize) and c['name'] not in self.unanonymize
-            self.dbms[c['name']] = tools.dbms(c, anonymous, quiet=self.output.none, anonymous_name="DBMS "+chr(65+num_anonymous))
+            connection = tools.dbms(c, anonymous, quiet=self.output.none, anonymous_name="DBMS "+chr(65+num_anonymous))
             if anonymous and not c.get('alias'):
                 num_anonymous = num_anonymous + 1
+            if anonymous:
+                # different DBMS may have the same alias
+                used = {d.name for name, d in self.dbms.items() if name != c['name']}
+                name, number = connection.name, 1
+                while connection.name in used:
+                    number = number + 1
+                    connection.name = f'{name} ({number})'
+                tools.dbms.anonymizer[c['name']] = connection.name
+            self.dbms[c['name']] = connection
     @property
     def anonymizer(self):
         """Dict, name of each connection to the name to show for it: the anonymized one, or the same if not anonymized."""

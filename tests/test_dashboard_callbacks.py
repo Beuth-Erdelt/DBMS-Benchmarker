@@ -28,6 +28,7 @@ from test_benchmark_sqlite import REPO  # noqa: E402
 from test_pipeline_sqlite import CODE, evaluate_result_folder  # noqa: E402
 
 from dash.exceptions import PreventUpdate  # noqa: E402
+from plotly.utils import PlotlyJSONEncoder  # noqa: E402
 
 from dbmsbenchmarker import inspector  # noqa: E402
 from dbmsbenchmarker.scripts import dashboardcli as d  # noqa: E402
@@ -228,6 +229,37 @@ class AnonymizedTest(TwoExperimentsTestCase):
             for table in [first.get_total_times(), first.get_total_errors(), first.get_total_lat()]:
                 self.assertEqual(sorted(table.index), self.names)
             self.assertEqual(list(first.get_total_errors(dbms_filter=self.connections[:1]).index), before[:1])
+
+    def test_alias_ignores_case_and_is_unique(self):
+        path = f'{self.results}/{self.OTHER}/connections.config'
+        with open(path) as f:
+            connections = d.tools.parse_config(f.read())
+        for connection in connections:
+            connection.update(alias='DBMS X', docker=connection['name'].upper(), docker_alias='Row-Store')
+        self.write(path, d.tools.config_to_text(connections))
+        names = d.load_experiment(self.OTHER).anonymize_dbms(list(self.connections))
+        self.assertIn('Row-Store', names)
+        self.assertEqual(len(set(names)), len(names))
+        self.assertTrue(all(name.startswith('Row-Store') for name in names))
+
+    def test_info_windows(self):
+        e = d.load_experiment(CODE)
+        dockers = {c.connectiondata.get('docker') for c in e.benchmarks.dbms.values()} - {None, ''}
+        cells = [('btn_connection_info.n_clicks', None, {'row_id': c}) for c in self.connections]
+        cells += [('btn_query_info.n_clicks', {'row_id': q}, None) for q in self.queries]
+        cells += [('btn_experiment_info.n_clicks', None, None)]
+        for prop_id, query_cell, connection_cell in cells:
+            with self.subTest(prop=prop_id, query=query_cell, connection=connection_cell), triggered(prop_id):
+                _, content, _ = d.toggle_info_modal(1, 1, 1, 1, 1, CODE, 'session', query_cell, connection_cell)
+                text = json.dumps(content, cls=PlotlyJSONEncoder).lower()
+                for name in [*self.connections, *dockers]:
+                    self.assertNotIn(name.lower(), text)
+        properties = {'version': '16.3', 'docker': self.connections[0].upper(), 'nested': [{'args': ['-c'], 'number': 3}]}
+        self.assertEqual(d.anonymize_info(e, properties),
+                         {'version': d.HIDDEN_TEXT, 'docker': e.anonymize_dbms(self.connections[0]),
+                          'nested': [{'args': d.HIDDEN_TEXT, 'number': 3}]})
+        d.read_result_folder(self.results)
+        self.assertIs(d.anonymize_info(d.load_experiment(CODE), properties), properties)
 
     def test_presets(self):
         for preset in PRESETS:
