@@ -1111,7 +1111,7 @@ class Graph:
                           margin=dict(
                               l=50,
                               r=50,
-                              b=100,
+                              b=40,
                               t=50,
                               pad=4
                           ),
@@ -2899,7 +2899,7 @@ def create_widgets(signal_update_graphs, store_dashboard_config, cell_ids, code,
                             # graph container
                             html.Div(
                                 id=dict(type='graph_container', index=index),
-                                style=dict(height=f'calc(((100vh - 80px)/3 * {grid_row} - (3-{grid_row}) * 10px))'),
+                                style=dict(height=get_graph_height(grid_row)),
                                 className='graph_container',
                                 children=[]
                             )
@@ -3006,6 +3006,19 @@ def update_figure(update_figure, store_dashboard_config, code, session_id, id): 
     return graph, csv_string, title
 
 
+def get_graph_height(grid_row):
+    """
+    Return the CSS height of the content of a panel that spans some rows of the grid.
+    Rows and gaps are defined for #graph_grid in styles.css.
+    The 45px are padding and border of the panel (22px) and the space for the controls at its bottom.
+
+    :param grid_row: Number of grid rows the panel spans
+    :return: CSS expression for the height
+    """
+    # calc() is invalid (and ignored by the browser) without spaces around + and -
+    return f'calc((100vh - 100px) / 3 * {grid_row} + {(int(grid_row) - 1) * 10 - 45}px)'
+
+
 @app.callback(
     [Output(dict(type='div', index=ALL), 'style'),
      Output(dict(type='graph_container', index=ALL), 'style')],
@@ -3037,7 +3050,7 @@ def change_graph_shape(signal_resize, ids, div_style, graph_style):
             elif signal_resize['key'] == 'gridRow':
                 grid_row = signal_resize['value']
                 div_style[i]['gridRow'] = f'span {grid_row}'
-                graph_style[i] = dict(height=f'calc(((100vh - 80px)/3 * {grid_row} - (3-{grid_row}) * 10px))')
+                graph_style[i] = dict(height=get_graph_height(grid_row))
 
         else:
             div_style[i] = no_update

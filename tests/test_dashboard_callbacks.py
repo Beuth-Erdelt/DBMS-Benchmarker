@@ -753,7 +753,8 @@ class WidgetsTest(DashboardTestCase):
         div_style, graph_style = d.change_graph_shape({'key': 'gridRow', 'index': [0], 'value': 2}, ids, [{}, {}],
                                                       [{}, {}])
         self.assertEqual(div_style[0], {'gridRow': 'span 2'})
-        self.assertIn('height', graph_style[0])
+        # without spaces around + and - the browser ignores the height
+        self.assertEqual(graph_style[0], {'height': 'calc((100vh - 100px) / 3 * 2 + -35px)'})
         self.assertEqual((div_style[1], graph_style[1]), (d.no_update, d.no_update))
         div_style, _ = d.change_graph_shape({'key': 'gridColumn', 'index': [1], 'value': 6}, ids, [{}, {}], [{}, {}])
         self.assertEqual(div_style[1], {'gridColumn': 'span 6'})
