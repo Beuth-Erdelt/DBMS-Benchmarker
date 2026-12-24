@@ -15,7 +15,7 @@ tqdm>=4.70.2
 
 # Security floors of packages that are not imported directly (pinned by Snyk to avoid
 # vulnerabilities); lower bounds only.
-certifi>=2023.7.22
+certifi>=2026.11.20
 idna>=3.22
 urllib3>=2.8.1
 zipp>=3.19.1
