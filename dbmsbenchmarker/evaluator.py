@@ -165,8 +165,9 @@ class evaluator():
     """
     Computes or loads the evaluation of an experiment: the evaluation cube in evaluation.json.
 
-    The evaluation is kept in the class attribute ``evaluation``; the module functions (dfMeasuresQ(), ...)
-    and the inspector read it from there, so it is the evaluation loaded or generated last.
+    The evaluation is kept in the attribute ``evaluation`` of the object, which the inspector reads, so several
+    experiments can be open at the same time. The class attribute ``evaluation`` is the one loaded or generated last;
+    the module functions (dfMeasuresQ(), ...) read it unless they are given another one.
 
     :param benchmarker: Benchmarker (or benchmarker.inspector) of the experiment
     :param load: Read evaluation.json instead of computing the evaluation
@@ -193,20 +194,23 @@ class evaluator():
         self.skip_component_metrics = skip_component_metrics
         if force:
             evaluator.evaluation = {}
-        if len(evaluator.evaluation) == 0:
+        # force: another thread may have loaded its evaluation meanwhile
+        if force or len(evaluator.evaluation) == 0:
             if load:
                 self.load(silent)
             else:
                 evaluator.evaluation = self.generate()
                 # force to use stored format
                 self.load(silent)
+        else:
+            self.evaluation = evaluator.evaluation
     def get_evaluation(self):
         """
         The evaluation of the experiment.
 
         :return: Dict with the parts ``general``, ``dbms`` and ``query``, as in evaluation.json
         """
-        return evaluator.evaluation
+        return self.evaluation
     def generate(self):
         """
         Computes the evaluation of the experiment and writes it to evaluation.json (and evaluation.dict).
@@ -469,7 +473,7 @@ class evaluator():
         return metrics
     def load(self, silent=False):
         """
-        Reads evaluation.json of the result folder into ``evaluator.evaluation``.
+        Reads evaluation.json of the result folder into ``evaluation`` of the object and of the class.
 
         :param silent: Print no message
         """
@@ -477,7 +481,8 @@ class evaluator():
             logger.info("Load Evaluation")
         filename = self.benchmarker.path+'/evaluation.json'
         with open(filename,'r') as f:
-            evaluator.evaluation = json.load(f)
+            self.evaluation = json.load(f)
+        evaluator.evaluation = self.evaluation
     def pretty(self, d="", indent=0):
         """
         Prints a dict as an indented tree, keys and values.
@@ -486,7 +491,7 @@ class evaluator():
         :param indent: Indentation of the first level
         """
         if len(d) == 0:
-            d = evaluator.evaluation
+            d = self.evaluation
         pretty(d, indent)
     def structure(self, d="", indent=0):
         """
@@ -496,7 +501,7 @@ class evaluator():
         :param indent: Indentation of the first level
         """
         if len(d) == 0:
-            d = evaluator.evaluation
+            d = self.evaluation
         for key, value in d.items():
             if isinstance(value, dict):
                 print('  ' * indent + str(key))
@@ -533,38 +538,44 @@ def pretty(d, indent=0):
         else:
             print('  ' * indent + str(key) + ":" + str(value))
 
-def dfMonitoringQ(query, metric, warmup=0, cooldown=0):
+def dfMonitoringQ(query, metric, warmup=0, cooldown=0, evaluation=None):
     """
-    Monitoring metric of a query, one value per point in time. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
+    Monitoring metric of a query, one value per point in time.
 
     :param query: Number of the query, starting at 1
     :param metric: Name of the metric, e.g. ``total_cpu_util``
     :param warmup: Number of first runs to leave out
     :param cooldown: Number of last runs to leave out
+    :param evaluation: Evaluation to read, e.g. the attribute ``evaluation`` of an evaluator; None for the one loaded or generated last
     :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
     """
-    if 'hardwaremetrics' not in evaluator.evaluation['query'][str(query)]:
+    if evaluation is None:
+        evaluation = evaluator.evaluation
+    if 'hardwaremetrics' not in evaluation['query'][str(query)]:
         logger.info(f'No hardware metrics for query {str(query)}')
         return pd.DataFrame()
-    l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
+    l={c: [x for i,x in b.items()] for c,b in evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
     df = pd.DataFrame(l, dtype=float)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
     df = df[numRunBegin:numRunEnd].T
     df.index.name = 'DBMS'
     return df
-def dfMeasuresQ(query, timer, warmup=0, cooldown=0):
+def dfMeasuresQ(query, timer, warmup=0, cooldown=0, evaluation=None):
     """
-    Measured times of a query, one value per run. Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
+    Measured times of a query, one value per run.
 
     :param query: Number of the query, starting at 1
     :param timer: Name of the timer: ``connection``, ``execution``, ``datatransfer``, ``run`` or ``session``
     :param warmup: Number of first runs to leave out
     :param cooldown: Number of last runs to leave out
+    :param evaluation: Evaluation to read, e.g. the attribute ``evaluation`` of an evaluator; None for the one loaded or generated last
     :return: DataFrame in ms, one row per connection, one column per run; empty if the query has no measures
     """
-    if 'benchmarks' in evaluator.evaluation['query'][str(query)]:
-        l={c: [x for i,x in b.items()] for c,b in evaluator.evaluation['query'][str(query)]['benchmarks'][timer]['benchmarks'].items()}  # noqa: E741
+    if evaluation is None:
+        evaluation = evaluator.evaluation
+    if 'benchmarks' in evaluation['query'][str(query)]:
+        l={c: [x for i,x in b.items()] for c,b in evaluation['query'][str(query)]['benchmarks'][timer]['benchmarks'].items()}  # noqa: E741
         df = pd.DataFrame(l, dtype=float)
         numRunBegin = warmup
         numRunEnd = len(df.index)-cooldown

@@ -45,8 +45,13 @@ You will be shown a list of experiments available at the path you have provided.
 Select one experiment.
 Optionally you can activate to have some default panels that will be included at start.
 
-The dashboard holds one experiment at a time, shared by all browser sessions.
-If two people look at different experiments, each selection replaces the other's experiment and it is loaded again.
+Browser sessions can look at different experiments at the same time.
+The dashboard keeps the five experiments used last in memory.
+An experiment that has been evaluated again since then is read again.
+
+The list is read when the dashboard starts.
+`Reload` reads the result folder again, so new experiments appear without a restart.
+Select an experiment afterwards.
 
 ## Concept
 
@@ -130,6 +135,9 @@ In the settings panel you can select the
 
 * [Kind of measure](#data) you want to inspect (kind, name)
 * [Type](#graph-panels) of plot (graph type, x-axis, annotate)
+* **Color by**: a property that groups the connections, e.g. DBMS or node.
+  In a bar chart with the connections on the x-axis, the bars have the color of their group; several queries of a connection are shown from strong to pale
+* **Sort**: order of the bars of a bar chart
 * [Aggregation functions](Concept.html#aggregation-functions).
   The order of aggregation is
   1. Query (run dimension)

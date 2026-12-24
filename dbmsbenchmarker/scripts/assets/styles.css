@@ -188,7 +188,11 @@ body {
   transition: margin-right .1s;
   padding: 0px 20px 0px 20px;
 }
+/* A cell only holds the place of a graph, the graph itself is the item of the grid */
 #graph_grid > div {
+    display: contents;
+}
+#graph_grid > div > div {
     box-shadow: 2px 2px 2px lightgrey;
     background-color: #f9f9f9;
     padding: 10px;

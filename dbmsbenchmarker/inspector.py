@@ -462,7 +462,7 @@ class inspector():
         :return: DataFrame in ms, one row per connection, one column per run
         """
         # dataframe of dbms x measures
-        return evaluator.dfMeasuresQ(numQuery, timer, warmup, cooldown)
+        return evaluator.dfMeasuresQ(numQuery, timer, warmup, cooldown, evaluation=self.e.evaluation)
     def get_lat(self, numQuery, name='run', warmup=0, cooldown=0):
         """
         Latencies of a query, one value per run: the times of a timer.
@@ -1053,7 +1053,7 @@ class inspector():
         :param cooldown: Number of last runs to leave out
         :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
         """
-        return evaluator.dfMonitoringQ(numQuery, metric, warmup, cooldown)
+        return evaluator.dfMonitoringQ(numQuery, metric, warmup, cooldown, evaluation=self.e.evaluation)
     def dfCleanMonitoring(self, dataframe):
         """
         Leaves out the extension interval of the monitoring (``extend`` of a connection) before and after a query.

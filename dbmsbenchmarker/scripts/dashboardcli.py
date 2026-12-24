@@ -22,7 +22,7 @@ try:
     from dash import dash_table
     from dash.dependencies import Input, Output, State, MATCH, ALL
     from dash.exceptions import PreventUpdate
-    from dash import no_update
+    from dash import no_update, Patch
     import dash_auth
     import plotly.figure_factory as ff
     import plotly.graph_objects as go
@@ -35,8 +35,12 @@ from dbmsbenchmarker import layout
 
 import argparse
 import json
+import threading
 import time
 import copy
+from collections import OrderedDict
+from os import stat
+from os.path import join
 import urllib.parse
 import re
 import logging
@@ -53,23 +57,66 @@ app = dash.Dash(__name__, external_stylesheets=external_stylesheets, suppress_ca
 
 
 
+#: number of experiments kept in memory, for all browser sessions together
+MAX_LOADED_EXPERIMENTS = 5
+#: code of an experiment to (state of its files, inspector), the one used last at the end
+loaded_experiments = OrderedDict()
+#: the callbacks run in threads
+loaded_experiments_lock = threading.RLock()
+
+
+def read_result_folder(result_path: str, anonymize: bool = False):
+    """
+    Reads the list of experiments in the result folder and forgets the loaded ones.
+    Used at start and by the reload button.
+
+    :param result_path: Folder holding one subfolder per experiment
+    :param anonymize: Show anonymized names of the connections
+    """
+    global preview, evaluate  # noqa: PLW0603
+    e = inspector.inspector(result_path, anonymize=anonymize)
+    new_preview = e.get_experiments_preview()
+    with loaded_experiments_lock:
+        evaluate, preview = e, new_preview
+        loaded_experiments.clear()
+
+
 def load_experiment(code: str) -> inspector.inspector:
     """
-    Loads the experiment with given code for global evaluate object.
-    This doesn't work well with multiple users exploring different experiments,
-    because experiments will reload constantly.
-    The advantage of changing the global evaluate variable is the memoization of at least one experiment.
-    A cache per session (e.g. flask_caching's memoize) would be needed for independent experiments.
+    The inspector of the experiment with the given code. Each experiment has its own inspector, so browser sessions
+    can look at different experiments. The last MAX_LOADED_EXPERIMENTS ones are kept; an experiment that was evaluated
+    again since then is read again.
 
-    :return: evaluate object with the desired experiment loaded
+    :param code: Code of the experiment; None or -1 if none is selected yet, then the callback stops
+    :return: Inspector with the desired experiment loaded
     """
+    if code in (None, -1):
+        raise PreventUpdate
+    with loaded_experiments_lock:
+        file = stat(join(evaluate.result_path, code, 'evaluation.json'))
+        state = (file.st_mtime_ns, file.st_size)
+        if code in loaded_experiments and loaded_experiments[code][0] == state:
+            loaded_experiments.move_to_end(code)
+            return loaded_experiments[code][1]
+        e = inspector.inspector(evaluate.result_path, anonymize=evaluate.anonymize)
+        e.load_experiment(code)
+        loaded_experiments[code] = (state, e)
+        loaded_experiments.move_to_end(code)
+        while len(loaded_experiments) > MAX_LOADED_EXPERIMENTS:
+            loaded_experiments.popitem(last=False)
+        return e
 
-    try:
-        if evaluate.get_experiment_workload_properties()['code'] != code:
-            evaluate.load_experiment(code)
-    except Exception:  # noqa: BLE001
-        evaluate.load_experiment(code)
-    return evaluate
+
+def get_connection_indices(code: str) -> list:
+    """
+    Indices of all connections of an experiment, as in the preview.
+
+    :param code: Code of the experiment; None or -1 if none is selected yet, then the callback stops
+    :return: List 0, 1, ...
+    """
+    if code in (None, -1):
+        raise PreventUpdate
+    return list(range(preview.loc[code]['connections']))
 
 
 def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:
@@ -528,6 +575,20 @@ class Graph:
 
         return color, df
 
+    def colors_of_x_axis(self, df: pd.DataFrame, e: inspector.inspector) -> (list, dict):
+        """
+        Colors by group (colorby) for a graph with the connections, or their groups if aggregated, on the x-axis.
+
+        :param df: DataFrame with one column per connection or group
+        :param e: evaluate object
+        :return: list of one color per column, and dict of the groups to their color for the legend
+        """
+        connection_colors, legend_connections, filter_by_connection = get_connection_colors(
+            self.colorby, self.connection_ids, e, inc_lists=True)
+        groups = {filter_by_connection[x]: connection_colors[x] for x in legend_connections}
+        colors = groups if self.connection_aggregate is not None else connection_colors
+        return [colors.get(x) for x in df.columns], groups
+
     def render_go_boxplot(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
@@ -753,14 +814,28 @@ class Graph:
             
             tools.anonymize_dbms(df)
 
-            for index, row in df.iterrows():
+            # the bars of the drill-down are colored by timer
+            by_group = self.xaxis == 'Connection' and self.colorby is not None and self.graph_type != 'Preset'
+            if by_group:
+                bar_colors, groups = self.colors_of_x_axis(df, e)
+
+            for i, (index, row) in enumerate(df.iterrows()):
                 fig.add_trace(go.Bar(x=df.columns,
                                      y=row.values,
                                      name=index,
-                                     marker_color=color.get(index),
-                                     showlegend=True,
+                                     marker_color=bar_colors if by_group else color.get(index),
+                                     # the queries of a connection have the same color, the later ones are paler
+                                     marker_opacity=1 - 0.6 * i / len(df.index) if by_group else None,
+                                     showlegend=not by_group,
                                      hoverinfo='x+y+text',
                                      hovertext=index))
+            if by_group:
+                for group, group_color in groups.items():
+                    # for the legend only; not a bar, that would take space next to the bars
+                    fig.add_trace(go.Scatter(x=[None], y=[None], name=str(group), mode='markers',
+                                             marker=dict(color=group_color, symbol='square', size=12),
+                                             showlegend=True))
+                fig.update_layout(legend_title_text=self.colorby, legend_itemclick=False, legend_itemdoubleclick=False)
 
         #
 
@@ -987,7 +1062,7 @@ class Graph:
                                  showlegend=showlegend(index),
                                  hoverinfo='x+y',
                                  legendgroup=legendgroup(index)))
-        fig.update_layout(xaxis_title='Connection', yaxis_title='')
+        fig.update_layout(xaxis={'categoryorder': self.order}, xaxis_title='Connection', yaxis_title='')
         return fig, df
 
     def render_go(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):
@@ -1224,7 +1299,7 @@ def load_code_from_session(modified_timestamp, exp_table_data, exp_selected_rows
 )
 def load_selected_experiment(selected_rows, table_data, session_id):
     """
-    Load experiment into global variable 'evaluate' and store code in dcc.Store #todo adjust for cache
+    Load experiment and store code in dcc.Store
     """
     if selected_rows is None or selected_rows == []:
         raise PreventUpdate
@@ -1236,6 +1311,23 @@ def load_selected_experiment(selected_rows, table_data, session_id):
 
 
 @app.callback(
+    [Output('table_experiment_preview', 'data'),
+     Output('table_experiment_preview', 'selected_rows', allow_duplicate=True)],
+    [Input('btn_reload_experiments', 'n_clicks')],
+    prevent_initial_call=True
+)
+def reload_result_folder(n_clicks):
+    """
+    Read the result folder again. The selection is removed, since the rows of the table can be others now.
+    """
+    if not n_clicks:
+        raise PreventUpdate
+
+    read_result_folder(evaluate.result_path, evaluate.anonymize)
+    return layout.preview_table(preview).to_dict('records'), []
+
+
+@app.callback(
     Output('table_experiment_preview', 'style_data_conditional'),
     [Input('table_experiment_preview', 'selected_rows')],
 )
@@ -1244,7 +1336,7 @@ def highlight_selected_experiment(selected_rows):
     Highlight selected row in experiment preview table
     """
     if selected_rows is None or selected_rows == []:
-        raise PreventUpdate
+        return []
 
     style_data_conditional = [{
         "if": {"row_index": selected_rows[0]},
@@ -1313,9 +1405,6 @@ def render_query_table(code, session_id):
     """
     Render the query table after an experiment is selected.
     """
-    if code is None:
-        raise PreventUpdate
-
     # load evaluate object
     e = load_experiment(code)
 
@@ -1378,9 +1467,6 @@ def render_connection_table(code, session_id):
     """
     Render the connection table after an experiment is selected.
     """
-    if code is None:
-        raise PreventUpdate
-
     # load evaluate object
     e = load_experiment(code)
 
@@ -1411,9 +1497,6 @@ def set_connection_table_filter_options(code, session_id):
     """
     Fill filter dropdowns with available options and increase optionHeight (default 35) if necessary.
     """
-
-    if code is None:
-        raise PreventUpdate
 
     e = load_experiment(code)
 
@@ -2550,7 +2633,7 @@ def process_add_graph(code, btn_add_empty, btn_duplicate_graph, btn_add_preset, 
     logging.debug(callback_context)
     logging.debug(active_graph)
 
-    connection_indices = list(range(preview.loc[code]['connections']))
+    connection_indices = get_connection_indices(code)
 
     # ************************************ Experiment changed *******************************************************
     if 'store_loaded_experiment.data' in callback_context:
@@ -2746,18 +2829,23 @@ def update_store(signal_resize, signal_move, signal_update_settings, signal_dele
 
 @app.callback(
     [Output('graph_grid', 'children'),
+     Output(dict(type='cell', index=ALL), 'children'),
      Output(dict(type='update', index=ALL), 'children')],
     [Input('signal_update_graphs', 'data')],
     [State('store_dashboard_config', 'data'),
-     State('graph_grid', 'children'),
+     State(dict(type='cell', index=ALL), 'id'),
      State('store_loaded_experiment', 'data'),
      State(dict(type='update', index=ALL), 'id'),
      State('store_active_graph', 'data')]
 )
-def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, code, update_ids, active_graph):
+def create_widgets(signal_update_graphs, store_dashboard_config, cell_ids, code, update_ids, active_graph):
     """
     Process input of signal_update_graphs.
     Possible actions are update, swap, delete or create graphs.
+    Each graph has a cell of its own in the grid. New cells are appended and a deleted graph leaves its cell empty, so
+    the browser keeps the other graphs: they are neither sent nor rendered again. No cell may change its position,
+    since Dash (4.5.2) then assigns clicks on the cells behind it to the wrong graphs. The style order shows the
+    newest graph first.
     """
 
     callback_context = [p['prop_id'] for p in dash.callback_context.triggered]
@@ -2770,57 +2858,26 @@ def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, cod
 
     if 'update' in signal_update_graphs:
         # do not update grid and call update for every graph in signal
-        return no_update, [1 if x['index'] in signal_update_graphs['update'] else no_update for x in update_ids]
+        return no_update, [no_update] * len(cell_ids), [1 if x['index'] in signal_update_graphs['update'] else no_update for x in update_ids]
 
     if 'swap' in signal_update_graphs:
-        # convert keys to int
-        swap = {int(key): value for key, value in signal_update_graphs.get('swap').items()}
-
-        grid_indices = []
-
-        # translate graph index into grid index
-        for i in range(0, len(graph_grid)):
-            if graph_grid[i]['props']['id']['index'] in swap:
-                grid_indices += [i]
-                if len(grid_indices) == 2:
-                    break
-
-        # swap graph container children
-        graph_grid[grid_indices[0]]["props"]['children'][0]["props"]['children'][0]['props']['children'],\
-            graph_grid[grid_indices[1]]["props"]['children'][0]["props"]['children'][0]['props']['children'] = \
-            graph_grid[grid_indices[1]]["props"]['children'][0]["props"]['children'][0]['props']['children'], \
-            graph_grid[grid_indices[0]]["props"]['children'][0]["props"]['children'][0]['props']['children']
-
-        # adjust graph index too
-        for i in grid_indices:
-            children = graph_grid[i]["props"]['children'][0]["props"]['children'][0]['props']['children']
-
-            if not children:
-                continue
-
-            if children['type'] == 'Graph':
-                children['props']['id']['index'] = swap[children['props']['id']['index']]
-
-            elif children['type'] == 'Div':  # table
-                children['props']['children'][1]['props']['id']['index'] = \
-                    swap[children['props']['children'][1]['props']['id']['index']]
-
-            graph_grid[i]["props"]['children'][0]["props"]['children'][0]['props']['children'] = children
-
-        return graph_grid, [no_update] * len(update_ids)
+        # the configs are swapped already, so render the two graphs at their new places
+        swapped = [int(key) for key in signal_update_graphs['swap']]
+        return no_update, [no_update] * len(cell_ids), [1 if x['index'] in swapped else no_update for x in update_ids]
 
     if 'delete' in signal_update_graphs:
-        # remove the deleted graphs in signal from grid
-        graph_grid = [x for x in graph_grid if x['props']['id']['index'] not in signal_update_graphs['delete']]
-
-        # return altered grid and don't update graphs
-        return graph_grid, [no_update] * len(update_ids)
+        # empty the cells of the deleted graphs in signal and don't update graphs
+        cells = [[] if x['index'] in signal_update_graphs['delete'] else no_update for x in cell_ids]
+        return no_update, cells, [no_update] * len(update_ids)
 
     if 'create' in signal_update_graphs:
 
         # reset grid if desired
-        if signal_update_graphs.get('reset'):
-            graph_grid = []
+        reset = signal_update_graphs.get('reset')
+        graph_grid = [] if reset else Patch()
+        # the index of a deleted graph can be used again, then its empty cell is filled
+        free_cells = [] if reset else [x['index'] for x in cell_ids]
+        filled = dict()
 
         create = signal_update_graphs['create']
 
@@ -2829,7 +2886,7 @@ def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, cod
 
             grid_column = dashboard_config[str(index)]["gridColumn"]
             grid_row = dashboard_config[str(index)]["gridRow"]
-            style = dict(gridColumn=f'span {grid_column}', gridRow=f'span {grid_row}')
+            style = dict(gridColumn=f'span {grid_column}', gridRow=f'span {grid_row}', order=-index)
 
             widget = html.Div(
                 id=dict(type='div', index=index),
@@ -2901,10 +2958,14 @@ def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, cod
                 ]
             )
 
-            graph_grid.insert(0, widget)
+            if index in free_cells:
+                filled[index] = widget
+            else:
+                graph_grid.append(html.Div(id=dict(type='cell', index=index), children=widget))
 
         # return grid and request update for new created graphs only
-        return graph_grid, [1 if x['index'] in create else no_update for x in update_ids]
+        cells = [filled.get(x['index'], no_update) for x in cell_ids]
+        return graph_grid if len(filled) < len(create) else no_update, cells, [1 if x['index'] in create else no_update for x in update_ids]
 
 
 @app.callback(
@@ -3228,7 +3289,6 @@ def startup():
     dashboard pod. The port is taken from the environment variable ``PORT`` (default 8050), the interface from
     ``--host`` (default 127.0.0.1, see check_server_settings()).
     """
-    global app, preview, evaluate  # noqa: PLW0603
     logging.basicConfig(level=logging.ERROR)
 
 
@@ -3266,10 +3326,8 @@ def startup():
     if result_path is None:
         raise ValueError('No result path was given.')
 
-    # create inspector instance using the result path
-    evaluate = inspector.inspector(result_path, anonymize=args.anonymize)
-    # preview of all available experiments in result path
-    preview = evaluate.get_experiments_preview()
+    # inspector and preview of all available experiments in result path
+    read_result_folder(result_path, args.anonymize)
 
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
@@ -3286,5 +3344,6 @@ def startup():
         )
 
     # Assign layout to app
-    app.layout = layout.serve_layout(preview)
+    # a function, so a page opened after a reload shows the new list of experiments
+    app.layout = lambda: layout.serve_layout(preview)
     app.run(debug=args.debug, host=args.host, threaded=True, processes=1)

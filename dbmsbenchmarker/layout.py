@@ -22,14 +22,23 @@ import dash_daq as daq
 import uuid
 
 
+def preview_table(preview):
+    """
+    :param preview: The preview DataFrame of all available experiments in result path.
+    :return: DataFrame for the table of experiments: the code as a column, and as id of the row
+    """
+    preview = preview.reset_index().rename(columns={'index': 'code'})
+    preview['id'] = preview['code']
+    return preview
+
+
 def serve_layout(preview) -> html.Div:
     """
     :param preview: The preview DataFrame of all available experiments in result path.
     :return: App layout
     """
 
-    preview = preview.reset_index().rename(columns={'index': 'code'})
-    preview['id'] = preview['code']
+    preview = preview_table(preview)
 
     stores = html.Div([
 
@@ -64,6 +73,9 @@ def serve_layout(preview) -> html.Div:
             id='experiment_overlay_content',
             children=[
                 html.H5('Select Experiment'),
+                # reading a folder of many experiments takes some seconds
+                dcc.Loading(html.Button('Reload', id='btn_reload_experiments', style=dict(marginBottom='10px')),
+                            target_components={'table_experiment_preview': 'data'}),
                 dash_table.DataTable(id='table_experiment_preview',
                                      sort_action="native",
                                      row_selectable='single',
