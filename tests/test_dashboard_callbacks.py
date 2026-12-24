@@ -22,13 +22,13 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pandas as pd
-import plotly.io
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_benchmark_sqlite import REPO  # noqa: E402
 from test_pipeline_sqlite import CODE, evaluate_result_folder  # noqa: E402
 
 from dash.exceptions import PreventUpdate  # noqa: E402
+from plotly.utils import PlotlyJSONEncoder  # noqa: E402
 
 from dbmsbenchmarker import inspector  # noqa: E402
 from dbmsbenchmarker.scripts import dashboardcli as d  # noqa: E402
@@ -68,6 +68,7 @@ class DashboardTestCase(unittest.TestCase):
                        mock.patch.object(d, 'preview', cls.preview, create=True)]
         for patch in cls.patches:
             patch.start()
+        d.loaded_experiments.clear()
         cls.e = d.load_experiment(CODE)
         cls.connections = cls.e.get_experiment_list_connections()
         cls.queries = cls.e.get_experiment_list_queries()
@@ -87,9 +88,12 @@ class DashboardTestCase(unittest.TestCase):
 class HelpersTest(DashboardTestCase):
 
     def test_load_experiment_keeps_the_loaded_one(self):
-        with mock.patch.object(self.evaluate, 'load_experiment') as load:
-            self.assertIs(d.load_experiment(CODE), self.evaluate)
+        with mock.patch.object(inspector.inspector, 'load_experiment') as load:
+            self.assertIs(d.load_experiment(CODE), self.e)
         load.assert_not_called()
+        for code in [None, -1]:  # nothing selected yet
+            with self.subTest(code=code), self.assertRaises(PreventUpdate):
+                d.load_experiment(code)
 
     def test_connections_by_filter(self):
         for filter_by in ['DBMS', 'Node', 'Script', 'GPU', 'Client', 'CPU', 'CPU Limit', 'Docker Image', 'Experiment Run']:
@@ -125,6 +129,166 @@ class HelpersTest(DashboardTestCase):
     def test_graph_rejects_unknown_settings(self):
         with self.assertRaises(KeyError):
             d.Graph(colour='red')
+
+
+class TwoExperimentsTestCase(DashboardTestCase):
+    """A result folder that can get a second experiment."""
+
+    OTHER = '1000000000'
+
+    def setUp(self):
+        self.addCleanup(d.read_result_folder, self.results)
+        self.addCleanup(shutil.rmtree, self.results + '/' + self.OTHER, ignore_errors=True)
+        d.loaded_experiments.clear()
+
+    def copy_experiment(self, factor):
+        """A copy of the experiment whose measured times are multiplied by factor."""
+        folder = self.results + '/' + self.OTHER
+        shutil.copytree(self.results + '/' + CODE, folder, dirs_exist_ok=True)
+        with open(folder + '/evaluation.json') as f:
+            evaluation = json.load(f)
+        for query in evaluation['query'].values():
+            for runs in query['benchmarks']['run']['benchmarks'].values():
+                runs.update({run: value * factor for run, value in runs.items()})
+        with open(folder + '/evaluation.json', 'w') as f:
+            json.dump(evaluation, f)
+
+
+class SeveralExperimentsTest(TwoExperimentsTestCase):
+    """Browser sessions look at different experiments (issue #47), the result folder is read again (issue #48)."""
+
+    def test_experiments_are_independent(self):
+        self.copy_experiment(2)
+        first = d.load_experiment(CODE)
+        expected = first.get_timer(1, 'run')
+        other = d.load_experiment(self.OTHER)
+        pd.testing.assert_frame_equal(first.get_timer(1, 'run'), expected)
+        pd.testing.assert_frame_equal(other.get_timer(1, 'run'), expected * 2)
+        self.assertIs(d.load_experiment(CODE), first)
+
+    def test_evaluated_again(self):
+        self.copy_experiment(2)
+        before = d.load_experiment(self.OTHER)
+        self.copy_experiment(1000)
+        after = d.load_experiment(self.OTHER)
+        self.assertIsNot(after, before)
+        self.assertGreater(after.get_timer(1, 'run').iloc[0, 0], before.get_timer(1, 'run').iloc[0, 0])
+
+    def test_limit_of_loaded_experiments(self):
+        self.copy_experiment(2)
+        with mock.patch.object(d, 'MAX_LOADED_EXPERIMENTS', 1):
+            d.load_experiment(CODE)
+            d.load_experiment(self.OTHER)
+        self.assertEqual(list(d.loaded_experiments), [self.OTHER])
+
+    def test_reload(self):
+        with self.assertRaises(PreventUpdate):
+            d.reload_result_folder(None)
+        self.assertEqual([row['id'] for row in d.reload_result_folder(1)[0]], [CODE])
+        self.copy_experiment(2)
+        data, selected = d.reload_result_folder(2)
+        self.assertEqual(sorted(row['id'] for row in data), sorted([CODE, self.OTHER]))
+        self.assertEqual(selected, [])
+        self.assertIn(self.OTHER, d.preview.index)
+
+
+class AnonymizedTest(TwoExperimentsTestCase):
+    """Each experiment has its own anonymized names, whatever else is loaded (issue #47)."""
+
+    def setUp(self):
+        super().setUp()
+        self.copy_experiment(2)
+        # without aliases the names are DBMS A, DBMS B, ...
+        for code in [CODE, self.OTHER]:
+            path = f'{self.results}/{code}/connections.config'
+            with open(path) as f:
+                text = f.read()
+            connections = d.tools.parse_config(text)
+            for connection in connections:
+                connection.pop('alias', None)
+            self.addCleanup(self.write, path, text)
+            self.write(path, d.tools.config_to_text(connections))
+        d.read_result_folder(self.results, anonymize=True)
+        self.names = [f'DBMS {chr(65 + i)}' for i in range(len(self.connections))]
+
+    @staticmethod
+    def write(path, text):
+        if os.path.isdir(os.path.dirname(path)):
+            with open(path, 'w') as f:
+                f.write(text)
+
+    def test_names_do_not_depend_on_other_experiments(self):
+        first = d.load_experiment(CODE)
+        before = first.anonymize_dbms(list(self.connections))
+        self.assertEqual(sorted(before), self.names)
+        other = d.load_experiment(self.OTHER)
+        self.assertEqual(sorted(other.anonymize_dbms(list(self.connections))), self.names)
+        # another experiment of the process gives the same connections other names
+        with mock.patch.object(d.tools.dbms, 'anonymizer', dict.fromkeys(self.connections, 'wrong')):
+            self.assertEqual(first.anonymize_dbms(list(self.connections)), before)
+            for table in [first.get_total_times(), first.get_total_errors(), first.get_total_lat()]:
+                self.assertEqual(sorted(table.index), self.names)
+            self.assertEqual(list(first.get_total_errors(dbms_filter=self.connections[:1]).index), before[:1])
+
+    def test_alias_ignores_case_and_is_unique(self):
+        path = f'{self.results}/{self.OTHER}/connections.config'
+        with open(path) as f:
+            connections = d.tools.parse_config(f.read())
+        for connection in connections:
+            connection.update(alias='DBMS X', docker=connection['name'].upper(), docker_alias='Row-Store')
+        self.write(path, d.tools.config_to_text(connections))
+        names = d.load_experiment(self.OTHER).anonymize_dbms(list(self.connections))
+        self.assertIn('Row-Store', names)
+        self.assertEqual(len(set(names)), len(names))
+        self.assertTrue(all(name.startswith('Row-Store') for name in names))
+
+    def test_docker_images(self):
+        e = d.load_experiment(CODE)
+        images = {f'postgres:{i}': [c] for i, c in enumerate(self.connections)}
+        with mock.patch.object(e, 'get_experiment_list_connections_by_parameter', return_value=images):
+            for alias in ['Row-Store', None]:
+                aliases = [mock.patch.dict(e.benchmarks.dbms[c].connectiondata, docker_alias=alias) for c in self.connections]
+                with self.subTest(alias=alias), contextlib.ExitStack() as stack:
+                    for patch in aliases:
+                        stack.enter_context(patch)
+                    groups = d.get_connections_by_filter('Docker Image', e)
+                    name = alias or 'Image'
+                    self.assertEqual(list(groups), [name] + [f'{name} ({i})' for i in range(2, len(images) + 1)])
+                    self.assertEqual(list(groups.values()), list(images.values()))
+        self.assertEqual(d.anonymize_images(e, {'': self.connections}), {'': self.connections})
+
+    def test_info_windows(self):
+        e = d.load_experiment(CODE)
+        dockers = {c.connectiondata.get('docker') for c in e.benchmarks.dbms.values()} - {None, ''}
+        cells = [('btn_connection_info.n_clicks', None, {'row_id': c}) for c in self.connections]
+        cells += [('btn_query_info.n_clicks', {'row_id': q}, None) for q in self.queries]
+        cells += [('btn_experiment_info.n_clicks', None, None)]
+        for prop_id, query_cell, connection_cell in cells:
+            with self.subTest(prop=prop_id, query=query_cell, connection=connection_cell), triggered(prop_id):
+                _, content, _ = d.toggle_info_modal(1, 1, 1, 1, 1, CODE, 'session', query_cell, connection_cell)
+                text = json.dumps(content, cls=PlotlyJSONEncoder).lower()
+                for name in [*self.connections, *dockers]:
+                    self.assertNotIn(name.lower(), text)
+        properties = {'version': '16.3', 'docker': self.connections[0].upper(), 'nested': [{'args': ['-c'], 'number': 3}]}
+        self.assertEqual(d.anonymize_info(e, properties),
+                         {'version': d.HIDDEN_TEXT, 'docker': e.anonymize_dbms(self.connections[0]),
+                          'nested': [{'args': d.HIDDEN_TEXT, 'number': 3}]})
+        d.read_result_folder(self.results)
+        self.assertIs(d.anonymize_info(d.load_experiment(CODE), properties), properties)
+
+    def test_presets(self):
+        for preset in PRESETS:
+            for aggregate in [None, 'Mean']:
+                settings = dict(graph_type='Preset', preset=preset, query_aggregate='Mean', total_aggregate='Mean',
+                                type='timer', colorby='DBMS', connection_aggregate=aggregate)
+                if preset.startswith('heatmap_') and preset.endswith(('_run', '_factor')):
+                    settings.update(query_aggregate='factor', total_aggregate=None)
+                with self.subTest(preset=preset, aggregate=aggregate):
+                    _, df = self.graph(**settings).render(CODE, 'session', 0)
+                    self.assertFalse(df.empty)
+                    self.assertFalse(set(df.index) & set(self.connections))
+                    if aggregate is None:
+                        self.assertEqual(sorted(df.index), self.names)
 
 
 class GraphTest(DashboardTestCase):
@@ -199,6 +363,35 @@ class GraphTest(DashboardTestCase):
         self.render(self.graph(graph_type='Preset', preset='heatmap_total_time', connection_aggregate='Mean',
                                colorby='DBMS'))
 
+    def test_bar_colors_of_connections(self):
+        """Color by with the connections on the x-axis colors the bars by group (issues #62, #91)."""
+        groups = {'A': self.connections[:1], 'B': self.connections[1:]}
+        with mock.patch.object(d, 'get_connections_by_filter', return_value=groups):
+            colors, _, group_of = d.get_connection_colors('DBMS', [], self.e, inc_lists=True)
+            for aggregate in [None, 'Mean']:
+                with self.subTest(connection_aggregate=aggregate):
+                    widget, _ = self.render(self.graph(graph_type='Bar Chart', type='timer', name='run',
+                                                       query_aggregate='Mean', xaxis='Connection', colorby='DBMS',
+                                                       connection_aggregate=aggregate))
+                    bars = [t for t in widget.figure.data if t.type == 'bar']
+                    # the bars of the queries stand side by side
+                    self.assertEqual(widget.figure.layout.barmode, 'group')
+                    self.assertEqual({t.offsetgroup for t in bars}, {None})
+                    legend = {t.name: t.marker.color for t in widget.figure.data if t.showlegend}
+                    self.assertEqual(sorted(legend), ['A', 'B'])
+                    self.assertEqual(len(set(legend.values())), 2)
+                    self.assertTrue(bars)
+                    for bar in bars:
+                        expected = [legend[x] if aggregate else colors[x] for x in bar.x]
+                        self.assertEqual(list(bar.marker.color), expected)
+                        self.assertEqual({group_of.get(x, x) for x in bar.x}, {'A', 'B'})
+
+    def test_sorted_ingestion(self):
+        """The setting Sort applies to the ingestion times (issue #61)."""
+        widget, _ = self.render(self.graph(graph_type='Preset', preset='barchart_ingestion_time',
+                                           order='total descending'))
+        self.assertEqual(widget.figure.layout.xaxis.categoryorder, 'total descending')
+
     def test_nothing_to_render(self):
         for settings in [dict(), dict(graph_type='Preset'), dict(graph_type='Bar Chart', type='timer'),
                          dict(graph_type='Bar Chart', type='timer', name='run'),
@@ -240,8 +433,7 @@ class ExperimentSelectionTest(DashboardTestCase):
             with self.subTest(rows=rows):
                 with self.assertRaises(PreventUpdate):
                     d.load_selected_experiment(rows, self.table(), 'session')
-                with self.assertRaises(PreventUpdate):
-                    d.highlight_selected_experiment(rows)
+                self.assertEqual(d.highlight_selected_experiment(rows), [])
 
     def test_overlay(self):
         cases = [('table_experiment_preview.selected_rows', [0], '0%'),
@@ -559,6 +751,10 @@ class ConfigStoreTest(DashboardTestCase):
         with triggered(prop_id):
             return d.process_add_graph(CODE, 1, 1, 1, 1, 1, favorite, active_graph or [], config or {}, predefined)
 
+    def test_no_experiment_selected(self):
+        with triggered('.'), self.assertRaises(PreventUpdate):
+            d.process_add_graph(-1, None, None, None, None, None, None, [], {}, False)
+
     def test_experiment_loaded(self):
         signal = self.add('store_loaded_experiment.data')
         self.assertEqual((list(signal['add']), signal['activate'], signal['reset']), ([0], [0], True))
@@ -619,38 +815,41 @@ class ConfigStoreTest(DashboardTestCase):
                 d.update_store(None, None, None, None, None, [], config, CODE)
 
 
-def as_sent_by_the_browser(component):
-    """A Dash component as JSON data, as a State of a callback receives it."""
-    return json.loads(plotly.io.json.to_json_plotly(component))
-
-
 class WidgetsTest(DashboardTestCase):
 
     def test_create_update_swap_delete(self):
+        """Only the graphs that change are sent to the browser (issue #58)."""
         graph = d.Graph(type='timer', name='run', graph_type='Bar Chart', query_aggregate='Mean',
                         connection_ids=self.connections)
         table = d.Graph(graph_type='Table Statistics', type='timer', name='run', query_aggregate='Mean',
                         connection_ids=self.connections)
         config = {CODE: {'0': graph.__dict__, '1': table.__dict__}}
         ids = [{'index': 0}, {'index': 1}]
-        with triggered('signal_update_graphs.data'):
-            grid, updates = d.create_widgets({'create': [0, 1], 'reset': True}, config, ['old'], CODE, ids, [1])
-            self.assertEqual(([w.id['index'] for w in grid], updates), ([1, 0], [1, 1]))
-            self.assertEqual(d.create_widgets({'update': [1]}, config, grid, CODE, ids, [1]),
-                             (d.no_update, [d.no_update, 1]))
-        grid = as_sent_by_the_browser(grid)
-        for position, index in enumerate([1, 0]):
-            widget, href, filename = d.update_figure(1, config, CODE, 'session', {'index': index})
+        keep = d.no_update
+        for index in [0, 1]:
+            _, href, filename = d.update_figure(1, config, CODE, 'session', {'index': index})
             self.assertTrue(href.startswith('data:text/csv;charset=utf-8,'))
             self.assertTrue(filename.startswith(CODE + '_') and filename.endswith('.csv'))
-            container = grid[position]['props']['children'][0]['props']['children'][0]['props']
-            container['children'] = as_sent_by_the_browser(widget)
         with triggered('signal_update_graphs.data'):
-            swapped, _ = d.create_widgets({'swap': {'0': 1, '1': 0}}, config, grid, CODE, ids, [])
-            first = swapped[0]['props']['children'][0]['props']['children'][0]['props']['children']
-            self.assertEqual((first['type'], first['props']['id']['index']), ('Graph', 1))
-            remaining, _ = d.create_widgets({'delete': [1]}, config, swapped, CODE, ids, [])
-            self.assertEqual([w['props']['id']['index'] for w in remaining], [0])
+            grid, cells, updates = d.create_widgets({'create': [0, 1], 'reset': True}, config, ids, CODE, ids, [1])
+            self.assertEqual(([c.id for c in grid], cells, updates),
+                             ([{'type': 'cell', 'index': 0}, {'type': 'cell', 'index': 1}], [keep] * 2, [1, 1]))
+            # the newest graph is shown first
+            self.assertEqual([c.children.style['order'] for c in grid], [0, -1])
+            self.assertEqual(d.create_widgets({'update': [1]}, config, ids, CODE, ids, [1]),
+                             (keep, [keep] * 2, [keep, 1]))
+            self.assertEqual(d.create_widgets({'swap': {'0': 1, '1': 0}}, config, ids, CODE, ids, []),
+                             (keep, [keep] * 2, [1, 1]))
+            self.assertEqual(d.create_widgets({'delete': [1]}, config, ids, CODE, ids, []),
+                             (keep, [keep, []], [keep] * 2))
+            # a new graph is appended
+            grid, cells, updates = d.create_widgets({'create': [1]}, config, ids[:1], CODE, ids[:1], [1])
+            operations = grid.to_plotly_json()['operations']
+            self.assertEqual([o['operation'] for o in operations], ['Append'])
+            self.assertEqual((cells, updates), ([keep], [keep]))
+            # or fills the empty cell of a deleted graph with the same index
+            grid, cells, updates = d.create_widgets({'create': [1]}, config, ids, CODE, ids[:1], [1])
+            self.assertEqual((grid, cells[0], cells[1].id['index'], updates), (keep, keep, 1, [keep]))
 
     @triggered('signal_resize.data')
     def test_shape(self):
@@ -658,7 +857,8 @@ class WidgetsTest(DashboardTestCase):
         div_style, graph_style = d.change_graph_shape({'key': 'gridRow', 'index': [0], 'value': 2}, ids, [{}, {}],
                                                       [{}, {}])
         self.assertEqual(div_style[0], {'gridRow': 'span 2'})
-        self.assertIn('height', graph_style[0])
+        # without spaces around + and - the browser ignores the height
+        self.assertEqual(graph_style[0], {'height': 'calc((100vh - 100px) / 3 * 2 + -35px)'})
         self.assertEqual((div_style[1], graph_style[1]), (d.no_update, d.no_update))
         div_style, _ = d.change_graph_shape({'key': 'gridColumn', 'index': [1], 'value': 6}, ids, [{}, {}], [{}, {}])
         self.assertEqual(div_style[1], {'gridColumn': 'span 6'})

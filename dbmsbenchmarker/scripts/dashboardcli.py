@@ -22,7 +22,7 @@ try:
     from dash import dash_table
     from dash.dependencies import Input, Output, State, MATCH, ALL
     from dash.exceptions import PreventUpdate
-    from dash import no_update
+    from dash import no_update, Patch
     import dash_auth
     import plotly.figure_factory as ff
     import plotly.graph_objects as go
@@ -35,8 +35,12 @@ from dbmsbenchmarker import layout
 
 import argparse
 import json
+import threading
 import time
 import copy
+from collections import OrderedDict
+from os import stat
+from os.path import join
 import urllib.parse
 import re
 import logging
@@ -53,23 +57,126 @@ app = dash.Dash(__name__, external_stylesheets=external_stylesheets, suppress_ca
 
 
 
+#: number of experiments kept in memory, for all browser sessions together
+MAX_LOADED_EXPERIMENTS = 5
+#: code of an experiment to (state of its files, inspector), the one used last at the end
+loaded_experiments = OrderedDict()
+#: the callbacks run in threads
+loaded_experiments_lock = threading.RLock()
+
+
+def read_result_folder(result_path: str, anonymize: bool = False):
+    """
+    Reads the list of experiments in the result folder and forgets the loaded ones.
+    Used at start and by the reload button.
+
+    :param result_path: Folder holding one subfolder per experiment
+    :param anonymize: Show anonymized names of the connections
+    """
+    global preview, evaluate  # noqa: PLW0603
+    e = inspector.inspector(result_path, anonymize=anonymize)
+    new_preview = e.get_experiments_preview()
+    with loaded_experiments_lock:
+        evaluate, preview = e, new_preview
+        loaded_experiments.clear()
+
+
 def load_experiment(code: str) -> inspector.inspector:
     """
-    Loads the experiment with given code for global evaluate object.
-    This doesn't work well with multiple users exploring different experiments,
-    because experiments will reload constantly.
-    The advantage of changing the global evaluate variable is the memoization of at least one experiment.
-    A cache per session (e.g. flask_caching's memoize) would be needed for independent experiments.
+    The inspector of the experiment with the given code. Each experiment has its own inspector, so browser sessions
+    can look at different experiments. The last MAX_LOADED_EXPERIMENTS ones are kept; an experiment that was evaluated
+    again since then is read again.
 
-    :return: evaluate object with the desired experiment loaded
+    :param code: Code of the experiment; None or -1 if none is selected yet, then the callback stops
+    :return: Inspector with the desired experiment loaded
     """
+    if code in (None, -1):
+        raise PreventUpdate
+    with loaded_experiments_lock:
+        file = stat(join(evaluate.result_path, code, 'evaluation.json'))
+        state = (file.st_mtime_ns, file.st_size)
+        if code in loaded_experiments and loaded_experiments[code][0] == state:
+            loaded_experiments.move_to_end(code)
+            return loaded_experiments[code][1]
+        e = inspector.inspector(evaluate.result_path, anonymize=evaluate.anonymize)
+        e.load_experiment(code)
+        loaded_experiments[code] = (state, e)
+        loaded_experiments.move_to_end(code)
+        while len(loaded_experiments) > MAX_LOADED_EXPERIMENTS:
+            loaded_experiments.popitem(last=False)
+        return e
 
-    try:
-        if evaluate.get_experiment_workload_properties()['code'] != code:
-            evaluate.load_experiment(code)
-    except Exception:  # noqa: BLE001
-        evaluate.load_experiment(code)
-    return evaluate
+
+#: entries of connections and queries that tell the DBMS and are not shown in anonymized mode
+HIDDEN_IF_ANONYMIZED = {'version', 'dockerimage', 'args', 'sut_parameters', 'loading_parameters', 'JDBC', 'DBMS'}
+HIDDEN_TEXT = 'not shown in anonymized mode'
+
+
+def anonymize_info(e: inspector.inspector, value):
+    """
+    Content of the info windows without the names of the DBMS, if the experiment is anonymized: names of connections
+    and docker images are replaced in all texts and keys, entries that tell the DBMS otherwise are hidden.
+
+    :param e: evaluate object
+    :param value: Dict, list, text or other value, not changed
+    :return: The value to show
+    """
+    if not e.benchmarks.anonymize:
+        return value
+    names = {}
+    for name, connection in e.benchmarks.dbms.items():
+        names[name.lower()] = connection.name
+        docker = connection.connectiondata.get('docker')
+        if docker:
+            names[docker.lower()] = connection.connectiondata.get('docker_alias') or 'DBMS'
+    # the longest name first: ClickHouseCluster before ClickHouse
+    pattern = re.compile('|'.join(re.escape(name) for name in sorted(names, key=len, reverse=True)), re.IGNORECASE)
+
+    def shown(x):
+        """The value with all names replaced, recursively."""
+        if isinstance(x, dict):
+            return {shown(k): HIDDEN_TEXT if k in HIDDEN_IF_ANONYMIZED else shown(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [shown(v) for v in x]
+        if isinstance(x, str):
+            return pattern.sub(lambda match: names[match.group(0).lower()], x)
+        return x
+    return shown(value)
+
+
+def anonymize_images(e: inspector.inspector, connections_by_image: dict) -> dict:
+    """
+    Connections grouped by docker image, with the alias of the DBMS in place of the image, if the experiment is
+    anonymized. Different images stay different groups: the second one with the same alias gets a (2).
+
+    :param e: evaluate object
+    :param connections_by_image: Dict, docker image to list of connection names
+    :return: Dict, name to show to list of connection names
+    """
+    if not e.benchmarks.anonymize:
+        return connections_by_image
+    groups = {}
+    for image, connections in connections_by_image.items():
+        # '' is the group of all connections if no image is known
+        alias = (e.benchmarks.dbms[connections[0]].connectiondata.get('docker_alias') or 'Image') if image else ''
+        name, number = alias, 1
+        while name in groups:
+            number = number + 1
+            name = f'{alias} ({number})'
+        groups[name] = connections
+    return groups
+
+
+def get_connection_indices(code: str) -> list:
+    """
+    Indices of all connections of an experiment, as in the preview.
+
+    :param code: Code of the experiment; None or -1 if none is selected yet, then the callback stops
+    :return: List 0, 1, ...
+    """
+    if code in (None, -1):
+        raise PreventUpdate
+    return list(range(preview.loc[code]['connections']))
 
 
 def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:
@@ -97,7 +204,7 @@ def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:
     elif filter_by == 'CPU Limit':
         connections_by_filter = e.get_experiment_list_connections_by_hostsystem('limits_cpu')
     elif filter_by == 'Docker Image':
-        connections_by_filter = e.get_experiment_list_connections_by_parameter('dockerimage')
+        connections_by_filter = anonymize_images(e, e.get_experiment_list_connections_by_parameter('dockerimage'))
     elif filter_by == 'Experiment Run':
         connections_by_filter = e.get_experiment_list_connections_by_parameter('numExperiment')
     else:
@@ -150,7 +257,7 @@ def get_connection_colors(color_by: str, filter_connections: list, e: inspector.
         connection_colors = {key: connection_colors[key] for key in filter_connections}
 
     if not inc_lists:
-        return tools.anonymize_dbms(connection_colors)
+        return e.anonymize_dbms(connection_colors)
 
     # filter connections_by_filter_sorted (the value lists)
     connections_by_filter_sorted_filtered = dict()
@@ -182,7 +289,7 @@ def get_connection_colors(color_by: str, filter_connections: list, e: inspector.
             for c in connections:
                 filter_by_connection[c] = filter_
 
-    return tools.anonymize_dbms(connection_colors), tools.anonymize_dbms(legend_connections), tools.anonymize_dbms(filter_by_connection)
+    return e.anonymize_dbms(connection_colors), e.anonymize_dbms(legend_connections), e.anonymize_dbms(filter_by_connection)
 
 
 def sort_df_by_list(df: pd.DataFrame, some_list: list) -> pd.DataFrame:
@@ -528,6 +635,20 @@ class Graph:
 
         return color, df
 
+    def colors_of_x_axis(self, df: pd.DataFrame, e: inspector.inspector) -> (list, dict):
+        """
+        Colors by group (colorby) for a graph with the connections, or their groups if aggregated, on the x-axis.
+
+        :param df: DataFrame with one column per connection or group
+        :param e: evaluate object
+        :return: list of one color per column, and dict of the groups to their color for the legend
+        """
+        connection_colors, legend_connections, filter_by_connection = get_connection_colors(
+            self.colorby, self.connection_ids, e, inc_lists=True)
+        groups = {filter_by_connection[x]: connection_colors[x] for x in legend_connections}
+        colors = groups if self.connection_aggregate is not None else connection_colors
+        return [colors.get(x) for x in df.columns], groups
+
     def render_go_boxplot(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
@@ -553,7 +674,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby,
                                                                                                 self.connection_ids,
                                                                                                 e, inc_lists=True)
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Box(x=[index] * len(row),
@@ -568,7 +689,7 @@ class Graph:
         else:
             color, df = self.color_switch('Query', df, e)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             # df may change
             common.update(dict(hovertext=df.columns, showlegend=True))
@@ -615,7 +736,7 @@ class Graph:
 
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Histogram(x=row,
@@ -629,7 +750,7 @@ class Graph:
         else:
             color, df = self.color_switch('Query', df, e)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Histogram(x=row,
@@ -675,7 +796,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Scatter(x=df.columns,
@@ -690,7 +811,7 @@ class Graph:
         else:
             color, df = self.color_switch('Connection', df, e)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Scatter(x=df.columns,
@@ -735,7 +856,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Bar(x=df.columns,
@@ -751,16 +872,30 @@ class Graph:
         else:
             color, df = self.color_switch('Connection', df, e)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
-            for index, row in df.iterrows():
+            # the bars of the drill-down are colored by timer
+            by_group = self.xaxis == 'Connection' and self.colorby is not None and self.graph_type != 'Preset'
+            if by_group:
+                bar_colors, groups = self.colors_of_x_axis(df, e)
+
+            for i, (index, row) in enumerate(df.iterrows()):
                 fig.add_trace(go.Bar(x=df.columns,
                                      y=row.values,
                                      name=index,
-                                     marker_color=color.get(index),
-                                     showlegend=True,
+                                     marker_color=bar_colors if by_group else color.get(index),
+                                     # the queries of a connection have the same color, the later ones are paler
+                                     marker_opacity=1 - 0.6 * i / len(df.index) if by_group else None,
+                                     showlegend=not by_group,
                                      hoverinfo='x+y+text',
                                      hovertext=index))
+            if by_group:
+                for group, group_color in groups.items():
+                    # for the legend only; not a bar, that would take space next to the bars
+                    fig.add_trace(go.Scatter(x=[None], y=[None], name=str(group), mode='markers',
+                                             marker=dict(color=group_color, symbol='square', size=12),
+                                             showlegend=True))
+                fig.update_layout(legend_title_text=self.colorby, legend_itemclick=False, legend_itemdoubleclick=False)
 
         #
 
@@ -773,7 +908,7 @@ class Graph:
 
         return fig
 
-    def render_go_heatmap(self, df: pd.DataFrame, text: str = None) -> go.Figure:
+    def render_go_heatmap(self, df: pd.DataFrame, e: inspector.inspector, text: str = None) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
         :param df:
@@ -781,7 +916,7 @@ class Graph:
         :return: plotly.go figure object
         """
 
-        tools.anonymize_dbms(df)
+        e.anonymize_dbms(df)
 
         # manual rotate
         if self.xaxis == 'Connection':
@@ -833,7 +968,7 @@ class Graph:
         """
         if 'heatmap' in self.preset:
             df, df_text = self.heatmap_of_preset(e)
-            return self.render_go_heatmap(df, df_text), df
+            return self.render_go_heatmap(df, e, df_text), df
         if self.preset == 'barchart_run_drill':
             return self.render_run_drilldown(e)
         if self.preset == 'barchart_ingestion_time':
@@ -861,9 +996,9 @@ class Graph:
         """
         if self.preset in ['heatmap_result_set_size', 'heatmap_total_time']:
             if self.preset == 'heatmap_result_set_size':
-                df = e.get_total_resultsize_normalized()
+                df = e.get_total_resultsize_normalized(anonymize=False)
             else:
-                df = e.get_total_times(self.connection_ids)
+                df = e.get_total_times(self.connection_ids, anonymize=False)
             df = self.filter_query_and_connections(df)
             if self.connection_aggregate is not None:
                 df = self.calculate_connection_aggregate(df, e)
@@ -884,11 +1019,11 @@ class Graph:
         :return: DataFrame of 0 and 1, and of the messages
         """
         if self.preset == 'heatmap_errors':
-            df = self.filter_query_and_connections(e.get_total_errors().replace({False: 0, True: 1}))
+            df = self.filter_query_and_connections(e.get_total_errors(anonymize=False).replace({False: 0, True: 1}))
             df_text = df.replace({0: '', 1: 'error'})
             message, default = e.get_error, 'ERROR'
         else:
-            df = self.filter_query_and_connections(e.get_total_warnings())
+            df = self.filter_query_and_connections(e.get_total_warnings(anonymize=False))
             df_text = df.replace({False: '', True: 'warning'})
             df = df.replace({False: 0, True: 1})
             message, default = e.get_warning, 'WARNING'
@@ -951,7 +1086,8 @@ class Graph:
         df = df / 1000
         df = df.round(decimals=3)
         df.index.name = 'DBMS'
-        tools.anonymize_dbms(df)
+        if self.connection_aggregate is None:
+            e.anonymize_dbms(df)
         name = lambda x: x  # noqa: E731
         showlegend = lambda x: False  # noqa: E731
         legendgroup = lambda x: ""  # noqa: E731
@@ -987,7 +1123,7 @@ class Graph:
                                  showlegend=showlegend(index),
                                  hoverinfo='x+y',
                                  legendgroup=legendgroup(index)))
-        fig.update_layout(xaxis_title='Connection', yaxis_title='')
+        fig.update_layout(xaxis={'categoryorder': self.order}, xaxis_title='Connection', yaxis_title='')
         return fig, df
 
     def render_go(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):
@@ -1013,7 +1149,7 @@ class Graph:
             df = self.calculate_df(e=e)
 
             if self.graph_type == 'Heatmap':
-                fig = self.render_go_heatmap(df)
+                fig = self.render_go_heatmap(df, e)
 
             elif self.graph_type == 'Line Chart':
                 fig = self.render_go_line_chart(df, e)
@@ -1036,7 +1172,7 @@ class Graph:
                           margin=dict(
                               l=50,
                               r=50,
-                              b=100,
+                              b=40,
                               t=50,
                               pad=4
                           ),
@@ -1060,7 +1196,7 @@ class Graph:
 
         df = self.calculate_df(e)
 
-        tools.anonymize_dbms(df)
+        e.anonymize_dbms(df)
 
         style_data_conditional = []
         style_header_conditional = []
@@ -1171,6 +1307,8 @@ class Graph:
         else:
             graph, df = self.render_go(e, index)
 
+        # the data for the download, some graphs work on a copy; the attribute name holds the title
+        e.anonymize_dbms(df)
         return graph, df
 
 
@@ -1224,7 +1362,7 @@ def load_code_from_session(modified_timestamp, exp_table_data, exp_selected_rows
 )
 def load_selected_experiment(selected_rows, table_data, session_id):
     """
-    Load experiment into global variable 'evaluate' and store code in dcc.Store #todo adjust for cache
+    Load experiment and store code in dcc.Store
     """
     if selected_rows is None or selected_rows == []:
         raise PreventUpdate
@@ -1236,6 +1374,23 @@ def load_selected_experiment(selected_rows, table_data, session_id):
 
 
 @app.callback(
+    [Output('table_experiment_preview', 'data'),
+     Output('table_experiment_preview', 'selected_rows', allow_duplicate=True)],
+    [Input('btn_reload_experiments', 'n_clicks')],
+    prevent_initial_call=True
+)
+def reload_result_folder(n_clicks):
+    """
+    Read the result folder again. The selection is removed, since the rows of the table can be others now.
+    """
+    if not n_clicks:
+        raise PreventUpdate
+
+    read_result_folder(evaluate.result_path, evaluate.anonymize)
+    return layout.preview_table(preview).to_dict('records'), []
+
+
+@app.callback(
     Output('table_experiment_preview', 'style_data_conditional'),
     [Input('table_experiment_preview', 'selected_rows')],
 )
@@ -1244,7 +1399,7 @@ def highlight_selected_experiment(selected_rows):
     Highlight selected row in experiment preview table
     """
     if selected_rows is None or selected_rows == []:
-        raise PreventUpdate
+        return []
 
     style_data_conditional = [{
         "if": {"row_index": selected_rows[0]},
@@ -1313,9 +1468,6 @@ def render_query_table(code, session_id):
     """
     Render the query table after an experiment is selected.
     """
-    if code is None:
-        raise PreventUpdate
-
     # load evaluate object
     e = load_experiment(code)
 
@@ -1378,9 +1530,6 @@ def render_connection_table(code, session_id):
     """
     Render the connection table after an experiment is selected.
     """
-    if code is None:
-        raise PreventUpdate
-
     # load evaluate object
     e = load_experiment(code)
 
@@ -1389,7 +1538,7 @@ def render_connection_table(code, session_id):
     #                 for c in e.get_experiment_list_connections()]
 
     columns = [{'name': 'connection', "id": 'connection'}]
-    data = [{'connection': tools.anonymize_dbms(x), 'id': x} for x in e.get_experiment_list_connections()]
+    data = [{'connection': e.anonymize_dbms(x), 'id': x} for x in e.get_experiment_list_connections()]
     return columns, data
 
 
@@ -1411,9 +1560,6 @@ def set_connection_table_filter_options(code, session_id):
     """
     Fill filter dropdowns with available options and increase optionHeight (default 35) if necessary.
     """
-
-    if code is None:
-        raise PreventUpdate
 
     e = load_experiment(code)
 
@@ -2298,10 +2444,10 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
         connection = connection_active_cell['row_id']
         content = [
             get_modal_item(heading='Connection Properties',
-                           pre=json.dumps(e.get_experiment_connection_properties(connection), indent=2)),
+                           pre=json.dumps(anonymize_info(e, e.get_experiment_connection_properties(connection)), indent=2)),
 
             get_modal_item(heading='Initialization Script',
-                           pre=e.get_experiment_initscript(connection))
+                           pre=HIDDEN_TEXT if e.benchmarks.anonymize else e.get_experiment_initscript(connection))
         ]
 
     # query
@@ -2317,7 +2463,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         query_properties = e.get_experiment_query_properties(num_query)
         query_properties['datastorage_size'] = tools.sizeof_fmt(e.get_datastorage_size(num_query))
-        query_properties_json = json.dumps(query_properties, indent=2)
+        query_properties_json = json.dumps(anonymize_info(e, query_properties), indent=2)
 
         # correct missing indention in query_properties_json
         groups = []
@@ -2396,7 +2542,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         # ************************************** Query Received Sizes *********************************************
 
-        received_sizes = e.get_received_sizes(num_query)
+        received_sizes = e.anonymize_dbms(e.get_received_sizes(num_query))
         received_sizes_pretty = {key: tools.sizeof_fmt(value) for key, value in received_sizes.items()}
         received_sizes_df = pd.DataFrame.from_dict(data=received_sizes_pretty,
                                                    orient='index',
@@ -2422,7 +2568,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         # ************************************** Resultset Dict *********************************************
 
-        resultset_dict = e.get_resultset_dict(num_query)
+        resultset_dict = e.anonymize_dbms(e.get_resultset_dict(num_query))
         ind = pd.MultiIndex.from_arrays([[]] * 2, names=('num_run', 'resultset_row'))
         col = pd.MultiIndex.from_arrays([[]] * 2, names=('connection', 'result_heading'))
         resultset_df = pd.DataFrame(columns=col, index=ind)
@@ -2477,13 +2623,13 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         e = load_experiment(code)
 
-        workload_properties = copy.deepcopy(e.get_experiment_workload_properties())
+        workload_properties = anonymize_info(e, copy.deepcopy(e.get_experiment_workload_properties()))
         workload_properties['numQueries'] = preview.loc[code]['queries']
         workload_properties['numConnections'] = preview.loc[code]['connections']
 
         results = workload_properties.pop('results', None)
 
-        experiment_workflow = e.get_experiment_workflow().reset_index()
+        experiment_workflow = e.get_experiment_workflow().reset_index().map(lambda x: anonymize_info(e, x))
 
         workflow_table = dash_table.DataTable(id='table_experiment_workflow',
                                               style_data={
@@ -2550,7 +2696,7 @@ def process_add_graph(code, btn_add_empty, btn_duplicate_graph, btn_add_preset, 
     logging.debug(callback_context)
     logging.debug(active_graph)
 
-    connection_indices = list(range(preview.loc[code]['connections']))
+    connection_indices = get_connection_indices(code)
 
     # ************************************ Experiment changed *******************************************************
     if 'store_loaded_experiment.data' in callback_context:
@@ -2746,18 +2892,23 @@ def update_store(signal_resize, signal_move, signal_update_settings, signal_dele
 
 @app.callback(
     [Output('graph_grid', 'children'),
+     Output(dict(type='cell', index=ALL), 'children'),
      Output(dict(type='update', index=ALL), 'children')],
     [Input('signal_update_graphs', 'data')],
     [State('store_dashboard_config', 'data'),
-     State('graph_grid', 'children'),
+     State(dict(type='cell', index=ALL), 'id'),
      State('store_loaded_experiment', 'data'),
      State(dict(type='update', index=ALL), 'id'),
      State('store_active_graph', 'data')]
 )
-def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, code, update_ids, active_graph):
+def create_widgets(signal_update_graphs, store_dashboard_config, cell_ids, code, update_ids, active_graph):
     """
     Process input of signal_update_graphs.
     Possible actions are update, swap, delete or create graphs.
+    Each graph has a cell of its own in the grid. New cells are appended and a deleted graph leaves its cell empty, so
+    the browser keeps the other graphs: they are neither sent nor rendered again. No cell may change its position,
+    since Dash (4.5.2) then assigns clicks on the cells behind it to the wrong graphs. The style order shows the
+    newest graph first.
     """
 
     callback_context = [p['prop_id'] for p in dash.callback_context.triggered]
@@ -2770,57 +2921,26 @@ def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, cod
 
     if 'update' in signal_update_graphs:
         # do not update grid and call update for every graph in signal
-        return no_update, [1 if x['index'] in signal_update_graphs['update'] else no_update for x in update_ids]
+        return no_update, [no_update] * len(cell_ids), [1 if x['index'] in signal_update_graphs['update'] else no_update for x in update_ids]
 
     if 'swap' in signal_update_graphs:
-        # convert keys to int
-        swap = {int(key): value for key, value in signal_update_graphs.get('swap').items()}
-
-        grid_indices = []
-
-        # translate graph index into grid index
-        for i in range(0, len(graph_grid)):
-            if graph_grid[i]['props']['id']['index'] in swap:
-                grid_indices += [i]
-                if len(grid_indices) == 2:
-                    break
-
-        # swap graph container children
-        graph_grid[grid_indices[0]]["props"]['children'][0]["props"]['children'][0]['props']['children'],\
-            graph_grid[grid_indices[1]]["props"]['children'][0]["props"]['children'][0]['props']['children'] = \
-            graph_grid[grid_indices[1]]["props"]['children'][0]["props"]['children'][0]['props']['children'], \
-            graph_grid[grid_indices[0]]["props"]['children'][0]["props"]['children'][0]['props']['children']
-
-        # adjust graph index too
-        for i in grid_indices:
-            children = graph_grid[i]["props"]['children'][0]["props"]['children'][0]['props']['children']
-
-            if not children:
-                continue
-
-            if children['type'] == 'Graph':
-                children['props']['id']['index'] = swap[children['props']['id']['index']]
-
-            elif children['type'] == 'Div':  # table
-                children['props']['children'][1]['props']['id']['index'] = \
-                    swap[children['props']['children'][1]['props']['id']['index']]
-
-            graph_grid[i]["props"]['children'][0]["props"]['children'][0]['props']['children'] = children
-
-        return graph_grid, [no_update] * len(update_ids)
+        # the configs are swapped already, so render the two graphs at their new places
+        swapped = [int(key) for key in signal_update_graphs['swap']]
+        return no_update, [no_update] * len(cell_ids), [1 if x['index'] in swapped else no_update for x in update_ids]
 
     if 'delete' in signal_update_graphs:
-        # remove the deleted graphs in signal from grid
-        graph_grid = [x for x in graph_grid if x['props']['id']['index'] not in signal_update_graphs['delete']]
-
-        # return altered grid and don't update graphs
-        return graph_grid, [no_update] * len(update_ids)
+        # empty the cells of the deleted graphs in signal and don't update graphs
+        cells = [[] if x['index'] in signal_update_graphs['delete'] else no_update for x in cell_ids]
+        return no_update, cells, [no_update] * len(update_ids)
 
     if 'create' in signal_update_graphs:
 
         # reset grid if desired
-        if signal_update_graphs.get('reset'):
-            graph_grid = []
+        reset = signal_update_graphs.get('reset')
+        graph_grid = [] if reset else Patch()
+        # the index of a deleted graph can be used again, then its empty cell is filled
+        free_cells = [] if reset else [x['index'] for x in cell_ids]
+        filled = dict()
 
         create = signal_update_graphs['create']
 
@@ -2829,7 +2949,7 @@ def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, cod
 
             grid_column = dashboard_config[str(index)]["gridColumn"]
             grid_row = dashboard_config[str(index)]["gridRow"]
-            style = dict(gridColumn=f'span {grid_column}', gridRow=f'span {grid_row}')
+            style = dict(gridColumn=f'span {grid_column}', gridRow=f'span {grid_row}', order=-index)
 
             widget = html.Div(
                 id=dict(type='div', index=index),
@@ -2842,7 +2962,7 @@ def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, cod
                             # graph container
                             html.Div(
                                 id=dict(type='graph_container', index=index),
-                                style=dict(height=f'calc(((100vh - 80px)/3 * {grid_row} - (3-{grid_row}) * 10px))'),
+                                style=dict(height=get_graph_height(grid_row)),
                                 className='graph_container',
                                 children=[]
                             )
@@ -2901,10 +3021,14 @@ def create_widgets(signal_update_graphs, store_dashboard_config, graph_grid, cod
                 ]
             )
 
-            graph_grid.insert(0, widget)
+            if index in free_cells:
+                filled[index] = widget
+            else:
+                graph_grid.append(html.Div(id=dict(type='cell', index=index), children=widget))
 
         # return grid and request update for new created graphs only
-        return graph_grid, [1 if x['index'] in create else no_update for x in update_ids]
+        cells = [filled.get(x['index'], no_update) for x in cell_ids]
+        return graph_grid if len(filled) < len(create) else no_update, cells, [1 if x['index'] in create else no_update for x in update_ids]
 
 
 @app.callback(
@@ -2945,6 +3069,19 @@ def update_figure(update_figure, store_dashboard_config, code, session_id, id): 
     return graph, csv_string, title
 
 
+def get_graph_height(grid_row):
+    """
+    Return the CSS height of the content of a panel that spans some rows of the grid.
+    Rows and gaps are defined for #graph_grid in styles.css.
+    The 45px are padding and border of the panel (22px) and the space for the controls at its bottom.
+
+    :param grid_row: Number of grid rows the panel spans
+    :return: CSS expression for the height
+    """
+    # calc() is invalid (and ignored by the browser) without spaces around + and -
+    return f'calc((100vh - 100px) / 3 * {grid_row} + {(int(grid_row) - 1) * 10 - 45}px)'
+
+
 @app.callback(
     [Output(dict(type='div', index=ALL), 'style'),
      Output(dict(type='graph_container', index=ALL), 'style')],
@@ -2976,7 +3113,7 @@ def change_graph_shape(signal_resize, ids, div_style, graph_style):
             elif signal_resize['key'] == 'gridRow':
                 grid_row = signal_resize['value']
                 div_style[i]['gridRow'] = f'span {grid_row}'
-                graph_style[i] = dict(height=f'calc(((100vh - 80px)/3 * {grid_row} - (3-{grid_row}) * 10px))')
+                graph_style[i] = dict(height=get_graph_height(grid_row))
 
         else:
             div_style[i] = no_update
@@ -3228,7 +3365,6 @@ def startup():
     dashboard pod. The port is taken from the environment variable ``PORT`` (default 8050), the interface from
     ``--host`` (default 127.0.0.1, see check_server_settings()).
     """
-    global app, preview, evaluate  # noqa: PLW0603
     logging.basicConfig(level=logging.ERROR)
 
 
@@ -3266,10 +3402,8 @@ def startup():
     if result_path is None:
         raise ValueError('No result path was given.')
 
-    # create inspector instance using the result path
-    evaluate = inspector.inspector(result_path, anonymize=args.anonymize)
-    # preview of all available experiments in result path
-    preview = evaluate.get_experiments_preview()
+    # inspector and preview of all available experiments in result path
+    read_result_folder(result_path, args.anonymize)
 
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
@@ -3286,5 +3420,6 @@ def startup():
         )
 
     # Assign layout to app
-    app.layout = layout.serve_layout(preview)
+    # a function, so a page opened after a reload shows the new list of experiments
+    app.layout = lambda: layout.serve_layout(preview)
     app.run(debug=args.debug, host=args.host, threaded=True, processes=1)

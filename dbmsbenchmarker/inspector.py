@@ -269,6 +269,18 @@ class inspector():
         """
         # list of connections
         return sorted(self.benchmarks.listConnections())
+    def anonymize_dbms(self, dbms_names):
+        """
+        Names of connections of the experiment replaced by the names to show, see tools.anonymize_dbms().
+
+        :param dbms_names: List, dict (keys), DataFrame (index or columns, changed in place) or a single name
+        :return: The same with the names replaced
+        """
+        return tools.anonymize_dbms(dbms_names, self.benchmarks.anonymizer)
+    def _shown_names(self, anonymize):
+        """Dict, connection name to the name to show for it, or to itself if the real names are wanted."""
+        names = self.benchmarks.anonymizer
+        return names if anonymize else {name: name for name in names}
     def get_experiment_list_dbms(self):
         """
         Names of the DBMS of the experiment (the docker entry of a connection, or its alias when anonymized).
@@ -462,7 +474,7 @@ class inspector():
         :return: DataFrame in ms, one row per connection, one column per run
         """
         # dataframe of dbms x measures
-        return evaluator.dfMeasuresQ(numQuery, timer, warmup, cooldown)
+        return evaluator.dfMeasuresQ(numQuery, timer, warmup, cooldown, evaluation=self.e.evaluation)
     def get_lat(self, numQuery, name='run', warmup=0, cooldown=0):
         """
         Latencies of a query, one value per run: the times of a timer.
@@ -872,62 +884,69 @@ class inspector():
         :return: DataFrame, one row per connection; empty without monitoring
         """
         return evaluator.dfDatageneratorMetric(self.e.evaluation, metric)
-    def get_total_resultsize_normalized(self):
+    def get_total_resultsize_normalized(self, anonymize=True):
         """
         Received result set sizes relative to the smallest per query.
 
+        :param anonymize: Names to show for the connections (if False, their real names)
         :return: DataFrame, one row per connection, one column per active query (``Q1``, ...); 1.0 is the smallest
         """
-        return tools.dataframehelper.evaluateNormalizedResultsizeToDataFrame(self.e.evaluation).T
+        return tools.dataframehelper.evaluateNormalizedResultsizeToDataFrame(self.e.evaluation, anonymizer=self._shown_names(anonymize)).T
     def get_total_resultsize(self):
         """
         Received result set sizes.
 
         :return: DataFrame in bytes, one row per connection, one column per active query (``Q1``, ...)
         """
-        return tools.dataframehelper.evaluateResultsizeToDataFrame(self.e.evaluation).T
-    def get_total_errors(self, dbms_filter=[], query_filter=[]):  # noqa: B006
+        return tools.dataframehelper.evaluateResultsizeToDataFrame(self.e.evaluation, anonymizer=self.benchmarks.anonymizer).T
+    def get_total_errors(self, dbms_filter=[], query_filter=[], anonymize=True):  # noqa: B006
         """
         Which connection had an error at which query.
 
         :param dbms_filter: Names of connections to keep; empty keeps all
         :param query_filter: Not used
+        :param anonymize: Names to show for the connections (if False, their real names)
         :return: DataFrame of booleans, one row per connection, one column per active query (``Q1``, ...)
         """
-        df = tools.dataframehelper.evaluateErrorsToDataFrame(self.e.evaluation).T
+        names = self._shown_names(anonymize)
+        df = tools.dataframehelper.evaluateErrorsToDataFrame(self.e.evaluation, anonymizer=names).T
         if df is None:
             return pd.DataFrame()
         if len(dbms_filter)>0:
-            df = df[df.index.isin(dbms_filter)]
+            df = df[df.index.isin([names.get(c, c) for c in dbms_filter])]
         # currently ignored: print(query_filter)
         return df
-    def get_total_warnings(self, dbms_filter=[], query_filter=[]):  # noqa: B006
+    def get_total_warnings(self, dbms_filter=[], query_filter=[], anonymize=True):  # noqa: B006
         """
         Which connection had a warning at which query, e.g. a different result set.
 
         :param dbms_filter: Names of connections to keep; empty keeps all
         :param query_filter: Not used
+        :param anonymize: Names to show for the connections (if False, their real names)
         :return: DataFrame of booleans, one row per connection, one column per active query (``Q1``, ...)
         """
-        df = tools.dataframehelper.evaluateWarningsToDataFrame(self.e.evaluation).T
+        names = self._shown_names(anonymize)
+        df = tools.dataframehelper.evaluateWarningsToDataFrame(self.e.evaluation, anonymizer=names).T
         if df is None:
             return pd.DataFrame()
         if len(dbms_filter)>0:
-            df = df[df.index.isin(dbms_filter)]
+            df = df[df.index.isin([names.get(c, c) for c in dbms_filter])]
         return df
-    def get_total_times(self, dbms_filter=[]):  # noqa: B006
+    def get_total_times(self, dbms_filter=[], anonymize=True):  # noqa: B006
         """
         Total time of each query: all runs of a connection, as measured by the benchmarker.
 
         :param dbms_filter: Names of connections to keep; empty keeps all
+        :param anonymize: Names to show for the connections (if False, their real names)
         :return: DataFrame in ms, one row per connection, one column per query (``Q1``, ...)
         """
-        df, title = tools.dataframehelper.totalTimes(self.benchmarks, dbms_filter)
+        names = self._shown_names(anonymize)
+        df, title = tools.dataframehelper.totalTimes(self.benchmarks, dbms_filter, names)
         if df is None:
             return pd.DataFrame()
         df = df.T
         if len(dbms_filter)>0:
-            df = df[df.index.isin(dbms_filter)]
+            df = df[df.index.isin([names.get(c, c) for c in dbms_filter])]
         return df
     def get_total_times_normalized(self):
         """
@@ -953,21 +972,21 @@ class inspector():
 
         :return: DataFrame in percent, one row per connection, one column per active query (``Q1``, ...)
         """
-        return tools.dataframehelper.evaluateQueuesizeToDataFrame(self.e.evaluation).T
+        return tools.dataframehelper.evaluateQueuesizeToDataFrame(self.e.evaluation, anonymizer=self.benchmarks.anonymizer).T
     def get_total_lat(self):
         """
         Mean latency of the runs of each query (timer ``run``).
 
         :return: DataFrame in seconds, one row per connection, one column per active query (``Q1``, ...)
         """
-        return tools.dataframehelper.evaluateLatToDataFrame(self.e.evaluation).T
+        return tools.dataframehelper.evaluateLatToDataFrame(self.e.evaluation, anonymizer=self.benchmarks.anonymizer).T
     def get_total_throughput(self):
         """
         Mean throughput of each query (timer ``run``).
 
         :return: DataFrame in runs per second, one row per connection, one column per active query (``Q1``, ...)
         """
-        return tools.dataframehelper.evaluateTPSToDataFrame(self.e.evaluation).T
+        return tools.dataframehelper.evaluateTPSToDataFrame(self.e.evaluation, anonymizer=self.benchmarks.anonymizer).T
     def get_total_timer_factors(self, timername):
         """
         Factors of a timer per query: mean of a connection divided by the smallest mean.
@@ -977,7 +996,7 @@ class inspector():
         """
         epos = [i for i,t in enumerate(self.benchmarks.timers) if t.name==timername]
         timer = self.benchmarks.timers[epos[0]]
-        return tools.dataframehelper.evaluateTimerfactorsToDataFrame(self.e.evaluation, timer).T
+        return tools.dataframehelper.evaluateTimerfactorsToDataFrame(self.e.evaluation, timer, anonymizer=self.benchmarks.anonymizer).T
     def get_survey_monitoring(self):
         """
         Mean of each monitoring metric over the benchmark, with statistics across the connections.
@@ -985,7 +1004,7 @@ class inspector():
         :return: DataFrame, one row per connection and the rows n, Mean, Std Dev, cv [%], Median, iqr, qcod [%], Min,
             Max; one column per metric. Empty without monitoring
         """
-        return tools.dataframehelper.evaluateMonitoringToDataFrame(self.e.evaluation)
+        return tools.dataframehelper.evaluateMonitoringToDataFrame(self.e.evaluation, anonymizer=self.benchmarks.anonymizer)
     def get_survey_hostdata(self):
         """
         Host system of each connection, with its price and times, and statistics across the connections.
@@ -993,7 +1012,7 @@ class inspector():
         :return: DataFrame, one row per connection and the statistics rows of get_survey_monitoring(); columns e.g.
             Cores, RAM (GB), disk, benchmark_usd, benchmark_time_s, total_time_s. Empty without prices
         """
-        return tools.dataframehelper.evaluateHostToDataFrame(self.e.evaluation)
+        return tools.dataframehelper.evaluateHostToDataFrame(self.e.evaluation, anonymizer=self.benchmarks.anonymizer)
     def get_survey_arithmetic(self):
         """
         Arithmetic mean over the queries of the mean time per timer.
@@ -1053,7 +1072,7 @@ class inspector():
         :param cooldown: Number of last runs to leave out
         :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
         """
-        return evaluator.dfMonitoringQ(numQuery, metric, warmup, cooldown)
+        return evaluator.dfMonitoringQ(numQuery, metric, warmup, cooldown, evaluation=self.e.evaluation)
     def dfCleanMonitoring(self, dataframe):
         """
         Leaves out the extension interval of the monitoring (``extend`` of a connection) before and after a query.
