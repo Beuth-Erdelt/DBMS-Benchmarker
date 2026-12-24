@@ -242,6 +242,21 @@ class AnonymizedTest(TwoExperimentsTestCase):
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue(all(name.startswith('Row-Store') for name in names))
 
+    def test_docker_images(self):
+        e = d.load_experiment(CODE)
+        images = {f'postgres:{i}': [c] for i, c in enumerate(self.connections)}
+        with mock.patch.object(e, 'get_experiment_list_connections_by_parameter', return_value=images):
+            for alias in ['Row-Store', None]:
+                aliases = [mock.patch.dict(e.benchmarks.dbms[c].connectiondata, docker_alias=alias) for c in self.connections]
+                with self.subTest(alias=alias), contextlib.ExitStack() as stack:
+                    for patch in aliases:
+                        stack.enter_context(patch)
+                    groups = d.get_connections_by_filter('Docker Image', e)
+                    name = alias or 'Image'
+                    self.assertEqual(list(groups), [name] + [f'{name} ({i})' for i in range(2, len(images) + 1)])
+                    self.assertEqual(list(groups.values()), list(images.values()))
+        self.assertEqual(d.anonymize_images(e, {'': self.connections}), {'': self.connections})
+
     def test_info_windows(self):
         e = d.load_experiment(CODE)
         dockers = {c.connectiondata.get('docker') for c in e.benchmarks.dbms.values()} - {None, ''}

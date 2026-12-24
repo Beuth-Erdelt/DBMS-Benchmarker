@@ -144,6 +144,29 @@ def anonymize_info(e: inspector.inspector, value):
     return shown(value)
 
 
+def anonymize_images(e: inspector.inspector, connections_by_image: dict) -> dict:
+    """
+    Connections grouped by docker image, with the alias of the DBMS in place of the image, if the experiment is
+    anonymized. Different images stay different groups: the second one with the same alias gets a (2).
+
+    :param e: evaluate object
+    :param connections_by_image: Dict, docker image to list of connection names
+    :return: Dict, name to show to list of connection names
+    """
+    if not e.benchmarks.anonymize:
+        return connections_by_image
+    groups = {}
+    for image, connections in connections_by_image.items():
+        # '' is the group of all connections if no image is known
+        alias = (e.benchmarks.dbms[connections[0]].connectiondata.get('docker_alias') or 'Image') if image else ''
+        name, number = alias, 1
+        while name in groups:
+            number = number + 1
+            name = f'{alias} ({number})'
+        groups[name] = connections
+    return groups
+
+
 def get_connection_indices(code: str) -> list:
     """
     Indices of all connections of an experiment, as in the preview.
@@ -181,7 +204,7 @@ def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:
     elif filter_by == 'CPU Limit':
         connections_by_filter = e.get_experiment_list_connections_by_hostsystem('limits_cpu')
     elif filter_by == 'Docker Image':
-        connections_by_filter = e.get_experiment_list_connections_by_parameter('dockerimage')
+        connections_by_filter = anonymize_images(e, e.get_experiment_list_connections_by_parameter('dockerimage'))
     elif filter_by == 'Experiment Run':
         connections_by_filter = e.get_experiment_list_connections_by_parameter('numExperiment')
     else:
