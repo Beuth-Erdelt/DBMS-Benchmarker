@@ -951,9 +951,16 @@ class benchmarker():
         # read from file
         self.connections = tools.parse_config(read_file(filename))
         # add all dbms
+        num_anonymous = 0
         for c in self.connections:
             anonymous = bool(self.anonymize) and c['name'] not in self.unanonymize
-            self.dbms[c['name']] = tools.dbms(c, anonymous, quiet=self.output.none)
+            self.dbms[c['name']] = tools.dbms(c, anonymous, quiet=self.output.none, anonymous_name="DBMS "+chr(65+num_anonymous))
+            if anonymous and not c.get('alias'):
+                num_anonymous = num_anonymous + 1
+    @property
+    def anonymizer(self):
+        """Dict, name of each connection to the name to show for it: the anonymized one, or the same if not anonymized."""
+        return {name: connection.name for name, connection in self.dbms.items()}
     def store_connectiondata(self):
         """Writes the configuration of all connections, as the benchmarker holds it, to connections.config of the result folder."""
         connections_content = []
@@ -1029,7 +1036,7 @@ class benchmarker():
         # drop rows of only 0
         dataframe = dataframe[(dataframe.T[1:] != 0).any()]
         # first column to index
-        dataframe = dataframe.set_index(dataframe[0].map(tools.dbms.anonymizer))
+        dataframe = dataframe.set_index(dataframe[0].map(self.anonymizer))
         dataframe.index.name = 'DBMS'
         # drop first column
         dataframe = dataframe.drop(columns=[0])
@@ -1046,7 +1053,7 @@ class benchmarker():
         # remove inactive connections
         dataframe = self.removeInactiveConnectionsFromDataframe(dataframe)
         # add factor column
-        dataframe = tools.dataframehelper.addFactor(dataframe, self.queryconfig['factor'])
+        dataframe = tools.dataframehelper.addFactor(dataframe, self.queryconfig['factor'], self.anonymizer)
         return dataframe
     def generateSortedTotalRanking(self):
         """

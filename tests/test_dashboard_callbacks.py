@@ -130,8 +130,8 @@ class HelpersTest(DashboardTestCase):
             d.Graph(colour='red')
 
 
-class SeveralExperimentsTest(DashboardTestCase):
-    """Browser sessions look at different experiments (issue #47), the result folder is read again (issue #48)."""
+class TwoExperimentsTestCase(DashboardTestCase):
+    """A result folder that can get a second experiment."""
 
     OTHER = '1000000000'
 
@@ -151,6 +151,10 @@ class SeveralExperimentsTest(DashboardTestCase):
                 runs.update({run: value * factor for run, value in runs.items()})
         with open(folder + '/evaluation.json', 'w') as f:
             json.dump(evaluation, f)
+
+
+class SeveralExperimentsTest(TwoExperimentsTestCase):
+    """Browser sessions look at different experiments (issue #47), the result folder is read again (issue #48)."""
 
     def test_experiments_are_independent(self):
         self.copy_experiment(2)
@@ -185,6 +189,59 @@ class SeveralExperimentsTest(DashboardTestCase):
         self.assertEqual(sorted(row['id'] for row in data), sorted([CODE, self.OTHER]))
         self.assertEqual(selected, [])
         self.assertIn(self.OTHER, d.preview.index)
+
+
+class AnonymizedTest(TwoExperimentsTestCase):
+    """Each experiment has its own anonymized names, whatever else is loaded (issue #47)."""
+
+    def setUp(self):
+        super().setUp()
+        self.copy_experiment(2)
+        # without aliases the names are DBMS A, DBMS B, ...
+        for code in [CODE, self.OTHER]:
+            path = f'{self.results}/{code}/connections.config'
+            with open(path) as f:
+                text = f.read()
+            connections = d.tools.parse_config(text)
+            for connection in connections:
+                connection.pop('alias', None)
+            self.addCleanup(self.write, path, text)
+            self.write(path, d.tools.config_to_text(connections))
+        d.read_result_folder(self.results, anonymize=True)
+        self.names = [f'DBMS {chr(65 + i)}' for i in range(len(self.connections))]
+
+    @staticmethod
+    def write(path, text):
+        if os.path.isdir(os.path.dirname(path)):
+            with open(path, 'w') as f:
+                f.write(text)
+
+    def test_names_do_not_depend_on_other_experiments(self):
+        first = d.load_experiment(CODE)
+        before = first.anonymize_dbms(list(self.connections))
+        self.assertEqual(sorted(before), self.names)
+        other = d.load_experiment(self.OTHER)
+        self.assertEqual(sorted(other.anonymize_dbms(list(self.connections))), self.names)
+        # another experiment of the process gives the same connections other names
+        with mock.patch.object(d.tools.dbms, 'anonymizer', dict.fromkeys(self.connections, 'wrong')):
+            self.assertEqual(first.anonymize_dbms(list(self.connections)), before)
+            for table in [first.get_total_times(), first.get_total_errors(), first.get_total_lat()]:
+                self.assertEqual(sorted(table.index), self.names)
+            self.assertEqual(list(first.get_total_errors(dbms_filter=self.connections[:1]).index), before[:1])
+
+    def test_presets(self):
+        for preset in PRESETS:
+            for aggregate in [None, 'Mean']:
+                settings = dict(graph_type='Preset', preset=preset, query_aggregate='Mean', total_aggregate='Mean',
+                                type='timer', colorby='DBMS', connection_aggregate=aggregate)
+                if preset.startswith('heatmap_') and preset.endswith(('_run', '_factor')):
+                    settings.update(query_aggregate='factor', total_aggregate=None)
+                with self.subTest(preset=preset, aggregate=aggregate):
+                    _, df = self.graph(**settings).render(CODE, 'session', 0)
+                    self.assertFalse(df.empty)
+                    self.assertFalse(set(df.index) & set(self.connections))
+                    if aggregate is None:
+                        self.assertEqual(sorted(df.index), self.names)
 
 
 class GraphTest(DashboardTestCase):

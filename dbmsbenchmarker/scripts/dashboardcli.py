@@ -197,7 +197,7 @@ def get_connection_colors(color_by: str, filter_connections: list, e: inspector.
         connection_colors = {key: connection_colors[key] for key in filter_connections}
 
     if not inc_lists:
-        return tools.anonymize_dbms(connection_colors)
+        return e.anonymize_dbms(connection_colors)
 
     # filter connections_by_filter_sorted (the value lists)
     connections_by_filter_sorted_filtered = dict()
@@ -229,7 +229,7 @@ def get_connection_colors(color_by: str, filter_connections: list, e: inspector.
             for c in connections:
                 filter_by_connection[c] = filter_
 
-    return tools.anonymize_dbms(connection_colors), tools.anonymize_dbms(legend_connections), tools.anonymize_dbms(filter_by_connection)
+    return e.anonymize_dbms(connection_colors), e.anonymize_dbms(legend_connections), e.anonymize_dbms(filter_by_connection)
 
 
 def sort_df_by_list(df: pd.DataFrame, some_list: list) -> pd.DataFrame:
@@ -614,7 +614,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby,
                                                                                                 self.connection_ids,
                                                                                                 e, inc_lists=True)
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Box(x=[index] * len(row),
@@ -629,7 +629,7 @@ class Graph:
         else:
             color, df = self.color_switch('Query', df, e)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             # df may change
             common.update(dict(hovertext=df.columns, showlegend=True))
@@ -676,7 +676,7 @@ class Graph:
 
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Histogram(x=row,
@@ -690,7 +690,7 @@ class Graph:
         else:
             color, df = self.color_switch('Query', df, e)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Histogram(x=row,
@@ -736,7 +736,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Scatter(x=df.columns,
@@ -751,7 +751,7 @@ class Graph:
         else:
             color, df = self.color_switch('Connection', df, e)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Scatter(x=df.columns,
@@ -796,7 +796,7 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Bar(x=df.columns,
@@ -812,7 +812,7 @@ class Graph:
         else:
             color, df = self.color_switch('Connection', df, e)
             
-            tools.anonymize_dbms(df)
+            e.anonymize_dbms(df)
 
             # the bars of the drill-down are colored by timer
             by_group = self.xaxis == 'Connection' and self.colorby is not None and self.graph_type != 'Preset'
@@ -848,7 +848,7 @@ class Graph:
 
         return fig
 
-    def render_go_heatmap(self, df: pd.DataFrame, text: str = None) -> go.Figure:
+    def render_go_heatmap(self, df: pd.DataFrame, e: inspector.inspector, text: str = None) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
         :param df:
@@ -856,7 +856,7 @@ class Graph:
         :return: plotly.go figure object
         """
 
-        tools.anonymize_dbms(df)
+        e.anonymize_dbms(df)
 
         # manual rotate
         if self.xaxis == 'Connection':
@@ -908,7 +908,7 @@ class Graph:
         """
         if 'heatmap' in self.preset:
             df, df_text = self.heatmap_of_preset(e)
-            return self.render_go_heatmap(df, df_text), df
+            return self.render_go_heatmap(df, e, df_text), df
         if self.preset == 'barchart_run_drill':
             return self.render_run_drilldown(e)
         if self.preset == 'barchart_ingestion_time':
@@ -936,9 +936,9 @@ class Graph:
         """
         if self.preset in ['heatmap_result_set_size', 'heatmap_total_time']:
             if self.preset == 'heatmap_result_set_size':
-                df = e.get_total_resultsize_normalized()
+                df = e.get_total_resultsize_normalized(anonymize=False)
             else:
-                df = e.get_total_times(self.connection_ids)
+                df = e.get_total_times(self.connection_ids, anonymize=False)
             df = self.filter_query_and_connections(df)
             if self.connection_aggregate is not None:
                 df = self.calculate_connection_aggregate(df, e)
@@ -959,11 +959,11 @@ class Graph:
         :return: DataFrame of 0 and 1, and of the messages
         """
         if self.preset == 'heatmap_errors':
-            df = self.filter_query_and_connections(e.get_total_errors().replace({False: 0, True: 1}))
+            df = self.filter_query_and_connections(e.get_total_errors(anonymize=False).replace({False: 0, True: 1}))
             df_text = df.replace({0: '', 1: 'error'})
             message, default = e.get_error, 'ERROR'
         else:
-            df = self.filter_query_and_connections(e.get_total_warnings())
+            df = self.filter_query_and_connections(e.get_total_warnings(anonymize=False))
             df_text = df.replace({False: '', True: 'warning'})
             df = df.replace({False: 0, True: 1})
             message, default = e.get_warning, 'WARNING'
@@ -1026,7 +1026,8 @@ class Graph:
         df = df / 1000
         df = df.round(decimals=3)
         df.index.name = 'DBMS'
-        tools.anonymize_dbms(df)
+        if self.connection_aggregate is None:
+            e.anonymize_dbms(df)
         name = lambda x: x  # noqa: E731
         showlegend = lambda x: False  # noqa: E731
         legendgroup = lambda x: ""  # noqa: E731
@@ -1088,7 +1089,7 @@ class Graph:
             df = self.calculate_df(e=e)
 
             if self.graph_type == 'Heatmap':
-                fig = self.render_go_heatmap(df)
+                fig = self.render_go_heatmap(df, e)
 
             elif self.graph_type == 'Line Chart':
                 fig = self.render_go_line_chart(df, e)
@@ -1135,7 +1136,7 @@ class Graph:
 
         df = self.calculate_df(e)
 
-        tools.anonymize_dbms(df)
+        e.anonymize_dbms(df)
 
         style_data_conditional = []
         style_header_conditional = []
@@ -1246,6 +1247,8 @@ class Graph:
         else:
             graph, df = self.render_go(e, index)
 
+        # the data for the download, some graphs work on a copy; the attribute name holds the title
+        e.anonymize_dbms(df)
         return graph, df
 
 
@@ -1475,7 +1478,7 @@ def render_connection_table(code, session_id):
     #                 for c in e.get_experiment_list_connections()]
 
     columns = [{'name': 'connection', "id": 'connection'}]
-    data = [{'connection': tools.anonymize_dbms(x), 'id': x} for x in e.get_experiment_list_connections()]
+    data = [{'connection': e.anonymize_dbms(x), 'id': x} for x in e.get_experiment_list_connections()]
     return columns, data
 
 

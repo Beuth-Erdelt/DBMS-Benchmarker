@@ -587,7 +587,7 @@ class dbms():
     anonymizer = {}
     deanonymizer = {}
     dbmscolors = {}
-    def __init__(self, connectiondata, anonymous = False, quiet = False):
+    def __init__(self, connectiondata, anonymous = False, quiet = False, anonymous_name = None):
         """
         Converts dict into object.
         Anonymizes dbms if activated.
@@ -595,6 +595,8 @@ class dbms():
         :param connectiondata: Dict containing connection infos
         :param anonymous: Anonymize the name of the connection
         :param quiet: Print nothing when connecting (option -vn)
+        :param anonymous_name: Name of an anonymous connection without alias; None takes the next letter of a
+            counter shared by the whole process
         :return: returns nothing
         """
         self.quiet = quiet
@@ -641,6 +643,8 @@ class dbms():
                 else:
                     self.name = self.connectiondata['alias']
                 """
+            elif anonymous_name is not None:
+                self.name = anonymous_name
             else:
                 self.name = "DBMS "+chr(dbms.currentAnonymChar)
                 dbms.currentAnonymChar = dbms.currentAnonymChar + 1
@@ -839,12 +843,21 @@ class dbms():
         return self.connection is not None and self.cursor is not None
 
 
+def shown_names(anonymizer=None):
+    """
+    The names to show for connections.
+
+    :param anonymizer: Dict, connection name to shown name, of one experiment; None if not known
+    :return: The dict, or ``dbms.anonymizer``, which is shared by all experiments of the process
+    """
+    return dbms.anonymizer if anonymizer is None else anonymizer
+
 class dataframehelper():
     """
     Class for some handy DataFrame manipulations
     """
     @staticmethod
-    def addFactor(dataframe, factor):
+    def addFactor(dataframe, factor, anonymizer=None):
         """
         Adds factor column to DataFrame of benchmark statistics.
         This is a normalized version of the mean or median column.
@@ -852,8 +865,10 @@ class dataframehelper():
 
         :param dataframe: Report data given as a pandas DataFrame
         :param factor: Column to take as basis for factor
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: returns converted dataframe
         """
+        anonymizer = shown_names(anonymizer)
         if dataframe.empty:
             return dataframe
         # select column 0 = connections
@@ -899,7 +914,7 @@ class dataframehelper():
         # replace string by float, except for first column (dbms names)
         dataframe = dataframe.astype({col: float for col in dataframe.columns[1:]})
         # anonymize dbms
-        dataframe.iloc[0:,0] = dataframe.iloc[0:,0].map(dbms.anonymizer)
+        dataframe.iloc[0:,0] = dataframe.iloc[0:,0].map(anonymizer)
         dataframe = dataframe.set_index(dataframe.columns[0])
         return dataframe
     @staticmethod
@@ -1089,7 +1104,7 @@ class dataframehelper():
             title = "Q"+str(numQuery)+": "+chartlabel+" in "+str(queryObject.numRun-queryObject.warmup-queryObject.cooldown)+" benchmark test runs"
         return d, title
     @staticmethod
-    def totalTimes(benchmarker, dbms_filter=[]):  # noqa: B006
+    def totalTimes(benchmarker, dbms_filter=[], anonymizer=None):  # noqa: B006
         """
         Generates a dataframe (for bar charts) of the time series of a benchmarker.
         Rows=queries, cols=dbms, values=sum of times
@@ -1097,6 +1112,7 @@ class dataframehelper():
 
         :param benchmarker: Benchmarker object that contains all information about the benchmark, connections and queries
         :param dbms_filter: List of connections to keep
+        :param anonymizer: Dict, connection name to shown name; None takes the names of the benchmarker
         :return: returns nothing
         """
         # find position of execution timer
@@ -1119,7 +1135,7 @@ class dataframehelper():
         dataframe = pd.DataFrame(times)
         dataframe.index = qs
         dataframe.index = dataframe.index.map(lambda r: "Q"+str(r+1))
-        dataframe.columns = dataframe.columns.map(dbms.anonymizer)
+        dataframe.columns = dataframe.columns.map(benchmarker.anonymizer if anonymizer is None else anonymizer)
         title = 'Total times of '+str(len(times[c]))+" queries"
         return dataframe, title
     @staticmethod
@@ -1151,13 +1167,15 @@ class dataframehelper():
         df = df[1:]
         return df
     @staticmethod
-    def evaluateHardwareToDataFrame(evaluation):
+    def evaluateHardwareToDataFrame(evaluation, anonymizer=None):
         """
         Generates a dataframe from system parameters.
 
         :param evaluation: Evaluation object
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: dataframe of system (hardware) parameters
         """
+        anonymizer = shown_names(anonymizer)
         df1=pd.DataFrame.from_dict({c:d['hardwaremetrics'] for c,d in evaluation['dbms'].items()}).transpose()
         df2=pd.DataFrame.from_dict({c:d['hostsystem'] for c,d in evaluation['dbms'].items()}).transpose()
         if 'CUDA' in df2.columns:
@@ -1170,7 +1188,7 @@ class dataframehelper():
             df2 = df2.drop(['instance'],axis=1)
         df = df1.merge(df2,left_index=True,right_index=True).drop(['host','CPU','GPU','RAM','Cores'],axis=1)
         df = df.astype(float)
-        df.index = df.index.map(dbms.anonymizer)
+        df.index = df.index.map(anonymizer)
         df = dataframehelper.addStatistics(df)
         df = df.map(lambda x: x if not np.isnan(x) else 0.0)
         return df
@@ -1210,25 +1228,27 @@ class dataframehelper():
     # name of addStatistics() from 0.11.22 to 0.16.1, kept for callers outside the package
     DEPRECATED_addStatistics = addStatistics
     @staticmethod
-    def evaluateMonitoringToDataFrame(evaluation):
+    def evaluateMonitoringToDataFrame(evaluation, anonymizer=None):
         """
         Mean of each monitoring metric per connection, from ``dbms.<connection>.hardwaremetrics`` of an evaluation,
         with statistics across the connections (addStatistics()). Missing values are 0.
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame, one row per connection and the statistics rows, one column per metric; empty without
             monitoring
         """
+        anonymizer = shown_names(anonymizer)
         df = pd.DataFrame.from_dict({c:d['hardwaremetrics'] for c,d in evaluation['dbms'].items() if 'hardwaremetrics' in d}).transpose()
         # without monitoring there is nothing to compute statistics of
         if df.empty:
             return df
-        df.index = df.index.map(dbms.anonymizer)
+        df.index = df.index.map(anonymizer)
         df = df.astype(float)
         df = dataframehelper.addStatistics(df)
         df = df.map(lambda x: x if not np.isnan(x) else 0.0)
         return df
-    def evaluateHostToDataFrame(evaluation):
+    def evaluateHostToDataFrame(evaluation, anonymizer=None):
         """
         Host system, price and times of each connection, with statistics across the connections (addStatistics()).
 
@@ -1236,8 +1256,10 @@ class dataframehelper():
         resource requests and limits are left out.
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame, one row per connection and the statistics rows; empty without host system or prices
         """
+        anonymizer = shown_names(anonymizer)
         df1 = pd.DataFrame.from_dict({c:d['hostsystem'] for c,d in evaluation['dbms'].items() if 'hostsystem' in d}).transpose()
         if df1.empty:
             return df1
@@ -1245,7 +1267,7 @@ class dataframehelper():
         if df2.empty:
             return df2
         df = df1.merge(df2,left_index=True,right_index=True)
-        df.index = df.index.map(dbms.anonymizer)
+        df.index = df.index.map(anonymizer)
         if 'CUDA' in df.columns:
             df = df.drop(['CUDA'],axis=1)
         if 'node' in df.columns:
@@ -1274,14 +1296,16 @@ class dataframehelper():
         df = df.map(lambda x: x if not np.isnan(x) else 0.0)
         return df
     @staticmethod
-    def evaluateTimerfactorsToDataFrame(evaluation, timer):
+    def evaluateTimerfactorsToDataFrame(evaluation, timer, anonymizer=None):
         """
         Factor of each connection per query for a timer: its mean divided by the smallest mean.
 
         :param evaluation: Dict of an evaluation
         :param timer: Timer, an object with the attribute ``name``
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); None where a query has no result
         """
+        anonymizer = shown_names(anonymizer)
         factors = {}
         rows = []
         connections = [c for c, v in evaluation['dbms'].items()]
@@ -1296,8 +1320,8 @@ class dataframehelper():
                             factors[c] = []
                         if c in stats:
                             factors[c].append(stats[c]['factor'])
-                        elif c in dbms.anonymizer and dbms.anonymizer[c] in stats:
-                            factors[c].append(stats[dbms.anonymizer[c]]['factor'])
+                        elif c in anonymizer and anonymizer[c] in stats:
+                            factors[c].append(stats[anonymizer[c]]['factor'])
                         else:
                             factors[c].append(None)
                 else:
@@ -1307,18 +1331,20 @@ class dataframehelper():
                             factors[c] = []
                         factors[c].append(None)
         df = pd.DataFrame(factors)
-        df.columns = df.columns.map(dbms.anonymizer)
+        df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         df.index = rows
         return df
     @staticmethod
-    def evaluateTPSToDataFrame(evaluation):
+    def evaluateTPSToDataFrame(evaluation, anonymizer=None):
         """
         Mean throughput of the runs of each query (``throughput_run_mean_ps``).
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame in runs per second, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
+        anonymizer = shown_names(anonymizer)
         factors = {}
         rows = []
         for i,q in evaluation['query'].items():
@@ -1334,18 +1360,20 @@ class dataframehelper():
                         else:
                             factors[c].append(None)
         df = pd.DataFrame(factors)
-        df.columns = df.columns.map(dbms.anonymizer)
+        df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         df.index = rows
         return df
     @staticmethod
-    def evaluateLatToDataFrame(evaluation):
+    def evaluateLatToDataFrame(evaluation, anonymizer=None):
         """
         Mean latency of the runs of each query (``latency_run_mean_ms`` / 1000).
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame in seconds, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
+        anonymizer = shown_names(anonymizer)
         factors = {}
         rows = []
         for i,q in evaluation['query'].items():
@@ -1362,18 +1390,20 @@ class dataframehelper():
                                 factors[c] = []
                             factors[c].append(None)
         df = pd.DataFrame(factors)
-        df.columns = df.columns.map(dbms.anonymizer)
+        df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         df.index = rows
         return df
     @staticmethod
-    def evaluateQueuesizeToDataFrame(evaluation):
+    def evaluateQueuesizeToDataFrame(evaluation, anonymizer=None):
         """
         Mean queue size of each query (``queuesize_run``) as a share of the parallel clients (``numProcesses``).
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame in percent, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
+        anonymizer = shown_names(anonymizer)
         factors = {}
         rows = []
         for i,q in evaluation['query'].items():
@@ -1390,18 +1420,20 @@ class dataframehelper():
                                 factors[c] = []
                             factors[c].append(None)
         df = pd.DataFrame(factors)
-        df.columns = df.columns.map(dbms.anonymizer)
+        df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         df.index = rows
         return df
     @staticmethod
-    def evaluateResultsizeToDataFrame(evaluation):
+    def evaluateResultsizeToDataFrame(evaluation, anonymizer=None):
         """
         Size of the received result sets of each query (``received_size_byte``, 0 if unknown).
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame in bytes, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
+        anonymizer = shown_names(anonymizer)
         # heatmap of resultsize
         l = {i: {c: d.get('received_size_byte', 0) for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
@@ -1409,17 +1441,19 @@ class dataframehelper():
         df.index = ['Q'+j for i,j in enumerate(df.index)]
         # find first active query
         df.columns = list(l[list(l.keys())[0]].keys())
-        df.columns = df.columns.map(dbms.anonymizer)
+        df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         return df
     @staticmethod
-    def evaluateNormalizedResultsizeToDataFrame(evaluation):
+    def evaluateNormalizedResultsizeToDataFrame(evaluation, anonymizer=None):
         """
         Size of the received result sets divided by the smallest size > 0 per query.
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); 1.0 is the smallest, NaN for size 0
         """
+        anonymizer = shown_names(anonymizer)
         # heatmap of (normalized) resultsize
         l = {i: {c: d.get('received_size_byte', 0) for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
@@ -1430,16 +1464,18 @@ class dataframehelper():
         df.index = ['Q'+j for i,j in enumerate(df.index)]
         # find first active query
         df.columns = list(l[list(l.keys())[0]].keys())
-        df.columns = df.columns.map(dbms.anonymizer)
+        df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         return df
-    def evaluateErrorsToDataFrame(evaluation):
+    def evaluateErrorsToDataFrame(evaluation, anonymizer=None):
         """
         Which connection had an error at which query.
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame of booleans, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
+        anonymizer = shown_names(anonymizer)
         # heatmap of errors
         l = {i: {c: True if 'error' in d else False for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
@@ -1447,16 +1483,18 @@ class dataframehelper():
         df.index = ['Q'+j for i,j in enumerate(df.index)]
         # find first active query
         df.columns = list(l[list(l.keys())[0]].keys())
-        df.columns = df.columns.map(dbms.anonymizer)
+        df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         return df
-    def evaluateWarningsToDataFrame(evaluation):
+    def evaluateWarningsToDataFrame(evaluation, anonymizer=None):
         """
         Which connection had a warning at which query, e.g. a different result set.
 
         :param evaluation: Dict of an evaluation
+        :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
         :return: DataFrame of booleans, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted)
         """
+        anonymizer = shown_names(anonymizer)
         # heatmap of errors
         l = {i: {c: True if 'warning' in d else False for c,d in q['dbms'].items() if c in evaluation['dbms']} for i,q in evaluation['query'].items() if q['active']}  # noqa: E741
         df = pd.DataFrame(l)
@@ -1464,7 +1502,7 @@ class dataframehelper():
         df.index = ['Q'+j for i,j in enumerate(df.index)]
         # find first active query
         df.columns = list(l[list(l.keys())[0]].keys())
-        df.columns = df.columns.map(dbms.anonymizer)
+        df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)
         return df
     @staticmethod
@@ -1863,55 +1901,59 @@ def joinDicts(d1, d2):
             result[k] = d2[k]
     return result
 
-def anonymize_dbms(dbms_names):
+def anonymize_dbms(dbms_names, anonymizer=None):
     """
-    Names of connections replaced by their anonymized names (``dbms.anonymizer``).
+    Names of connections replaced by their anonymized names.
 
     :param dbms_names: List, dict (keys), DataFrame (index or columns, changed in place) or a single name
+    :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
     :return: List, dict or name; a DataFrame is anonymized in place and returned; other values unchanged
     """
     if type(dbms_names) == list:  # noqa: E721
-        return anonymize_list(dbms_names)
+        return anonymize_list(dbms_names, anonymizer)
     if type(dbms_names) == dict:  # noqa: E721
-        return anonymize_dict(dbms_names)
+        return anonymize_dict(dbms_names, anonymizer)
     if type(dbms_names) == pd.core.frame.DataFrame:  # noqa: E721
-        anonymize_dataframe(dbms_names)
+        anonymize_dataframe(dbms_names, anonymizer)
         return dbms_names
     if type(dbms_names) == str:  # noqa: E721
-        return dbms.anonymizer[dbms_names]
+        return shown_names(anonymizer)[dbms_names]
     return dbms_names
  
-def anonymize_list(list_dbms):
+def anonymize_list(list_dbms, anonymizer=None):
     """
     Anonymized names of a list of connections; names without an anonymized one stay.
 
     :param list_dbms: Names of connections
+    :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
     :return: List of names
     """
-    list_mapped = [dbms.anonymizer.get(l, l) for l in list_dbms]  # noqa: E741
+    list_mapped = [shown_names(anonymizer).get(l, l) for l in list_dbms]  # noqa: E741
     return list_mapped
 
-def anonymize_dict(dict_dbms):
+def anonymize_dict(dict_dbms, anonymizer=None):
     """
     Dict with its keys, names of connections, anonymized; a name without an anonymized one raises KeyError.
 
     :param dict_dbms: Dict, connection name to value
+    :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
     :return: Dict
     """
-    list_mapped = {dbms.anonymizer[k]:v for k,v in dict_dbms.items()}
+    list_mapped = {shown_names(anonymizer)[k]:v for k,v in dict_dbms.items()}
     return list_mapped
 
-def anonymize_dataframe(dataframe_dbms):
+def anonymize_dataframe(dataframe_dbms, anonymizer=None):
     """
     Anonymizes a DataFrame in place: its index if the first entry is a connection, else its columns.
 
     :param dataframe_dbms: DataFrame
+    :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
     """
     if not dataframe_dbms.empty:
-        if dataframe_dbms.index[0] in dbms.anonymizer:
-            dataframe_dbms.index = dataframe_dbms.index.map(dbms.anonymizer)
-        elif dataframe_dbms.columns[0] in dbms.anonymizer:
-            dataframe_dbms.columns = dataframe_dbms.columns.map(dbms.anonymizer)
+        if dataframe_dbms.index[0] in shown_names(anonymizer):
+            dataframe_dbms.index = dataframe_dbms.index.map(shown_names(anonymizer))
+        elif dataframe_dbms.columns[0] in shown_names(anonymizer):
+            dataframe_dbms.columns = dataframe_dbms.columns.map(shown_names(anonymizer))
 
 def natural_sort(l):  # noqa: E741
     """
