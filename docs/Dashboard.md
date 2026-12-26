@@ -100,6 +100,25 @@ There are also some preset graphs
 * Heatmap Timer Run Factor
 * Bar Chart Run drill-down
 * Bar Chart Ingestion Time
+* Line Chart [Monitoring Stream](#monitoring-stream)
+
+#### Monitoring Stream
+
+This preset shows a hardware metric per second over a whole phase of the experiment, from its first to its last second.
+In the settings you select the
+
+* **Phase**: `benchmarking` and `loading` are the DBMS in these phases, `benchmarker`, `loader` and `datagenerator` are the components that drive it.
+  Some DBMS have further components, e.g. `workerbenchmarking`
+* **Name**: the metric. Metrics without a value in the phase are marked and cannot be selected
+* **Color by**: a property that groups the connections
+
+Please note
+
+* The metrics are measured per DBMS. Parallel clients of the same DBMS (connections with the same `orig_name`) share a line
+* Counters, e.g. network traffic, are shown as the increase since the start of the phase. A drop of a counter, e.g. at a restart of the DBMS, does not count
+* A second without a value is a gap in the line
+* The files `query_<phase>_metric_<name>.csv` in the result folder contain the data
+* With `--anonymize`, components and metrics that belong to a certain DBMS are not available
 
 
 ## Menu

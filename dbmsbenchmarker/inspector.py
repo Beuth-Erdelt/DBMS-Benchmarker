@@ -835,15 +835,51 @@ class inspector():
         Monitoring metric of a component, as metrics.evaluation.py combines it.
 
         :param metric: Name of the metric, e.g. ``total_cpu_util``
-        :param component: Component: ``loading``, ``stream``, ``loader``, ``benchmarker``, ``datagenerator``
-        :return: DataFrame, one column per connection, one row per second; empty if there is no file
+        :param component: Component: ``loading``, ``benchmarking`` (or ``stream``), ``loader``, ``benchmarker``,
+            ``datagenerator``, or another one of get_monitoring_components()
+        :return: DataFrame, one column per connection (its ``orig_name`` if it has one), one row per second; empty if
+            there is no file
         """
         filename = f'/query_{component}_metric_{metric}.csv'
         if isfile(self.benchmarks.path+"/"+filename):
-            df = pd.read_csv(self.benchmarks.path+"/"+filename).T
+            # an empty line is a second without a value
+            df = pd.read_csv(self.benchmarks.path+"/"+filename, skip_blank_lines=False).T
             df = df.reindex(index=natural_sort(df.index))
             return df.T
         return pd.DataFrame()
+    def get_monitoring_components(self):
+        """
+        Components (phases) with monitoring metrics over time, see get_monitoring_metric().
+
+        :return: Dict, component to dict, name of a metric to its definition in the connections (title, type, ...)
+        """
+        definitions = {}
+        for connection in self.benchmarks.dbms.values():
+            for key, section in connection.connectiondata.get('monitoring', {}).items():
+                if key.startswith('metrics') and isinstance(section, dict):
+                    for name, metric in section.items():
+                        definitions.setdefault(name, metric)
+        components = {}
+        for filename in sorted(listdir(self.benchmarks.path)):
+            match = re.fullmatch(r'query_(.+?)_metric_(.+)\.csv', filename)
+            # neither the metrics of a query nor the files per connection
+            if match and not match[1].isdigit() and match[2] in definitions:
+                components.setdefault(match[1], {})[match[2]] = definitions[match[2]]
+        return components
+    def has_monitoring_values(self, metric, component):
+        """
+        Whether there is a value at all in a monitoring metric of a component, see get_monitoring_metric().
+
+        :param metric: Name of the metric
+        :param component: Name of the component
+        :return: False if there is no file or all seconds are empty
+        """
+        filename = f'{self.benchmarks.path}/query_{component}_metric_{metric}.csv'
+        if not isfile(filename):
+            return False
+        with open(filename) as f:
+            next(f, None)
+            return any(line.strip('",\r\n ') for line in f)
     def get_loading_metrics(self, metric):
         """
         Monitoring metric of the loading phase, from the evaluation.

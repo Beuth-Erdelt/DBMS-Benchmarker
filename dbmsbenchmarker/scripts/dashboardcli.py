@@ -167,6 +167,36 @@ def anonymize_images(e: inspector.inspector, connections_by_image: dict) -> dict
     return groups
 
 
+#: components of every experiment, others belong to a certain DBMS (tikv, fe, ...)
+COMMON_COMPONENTS = ['benchmarking', 'stream', 'loading', 'benchmarker', 'loader', 'datagenerator']
+
+
+def get_monitoring_components(e: inspector.inspector) -> dict:
+    """
+    Components (phases) and their metrics over time, the common components first. If the experiment is anonymized,
+    without the components and the application metrics, since these belong to a certain DBMS.
+
+    :param e: evaluate object
+    :return: Dict, component to dict, name of the metric to its definition
+    """
+    components = e.get_monitoring_components()
+    ordered = [c for c in COMMON_COMPONENTS if c in components]
+    if e.benchmarks.anonymize:
+        return {c: {name: metric for name, metric in components[c].items() if metric.get('type') != 'application'}
+                for c in ordered}
+    return {c: components[c] for c in ordered + [c for c in components if c not in ordered]}
+
+
+def increase_since_start(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Counters as their increase since the first value. A drop, e.g. at a restart of the DBMS, does not count.
+
+    :param df: DataFrame, one column per counter
+    :return: DataFrame of the same shape; missing values stay missing
+    """
+    return df.apply(lambda s: s.dropna().diff().clip(lower=0).fillna(0).cumsum().reindex(s.index))
+
+
 def get_connection_indices(code: str) -> list:
     """
     Indices of all connections of an experiment, as in the preview.
@@ -406,7 +436,8 @@ class Graph:
         Valid argument keys are:
         ('gridRow', 'gridColumn', 'connection_ids', 'connection_indices', 'query_id', 'query_index',
         'graph_type', 'type', 'name', 'query_aggregate', 'total_aggregate', 'connection_aggregate',
-        'warmup', 'cooldown', 'xaxis', 'colorby', 'boxpoints', 'order', 'annotated', 'preset')
+        'warmup', 'cooldown', 'xaxis', 'colorby', 'boxpoints', 'order', 'annotated', 'preset',
+        'component', 'metric')
         """
 
         # default attributes
@@ -430,12 +461,15 @@ class Graph:
             boxpoints=None,
             order='trace',
             annotated=False,
-            preset=''
+            preset='',
+            component='benchmarking',
+            metric='total_cpu_util'
         )
 
         valid_keys = ['gridRow', 'gridColumn', 'connection_ids', 'connection_indices', 'query_id', 'query_index',
                       'graph_type', 'type', 'name', 'query_aggregate', 'total_aggregate', 'connection_aggregate',
-                      'warmup', 'cooldown', 'xaxis', 'colorby', 'boxpoints', 'order', 'annotated', 'preset']
+                      'warmup', 'cooldown', 'xaxis', 'colorby', 'boxpoints', 'order', 'annotated', 'preset',
+                      'component', 'metric']
 
         # override attributes by given arguments
         for key, value in kwargs.items():
@@ -531,6 +565,11 @@ class Graph:
         """
         Construct title for a graph/table depending on instance attributes.
         """
+
+        if self.graph_type == 'Preset' and self.preset == 'linechart_monitoring_stream':
+            # the title of the metric is known after rendering
+            title = getattr(self, 'metric_title', self.metric)
+            return f'{self.component} - {title} | #connections: {len(self.connection_indices)}'
 
         preset_to_unit = {'heatmap_errors': 'bool',
                           'heatmap_warnings': 'bool',
@@ -973,6 +1012,8 @@ class Graph:
             return self.render_run_drilldown(e)
         if self.preset == 'barchart_ingestion_time':
             return self.render_ingestion_time(e)
+        if self.preset == 'linechart_monitoring_stream':
+            return self.render_monitoring_stream(e)
         raise PreventUpdate
 
     def filter_query_and_connections(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -1125,6 +1166,52 @@ class Graph:
                                  legendgroup=legendgroup(index)))
         fig.update_layout(xaxis={'categoryorder': self.order}, xaxis_title='Connection', yaxis_title='')
         return fig, df
+
+    def render_monitoring_stream(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):
+        """
+        Preset linechart_monitoring_stream: a monitoring metric per second of a phase, from its first to its last
+        second. Connections of the same origin (parallel clients of a DBMS) are measured together and share a line.
+
+        :param e: evaluate object
+        :return: figure and the underlying DataFrame, one row per second, one column per line
+        """
+        fig = go.Figure()
+        metric = get_monitoring_components(e).get(self.component, {}).get(self.metric)
+        data = pd.DataFrame() if metric is None else e.get_monitoring_metric(self.metric, self.component)
+        # the selected connections of each line
+        lines = {}
+        for c in e.get_experiment_list_connections():
+            origin = e.benchmarks.dbms[c].connectiondata.get('orig_name', c)
+            if (not self.connection_ids or c in self.connection_ids) and origin in data.columns:
+                lines.setdefault(origin, []).append(c)
+        data = data[list(lines)].dropna(axis='columns', how='all')
+        if data.empty:
+            fig.add_annotation(text='No monitoring data for this phase and metric', showarrow=False,
+                               xref='paper', yref='paper', x=0.5, y=0.5)
+            fig.update_layout(xaxis_visible=False, yaxis_visible=False)
+            return fig, pd.DataFrame()
+        self.metric_title = metric.get('title', self.metric)
+        yaxis_title = self.metric_title
+        if metric.get('metric') == 'counter':
+            data = increase_since_start(data)
+            yaxis_title = 'Increase since start'
+        colors, _, groups = get_connection_colors(self.colorby, self.connection_ids, e, inc_lists=True)
+        names, in_legend = {}, set()
+        for origin in data.columns:
+            shown = e.anonymize_dbms(lines[origin])
+            names[origin] = origin
+            if e.benchmarks.anonymize:
+                names[origin] = shown[0] + (f' (+{len(shown) - 1})' if len(shown) > 1 else '')
+            group = names[origin] if groups is None else str(groups[shown[0]])
+            fig.add_trace(go.Scatter(x=data.index, y=data[origin], mode='lines', line_width=1,
+                                     name=group, legendgroup=group, showlegend=group not in in_legend,
+                                     line_color=colors[shown[0]], hoverinfo='x+y+text', hovertext=names[origin]))
+            in_legend.add(group)
+        fig.update_layout(xaxis_title='Time [s]', yaxis_title=yaxis_title,
+                          legend_title_text=self.colorby or 'Connection')
+        data = data.rename(columns=names)
+        data.index.name = 'Time [s]'
+        return fig, data
 
     def render_go(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):
         """
@@ -1704,6 +1791,28 @@ def fill_name_dropdown(value):
 
 
 @app.callback(
+    [Output('dd_component', 'options'),
+     Output('dd_metric', 'options')],
+    [Input('store_loaded_experiment', 'data'),
+     Input('dd_component', 'value')]
+)
+def fill_monitoring_dropdowns(code, component):
+    """
+    Phases of the experiment and the metrics of all its phases. Metrics without a value in the selected phase are
+    at the end and cannot be selected; they stay in the list, since the browser clears a value that is not an option.
+    """
+    e = load_experiment(code)
+    components = get_monitoring_components(e)
+    titles = {name: metric.get('title', name) for metrics in components.values() for name, metric in metrics.items()}
+    without_values = {name for name in titles
+                      if name not in components.get(component, {}) or not e.has_monitoring_values(name, component)}
+    options = [{'label': title + (' (no data)' if name in without_values else ''), 'value': name,
+                'disabled': name in without_values}
+               for name, title in sorted(titles.items(), key=lambda x: (x[0] in without_values, x[1].lower()))]
+    return [{'label': x, 'value': x} for x in components], options
+
+
+@app.callback(
     [Output('heading_settings', 'style'),  # 0
      Output('label_type', 'style'),
      Output('dd_type', 'style'),
@@ -1730,7 +1839,11 @@ def fill_name_dropdown(value):
      Output('dd_connection_aggregate', 'style'),
      Output('checklist_annotate', 'style'),
      Output('div_input_gridColumn_all', 'style'),
-     Output('div_input_gridRow_all', 'style')],
+     Output('div_input_gridRow_all', 'style'),
+     Output('label_component', 'style'),
+     Output('dd_component', 'style'),
+     Output('label_metric', 'style'),
+     Output('dd_metric', 'style')],  # 30
     [Input('store_active_graph', 'data'),
      Input('store_dashboard_config', 'data')],
     [State('store_loaded_experiment', 'data')]
@@ -1756,6 +1869,7 @@ def toggle_settings_visibility(active_graph, store_dashboard_config, code):  # n
     dd_connection_aggregate = {22, 23}
     checklist_annotate = {24}
     div_input_grid_column_row = {25, 26}
+    dd_component_metric = {27, 28, 29, 30}
 
     to_show = set()
 
@@ -1793,6 +1907,9 @@ def toggle_settings_visibility(active_graph, store_dashboard_config, code):  # n
                 elif graph['preset'] == 'heatmap_total_time':
                     to_show |= dd_connection_aggregate | dd_graph_colorby
 
+                elif graph['preset'] == 'linechart_monitoring_stream':
+                    to_show |= dd_component_metric | dd_graph_colorby
+
                 # add xaxis dropdown and annotate option for all heatmaps except heatmap_errors and heatmap_warnings
                 if 'heatmap' in graph['preset']:
                     to_show |= dd_graph_xaxis | checklist_annotate
@@ -1818,7 +1935,7 @@ def toggle_settings_visibility(active_graph, store_dashboard_config, code):  # n
                     to_show |= checklist_annotate
 
     # prepare returned styles
-    styles = [dict(display='none')] * 27
+    styles = [dict(display='none')] * 31
     for x in to_show:
         styles[x] = dict()
 
@@ -1864,7 +1981,9 @@ def pre_set_settings(active_graph, store_dashboard_config, code, signal_add_grap
      Output('dd_graph_colorby', 'value'),
      Output('dd_boxpoints', 'value'),
      Output('dd_order', 'value'),
-     Output('checklist_annotate', 'value')],
+     Output('checklist_annotate', 'value'),
+     Output('dd_component', 'value'),
+     Output('dd_metric', 'value')],
     [Input('radio_preset_graph', 'value'),
      Input('signal_pre_settings', 'data')],
     [State('store_dashboard_config', 'data'),
@@ -1891,7 +2010,7 @@ def set_settings(radio_preset_graph, signal_pre_settings, store_dashboard_config
 
         if active_graph:
             if len(active_graph) > 1:  # multiple graphs selected -> set settings to None
-                return (None,) * 12 + ([],)
+                return (None,) * 12 + ([], None, None)
 
             # active graphs configuration from dashboard store or signal_add_graph
             combined_dict = {**signal_add_graph.get('add', dict()), **store_dashboard_config.get(code, dict())}
@@ -1905,7 +2024,8 @@ def set_settings(radio_preset_graph, signal_pre_settings, store_dashboard_config
                     config.get('total_aggregate'), config.get('connection_aggregate'),
                     config.get('graph_type'), config.get('warmup'),
                     config.get('cooldown'), config.get('xaxis'), config.get('colorby'),
-                    config.get('boxpoints'), config.get('order'), checklist_annotate)
+                    config.get('boxpoints'), config.get('order'), checklist_annotate,
+                    config.get('component'), config.get('metric'))
 
     # callback triggered by radio_preset_graph manual change
     elif callback_context == ['radio_preset_graph.value']:
@@ -1917,6 +2037,8 @@ def set_settings(radio_preset_graph, signal_pre_settings, store_dashboard_config
         connection_aggregate = None
         colorby = None
         type = no_update  # noqa: A001
+        component = no_update
+        metric = no_update
 
         if radio_preset_graph in ['heatmap_latency_run', 'heatmap_throughput_run', 'heatmap_timer_run_factor']:
             query_aggregate = 'factor'
@@ -1926,9 +2048,14 @@ def set_settings(radio_preset_graph, signal_pre_settings, store_dashboard_config
             total_aggregate = 'Mean'
             type = 'timer'  # noqa: A001
 
+        elif radio_preset_graph == 'linechart_monitoring_stream':
+            default = Graph()
+            component = default.component
+            metric = default.metric
+
         # return necessary settings for preset graph
         return (type, no_update, query_aggregate, total_aggregate, connection_aggregate, graph_type,
-                no_update, no_update, no_update, colorby, no_update, no_update, no_update)
+                no_update, no_update, no_update, colorby, no_update, no_update, no_update, component, metric)
 
     raise PreventUpdate
 
@@ -1949,14 +2076,16 @@ def set_settings(radio_preset_graph, signal_pre_settings, store_dashboard_config
      Input('dd_order', 'value'),
      Input('table_dbms', 'selected_rows'),
      Input('table_query', 'selected_rows'),
-     Input('checklist_annotate', 'value')],
+     Input('checklist_annotate', 'value'),
+     Input('dd_component', 'value'),
+     Input('dd_metric', 'value')],
     [State('table_dbms', 'data'),
      State('table_query', 'data'),
      State('radio_preset_graph', 'value')]
 )
 def process_settings_input(type, name, query_aggregate, total_aggregate, connection_aggregate, graph_type, graph_xaxis,  # noqa: A002, C901
                            graph_color, warmup, cooldown, boxpoints, order, connections_selected_rows,
-                           query_selected_rows, checklist_annotate, connections_table_data,
+                           query_selected_rows, checklist_annotate, component, metric, connections_table_data,
                            query_table_data, radio_preset_graph):
     """
     Process settings input and forward it to update_store using signal_update_settings.
@@ -1984,6 +2113,8 @@ def process_settings_input(type, name, query_aggregate, total_aggregate, connect
                 xaxis=graph_xaxis,
                 type=type,
             )
+            if radio_preset_graph == 'linechart_monitoring_stream':
+                store_data.update(component=component, metric=metric)
         else:
             logging.debug('PreventUpdate')
             raise PreventUpdate
@@ -2043,6 +2174,12 @@ def process_settings_input(type, name, query_aggregate, total_aggregate, connect
 
         elif callback_context == ['checklist_annotate.value']:
             store_data['annotated'] = 'annotate' in checklist_annotate
+
+        elif callback_context == ['dd_component.value']:
+            store_data['component'] = component
+
+        elif callback_context == ['dd_metric.value']:
+            store_data['metric'] = metric
 
     return store_data
 
