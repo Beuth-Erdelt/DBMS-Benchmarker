@@ -41,6 +41,7 @@ TABLE_TYPES = ['Table Measures', 'Table Statistics']
 PRESETS = ['heatmap_errors', 'heatmap_warnings', 'heatmap_result_set_size', 'heatmap_total_time',
            'heatmap_latency_run', 'heatmap_throughput_run', 'heatmap_timer_run_factor', 'barchart_run_drill',
            'barchart_ingestion_time']
+STREAM = 'linechart_monitoring_stream'
 
 
 def triggered(*prop_ids):
@@ -414,6 +415,137 @@ class GraphTest(DashboardTestCase):
         self.assertIn('run_drilldown', d.Graph(graph_type='Preset', preset='barchart_run_drill', type='timer').construct_title())
 
 
+class MonitoringStreamTest(DashboardTestCase):
+    """Monitoring metrics over the time of a phase (issue #59)."""
+
+    METRICS = {'total_cpu_util': {'type': 'cluster', 'metric': 'gauge', 'title': 'CPU Utilization [CPUs]'},
+               'total_network_rx': {'type': 'cluster', 'metric': 'counter', 'title': 'Net Rx [MiB]'},
+               'cache_hits': {'type': 'application', 'metric': 'gauge', 'title': 'Buffer Hits'}}
+
+    def setUp(self):
+        self.addCleanup(d.read_result_folder, self.results)
+        self.start()
+
+    def start(self, anonymize=False, shared=False):
+        """Loads the experiment with monitoring; shared: all connections are clients of the same DBMS."""
+        d.read_result_folder(self.results, anonymize=anonymize)
+        e = d.load_experiment(CODE)
+        for name in self.connections:
+            data = e.benchmarks.dbms[name].connectiondata
+            data['monitoring'] = {'prometheus_url': 'x', 'metrics': self.METRICS}
+            data.pop('orig_name', None)
+            if shared:
+                data['orig_name'] = 'origin'
+        self.origins = ['origin'] if shared else self.connections
+        return e
+
+    def write(self, component, metric, *columns, end=''):
+        path = f'{self.results}/{CODE}/query_{component}_metric_{metric}{end}.csv'
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+        pd.DataFrame(dict(zip(self.origins, columns))).to_csv(path, index=False)
+
+    def stream(self, **kwargs):
+        widget, df = self.graph(graph_type='Preset', preset=STREAM, **kwargs).render(CODE, 'session', 0)
+        return widget.figure, df
+
+    def test_lines(self):
+        self.write('benchmarking', 'total_cpu_util', [1, None, 3], [4, 5, None])
+        fig, df = self.stream()
+        self.assertEqual([t.name for t in fig.data], self.connections[:2])
+        self.assertEqual(list(fig.data[0].x), [0, 1, 2])
+        self.assertEqual(df[self.connections[1]].tolist()[:2], [4, 5])
+        self.assertTrue(pd.isna(fig.data[0].y[1]))  # a gap
+        self.assertEqual(fig.layout.title.text,
+                         f'benchmarking - CPU Utilization [CPUs] | #connections: {len(self.connections)}')
+        fig, df = self.stream(connection_ids=self.connections[1:2])
+        self.assertEqual(list(df.columns), self.connections[1:2])
+
+    def test_missing_value_of_a_single_connection(self):
+        self.origins = self.connections[:1]
+        path = f'{self.results}/{CODE}/query_benchmarking_metric_total_cpu_util.csv'
+        self.write('benchmarking', 'total_cpu_util', [1])
+        for empty in ['""', '']:
+            with open(path, 'w') as f:
+                f.write(f'{self.connections[0]}\n1\n{empty}\n3\n')
+            with self.subTest(empty=empty):
+                _, df = self.stream()
+                self.assertEqual(df.iloc[:, 0].fillna(-1).tolist(), [1, -1, 3])
+
+    def test_counter(self):
+        """A counter starts at 0, a restart does not count."""
+        self.write('loading', 'total_network_rx', [None, 100, 107, None, 2, 5], [7, 7, 7, 7, 7, 7])
+        fig, df = self.stream(component='loading', metric='total_network_rx')
+        self.assertEqual(df[self.connections[0]].fillna(-1).tolist(), [-1, 0, 7, -1, 7, 10])
+        self.assertEqual(df[self.connections[1]].tolist(), [0] * 6)
+        self.assertEqual(fig.layout.yaxis.title.text, 'Increase since start')
+
+    def test_colors(self):
+        self.write('benchmarking', 'total_cpu_util', *[[1, 2]] * len(self.connections))
+        groups = {'A': self.connections, 'B': []}
+        with mock.patch.object(d, 'get_connections_by_filter', return_value=groups):
+            fig, _ = self.stream(colorby='Node')
+        self.assertEqual({t.name for t in fig.data}, {'A'})
+        self.assertEqual(sum(t.showlegend for t in fig.data), 1)
+        self.assertEqual([t.hovertext for t in fig.data], self.connections)
+        self.assertEqual(fig.layout.legend.title.text, 'Node')
+
+    def test_parallel_clients_share_a_line(self):
+        self.start(shared=True)
+        self.write('benchmarking', 'total_cpu_util', [1, 2])
+        for selected in [[], self.connections[:1], self.connections]:
+            with self.subTest(selected=selected):
+                self.assertEqual(list(self.stream(connection_ids=selected)[1].columns), ['origin'])
+        e = self.start(anonymize=True, shared=True)
+        first = e.anonymize_dbms(self.connections[0])
+        fig, df = self.stream()
+        self.assertEqual(list(df.columns), [f'{first} (+{len(self.connections) - 1})'])
+        self.assertEqual(fig.data[0].name, df.columns[0])
+
+    def test_no_data(self):
+        self.write('benchmarking', 'total_cpu_util', [None, None], [None, None])
+        for settings in [dict(), dict(component='loading'), dict(metric='unknown'), dict(component=None, metric=None)]:
+            with self.subTest(**settings):
+                fig, df = self.stream(**settings)
+                self.assertTrue(df.empty)
+                self.assertIn('No monitoring data', fig.layout.annotations[0].text)
+
+    def test_options(self):
+        with self.assertRaises(PreventUpdate):
+            d.fill_monitoring_dropdowns(None, None)
+        # the recorded experiment has a phase stream without values
+        phases, metrics = d.fill_monitoring_dropdowns(CODE, 'benchmarking')
+        self.assertEqual([o['value'] for o in phases], ['stream'])
+        self.assertEqual([o['disabled'] for o in metrics], [True])
+        self.write('tikvbenchmarking', 'total_cpu_util', [1])
+        self.write('loading', 'total_cpu_util', [None])
+        self.write('loading', 'total_network_rx', [1])
+        self.write('benchmarking', 'cache_hits', [1])
+        self.write('benchmarking', 'cache_hits', [1], end='_' + self.connections[0])
+        self.write('1', 'total_cpu_util', [1])
+        phases, metrics = d.fill_monitoring_dropdowns(CODE, 'loading')
+        self.assertEqual([o['value'] for o in phases], ['benchmarking', 'stream', 'loading', 'tikvbenchmarking'])
+        self.assertEqual([(o['value'], o['disabled']) for o in metrics],
+                         [('total_network_rx', False), ('cache_hits', True), ('total_cpu_util', True)])
+        self.assertEqual(metrics[2]['label'], 'CPU Utilization [CPUs] (no data)')
+
+    def test_anonymized(self):
+        """What belongs to a certain DBMS is neither offered nor shown."""
+        e = self.start(anonymize=True)
+        for component, metric in [('benchmarking', 'total_cpu_util'), ('benchmarking', 'cache_hits'),
+                                  ('tikvbenchmarking', 'total_cpu_util')]:
+            self.write(component, metric, [1, 2], [3, 4])
+        phases, metrics = d.fill_monitoring_dropdowns(CODE, 'benchmarking')
+        self.assertEqual([o['value'] for o in phases], ['benchmarking', 'stream'])
+        self.assertEqual([o['value'] for o in metrics], ['total_cpu_util'])
+        self.assertTrue(self.stream(metric='cache_hits')[1].empty)
+        self.assertTrue(self.stream(component='tikvbenchmarking')[1].empty)
+        fig, df = self.stream()
+        self.assertEqual(list(df.columns), e.anonymize_dbms(self.connections[:2]))
+        text = json.dumps(fig, cls=PlotlyJSONEncoder)
+        for name in self.connections:
+            self.assertNotIn(name, text)
+
+
 class ExperimentSelectionTest(DashboardTestCase):
 
     def table(self):
@@ -536,11 +668,11 @@ class SettingsMenuTest(DashboardTestCase):
     def shown(self, *graphs):
         config = {CODE: {str(i): g for i, g in enumerate(graphs)}}
         styles = d.toggle_settings_visibility(list(range(len(graphs))), config, CODE)
-        self.assertEqual(len(styles), 27)
+        self.assertEqual(len(styles), 31)
         return {i for i, style in enumerate(styles) if style != {'display': 'none'}}
 
     def test_visible_settings(self):
-        self.assertEqual(d.toggle_settings_visibility([], {}, CODE), [{'display': 'none'}] * 27)
+        self.assertEqual(d.toggle_settings_visibility([], {}, CODE), [{'display': 'none'}] * 31)
         self.assertIn(25, self.shown({}, {}))
         self.assertIn(17, self.shown({'graph_type': 'Boxplot'}))
         self.assertIn(19, self.shown({'graph_type': 'Bar Chart'}))
@@ -553,7 +685,11 @@ class SettingsMenuTest(DashboardTestCase):
                     annotate = 'heatmap' in preset and preset not in ['heatmap_errors', 'heatmap_warnings']
                     self.assertEqual(24 in visible, annotate)
                     self.assertEqual(19 in visible, 'barchart' in preset)
+                    self.assertNotIn(28, visible)
         self.assertNotIn(7, self.shown({'graph_type': 'Preset', 'preset': 'barchart_run_drill', 'query_id': 1}))
+        # graph type, color by, presets, phase and metric
+        self.assertEqual(self.shown({'graph_type': 'Preset', 'preset': STREAM, 'query_id': None}),
+                         {9, 10, 15, 16, 21, 27, 28, 29, 30})
 
     def test_settings_of_the_active_graph(self):
         graph = d.Graph(type='timer', name='run', graph_type='Heatmap', annotated=True).__dict__
@@ -565,8 +701,8 @@ class SettingsMenuTest(DashboardTestCase):
         with triggered('radio_preset_graph.value', 'signal_pre_settings.data'):
             values = d.set_settings(None, 1, config, CODE, [0], {})
             self.assertEqual(values[:2], ('timer', 'run'))
-            self.assertEqual(values[-1], ['annotate'])
-            self.assertEqual(d.set_settings(None, 1, config, CODE, [0, 1], {}), (None,) * 12 + ([],))
+            self.assertEqual(values[-3:], (['annotate'], 'benchmarking', 'total_cpu_util'))
+            self.assertEqual(d.set_settings(None, 1, config, CODE, [0, 1], {}), (None,) * 12 + ([], None, None))
             with self.assertRaises(PreventUpdate):
                 d.set_settings(None, 1, config, CODE, [], {})
         with triggered('radio_preset_graph.value'):
@@ -577,13 +713,16 @@ class SettingsMenuTest(DashboardTestCase):
                     values = d.set_settings(preset, 1, config, CODE, [0], {})
                     self.assertEqual(values[2:4], (query_aggregate, total_aggregate))
                     self.assertEqual(values[5], 'Preset')
+                    self.assertEqual(values[-2:], (d.no_update, d.no_update))
+            values = d.set_settings(STREAM, 1, config, CODE, [0], {})
+            self.assertEqual(values[-2:], ('benchmarking', 'total_cpu_util'))
         with triggered('signal_pre_settings.data'), self.assertRaises(PreventUpdate):
             d.set_settings(None, 1, config, CODE, [0], {})
 
     def settings_input(self, prop_ids, **values):
         names = ['type', 'name', 'query_aggregate', 'total_aggregate', 'connection_aggregate', 'graph_type',
                  'xaxis', 'colorby', 'warmup', 'cooldown', 'boxpoints', 'order', 'connection_rows', 'query_rows',
-                 'annotate']
+                 'annotate', 'component', 'metric']
         tables = ([{'id': c} for c in self.connections], [{'numQuery': q} for q in self.queries])
         with triggered(*([prop_ids] if isinstance(prop_ids, str) else prop_ids)):
             return d.process_settings_input(*[values.get(n) for n in names], *tables, values.get('preset'))
@@ -606,7 +745,9 @@ class SettingsMenuTest(DashboardTestCase):
                   {'connection_ids': [self.connections[1]], 'connection_indices': [1]}),
                  ('table_query.selected_rows', dict(query_rows=[0]), {'query_id': self.queries[0], 'query_index': [0]}),
                  ('table_query.selected_rows', dict(query_rows=[]), {'query_id': None, 'query_index': []}),
-                 ('checklist_annotate.value', dict(annotate=['annotate']), {'annotated': True})]
+                 ('checklist_annotate.value', dict(annotate=['annotate']), {'annotated': True}),
+                 ('dd_component.value', dict(component='loading'), {'component': 'loading'}),
+                 ('dd_metric.value', dict(metric='total_network_rx'), {'metric': 'total_network_rx'})]
         for prop_id, values, expected in cases:
             with self.subTest(prop=prop_id, values=values):
                 self.assertEqual(self.settings_input(prop_id, **values), expected)
@@ -615,6 +756,11 @@ class SettingsMenuTest(DashboardTestCase):
         found = self.settings_input(['radio_preset_graph.value', 'dd_graph_type.value'], preset='heatmap_errors',
                                     graph_type='Preset')
         self.assertEqual((found['preset'], found['graph_type']), ('heatmap_errors', 'Preset'))
+        self.assertNotIn('component', found)
+        found = self.settings_input(['dd_component.value', 'dd_metric.value'], preset=STREAM, graph_type='Preset',
+                                    component='benchmarking', metric='total_cpu_util')
+        self.assertEqual((found['preset'], found['component'], found['metric']),
+                         (STREAM, 'benchmarking', 'total_cpu_util'))
         # activating a graph sets all settings at once: nothing to store
         with self.assertRaises(PreventUpdate):
             self.settings_input([f'p{i}.value' for i in range(15)])

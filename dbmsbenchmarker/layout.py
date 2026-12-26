@@ -333,7 +333,8 @@ def serve_layout(preview) -> html.Div:
                             dict(label='Heatmap Throughput Run', value='heatmap_throughput_run'),
                             dict(label='Heatmap Timer Run Factor', value='heatmap_timer_run_factor'),
                             dict(label='Bar Chart Run drill-down', value='barchart_run_drill'),
-                            dict(label='Bar Chart Ingestion Time', value='barchart_ingestion_time')
+                            dict(label='Bar Chart Ingestion Time', value='barchart_ingestion_time'),
+                            dict(label='Line Chart Monitoring Stream', value='linechart_monitoring_stream')
                         ]
                     )
                 ]
@@ -356,6 +357,18 @@ def serve_layout(preview) -> html.Div:
                     html.Label('Name', id='label_name'),
                     dcc.Dropdown(
                         id='dd_name',
+                    ),
+
+                    html.Label('Phase', id='label_component'),
+                    dcc.Dropdown(
+                        id='dd_component',
+                        clearable=False
+                    ),
+
+                    html.Label('Name', id='label_metric'),
+                    dcc.Dropdown(
+                        id='dd_metric',
+                        clearable=False
                     ),
 
                     html.Label('Aggregate Run', id='label_query_aggregate'),
