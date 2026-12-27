@@ -122,9 +122,9 @@ return the same with both modes; a test compares them.
 
 ## Risks
 
-- **Two versions:** the dashboard pod updates DBMSBenchmarker with `git pull`, but the summary uses
-  the version installed locally. Bexhoma may use `-e basic` only after the required version of
-  `dbmsbenchmarker` is raised.
+- **Two versions:** the dashboard pod uses the version built into its image (a fixed tag), the summary
+  uses the version installed locally. Bexhoma may use `-e basic` only after the required version of
+  `dbmsbenchmarker` is raised and the image is built with it.
 - **Old result folders** have no Parquet files and must stay readable.
 - **`queries.config`** is rewritten by `read` when the config is loaded, not by the evaluation, so
   `-e basic` keeps this.
