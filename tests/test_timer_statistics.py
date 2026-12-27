@@ -77,11 +77,12 @@ class TimerStatisticsTest(unittest.TestCase):
         self.assertTrue(statistics.of_query(7, 'run').empty)
         self.assertTrue(evaluator.TimerStatistics({'query': {}}).of_query(1, 'run').empty)
 
-    def test_geo_leaves_out_a_run_that_one_connection_misses(self):
-        # today's definition, see issue #354: only run 1 and 3 of query 2 have values of all connections
+    def test_geo_uses_the_values_of_each_connection(self):
+        # run 2 misses at A only, B keeps it (issue #354)
         statistics = evaluator.TimerStatistics(evaluation_of({2: {'A': [1.0, 0.0, 4.0], 'B': [2.0, 9.0, 8.0]}}))
-        self.assertAlmostEqual(statistics.of_query(2, 'run').loc['B', 'Geo'], 4.0)
-        # without A, all runs of B count
+        self.assertAlmostEqual(statistics.of_query(2, 'run').loc['A', 'Geo'], 2.0)
+        self.assertAlmostEqual(statistics.of_query(2, 'run').loc['B', 'Geo'], 144 ** (1 / 3))
+        # the same without A
         self.assertAlmostEqual(statistics.of_query(2, 'run', ['B']).loc['B', 'Geo'], 144 ** (1 / 3))
 
     def test_result_can_be_changed(self):
@@ -117,6 +118,14 @@ class InspectorStatisticsTest(unittest.TestCase):
         df = self.evaluate.get_aggregated_query_statistics(name='run', query_aggregate='factor')
         self.assertEqual(df['Q1'].tolist(), [1.0, 1.3333, 3.3333])
         self.assertEqual(df['Q4'].tolist(), [5.0, 1.0, 23.3333])
+
+    def test_total_geo_uses_the_values_of_each_connection(self):
+        # B has no time at query 2, A keeps its time (issue #354)
+        evaluate = inspector_of(evaluation_of({1: {'A': [2.0], 'B': [3.0]}, 2: {'A': [8.0], 'B': [0.0]}}), [1, 2])
+        for base in ('Mean', 'Median'):
+            df = evaluate.get_aggregated_experiment_statistics(query_aggregate=base, total_aggregate='Geo')
+            self.assertAlmostEqual(df.loc['A', 'total_timer_run'], 4.0)
+            self.assertAlmostEqual(df.loc['B', 'total_timer_run'], 3.0)
 
     def test_only_connections_present_at_every_query(self):
         evaluate = inspector_of(self.evaluation, successful=[1, 3])

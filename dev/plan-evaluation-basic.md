@@ -1,6 +1,6 @@
 # Plan: smaller and faster evaluation of DBMSBenchmarker (`-e basic`, Parquet)
 
-Status: steps 1 and 2 **implemented** (2026-12-27), the others planned. All steps are in this repository, except
+Status: steps 1 and 2 **implemented** (2026-12-27), `Geo` (D4, #354) **implemented** (2026-12-28), the others planned. All steps are in this repository, except
 that bexhoma then has to use the new mode. Issues: see [Steps](#steps).
 
 ## Goal
@@ -94,7 +94,7 @@ the three folders take 7-22 KB.
 | D1 | Name of the mode | `-e basic`; `yes` and `no` keep their meaning |
 | D2 | Remove `evaluation.dict` from `-e yes`, too? | Yes. No reader was found; bexhoma's RO-Crate export describes it if it exists |
 | D3 | Start and end times of all connections are repeated in each connection (2.4 of 4.2 MB with 183 connections). Store only the own ones? | Yes, in both modes, still below the name of the connection, so readers do not change |
-| D4 | `Geo` leaves out a run for all connections if one of them misses it; mean and median do not | Use the values of each connection. This changes numbers, so it is an issue of its own |
+| D4 | `Geo` leaves out a run for all connections if one of them misses it; mean and median do not | Decided: the values of each connection. This changes numbers, so it is an issue of its own |
 
 ## Steps
 
@@ -110,7 +110,9 @@ the three folders take 7-22 KB.
 statistics, computed at first use and kept. Compared with the inspector on the three folders
 (43,000 values, timers `run` and `execution`), the groupby gives the same values except:
 - `factor`: the library rounds to 4 digits. The groupby has to do the same.
-- `Geo` with missing runs (D4), seen in 1791684371 only. Step 1 keeps today's values.
+- `Geo` with missing runs (D4), seen in 1791684371 only. Step 1 keeps the values, #354 changes them:
+  338 of 1,074 rows of the timers `run` and `execution` there. The totals over queries do not change in the
+  three folders.
 
 **Step 2.** `get_total_timer_factors()` takes the factors from the timers (`timer.factors()`), not from
 step 1: they have another definition (2 digits, a failed run counts as 0 in the mean, no warmup). The

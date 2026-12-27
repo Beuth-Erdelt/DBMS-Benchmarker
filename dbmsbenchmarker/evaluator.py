@@ -131,14 +131,15 @@ def geometric_means_of_columns(df):
     """
     Geometric mean of each column of a dataframe, by the mean of the logarithms.
 
+    A missing value (NaN) is left out in its own column only.
+
     :param df: Dataframe of numbers
-    :return: Numpy array, one value per column; 0 for a column with a 0, NaN for a column with a NaN or negative value, and for all columns if there is no row
+    :return: Numpy array, one value per column; 0 for a column with a 0, NaN for a column with a negative value or without any value
     """
     values = np.asarray(df, dtype=float)
-    if values.shape[0] == 0:
-        return np.full(values.shape[1:], np.nan)
+    present = ~np.isnan(values)
     with np.errstate(divide='ignore', invalid='ignore'):
-        return np.exp(np.mean(np.log(values), axis=0))
+        return np.exp(np.sum(np.log(values), axis=0, where=present) / present.sum(axis=0))
 
 
 def find_non_serializable(obj, path=""):
@@ -638,7 +639,7 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     Appends statistics of the measures of each row (connection) as columns.
 
     A value 0 counts as missing. With ``drop_nan``, a column (run) in which a value is missing is left out for all
-    rows. The statistics are n, Mean, Std Dev (population), cv [%], Median, iqr, qcod [%], Min, Max, Range, Geo
+    rows; without, all statistics of a row use the values the row has. The statistics are n, Mean, Std Dev (population), cv [%], Median, iqr, qcod [%], Min, Max, Range, Geo
     (geometric mean of the values > 0), 1st, Last (the first and last value), Sum, P25, P75, P90, P95.
 
     :param dataframe: DataFrame, one row per connection, one column per measure
@@ -667,8 +668,7 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     stat_first = df.bfill().iloc[0]
     stat_last = df.ffill().iloc[-1]
     stat_sum = df.sum()
-    # remove 0 and nan
-    stat_geo = geometric_means_of_columns(df.replace(0., np.nan).dropna())
+    stat_geo = geometric_means_of_columns(df)
     stat_n = df.count(axis=0).array
     df.loc['n']= stat_n
     df.loc['Mean']= stat_mean
@@ -699,20 +699,18 @@ class TimerStatistics():
     The statistics of all timers, queries and connections of an evaluation, computed together.
 
     The values are those of ``addStatistics(dfMeasuresQ(...), drop_nan=False, drop_measures=True)``, but
-    addStatistics() is called once for all rows of the same kind instead of once per query and timer. Only ``Geo``
-    depends on the other connections of a query: a run that one connection misses is left out for all of them. It is
-    therefore computed per query if a run is missing.
+    addStatistics() is called once for all rows of the same kind instead of once per query and timer. This is
+    possible because no statistic of a connection depends on the other connections of the query.
 
     :param evaluation: Dict of an evaluation; the statistics do not follow later changes of it
     """
 
     def __init__(self, evaluation):
         self.evaluation = evaluation
-        self._measures = {}
+        self._connections = {}
         self._statistics = {}
-        self._incomplete = set()
         self.columns = None
-        keys_by_runs = {}
+        measures_by_runs = {}
         for query, section in evaluation['query'].items():
             for timer, parts in section.get('benchmarks', {}).items():
                 connections = list(parts['benchmarks'])
@@ -720,15 +718,19 @@ class TimerStatistics():
                     continue
                 values = np.array([list(runs.values()) for runs in parts['benchmarks'].values()], dtype=float)
                 key = (str(query), timer)
-                self._measures[key] = (connections, values)
-                keys_by_runs.setdefault(values.shape[1], []).append(key)
-        for num_runs, keys in keys_by_runs.items():
+                self._connections[key] = connections
+                measures_by_runs.setdefault(values.shape[1], {})[key] = values
+        for num_runs, measures_by_key in measures_by_runs.items():
             if num_runs > 0:
-                self._compute(keys)
+                self._compute(measures_by_key)
 
-    def _compute(self, keys):
-        """Statistics of the queries and timers that have the same number of runs."""
-        measures = np.vstack([self._measures[key][1] for key in keys])
+    def _compute(self, measures_by_key):
+        """
+        Statistics of the queries and timers that have the same number of runs.
+
+        :param measures_by_key: Dict, (query, timer) to array of measures, one row per connection
+        """
+        measures = np.vstack(list(measures_by_key.values()))
         # 0 counts as missing, see addStatistics()
         complete = ~(np.isnan(measures) | (measures == 0)).any(axis=1)
         statistics = None
@@ -742,11 +744,9 @@ class TimerStatistics():
                 statistics = np.empty((len(measures), len(df.columns)))
             statistics[rows] = df.to_numpy(dtype=float)
         begin = 0
-        for key in keys:
-            end = begin + len(self._measures[key][0])
+        for key, values in measures_by_key.items():
+            end = begin + len(values)
             self._statistics[key] = statistics[begin:end]
-            if not complete[begin:end].all():
-                self._incomplete.add(key)
             begin = end
 
     def of_query(self, query, timer, connections=()):
@@ -761,16 +761,12 @@ class TimerStatistics():
         key = (str(query), timer)
         if key not in self._statistics:
             return pd.DataFrame()
-        names, measures = self._measures[key]
+        names = self._connections[key]
         rows = [i for i, name in enumerate(names) if len(connections) == 0 or name in connections]
         if len(rows) == 0:
             return pd.DataFrame()
-        df = pd.DataFrame(self._statistics[key][rows], index=pd.Index([names[i] for i in rows], name='DBMS'),
-                          columns=self.columns)
-        if key in self._incomplete:
-            runs = pd.DataFrame(measures[rows].T)
-            df['Geo'] = geometric_means_of_columns(runs.replace(0., np.nan).dropna())
-        return df
+        return pd.DataFrame(self._statistics[key][rows], index=pd.Index([names[i] for i in rows], name='DBMS'),
+                            columns=self.columns)
 
 
 def dfStatisticsQ(query, timer, warmup=0, cooldown=0):
