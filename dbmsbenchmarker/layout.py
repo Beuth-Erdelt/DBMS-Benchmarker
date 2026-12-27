@@ -22,14 +22,23 @@ import dash_daq as daq
 import uuid
 
 
+def preview_table(preview):
+    """
+    :param preview: The preview DataFrame of all available experiments in result path.
+    :return: DataFrame for the table of experiments: the code as a column, and as id of the row
+    """
+    preview = preview.reset_index().rename(columns={'index': 'code'})
+    preview['id'] = preview['code']
+    return preview
+
+
 def serve_layout(preview) -> html.Div:
     """
     :param preview: The preview DataFrame of all available experiments in result path.
     :return: App layout
     """
 
-    preview = preview.reset_index().rename(columns={'index': 'code'})
-    preview['id'] = preview['code']
+    preview = preview_table(preview)
 
     stores = html.Div([
 
@@ -64,6 +73,9 @@ def serve_layout(preview) -> html.Div:
             id='experiment_overlay_content',
             children=[
                 html.H5('Select Experiment'),
+                # reading a folder of many experiments takes some seconds
+                dcc.Loading(html.Button('Reload', id='btn_reload_experiments', style=dict(marginBottom='10px')),
+                            target_components={'table_experiment_preview': 'data'}),
                 dash_table.DataTable(id='table_experiment_preview',
                                      sort_action="native",
                                      row_selectable='single',
@@ -321,7 +333,8 @@ def serve_layout(preview) -> html.Div:
                             dict(label='Heatmap Throughput Run', value='heatmap_throughput_run'),
                             dict(label='Heatmap Timer Run Factor', value='heatmap_timer_run_factor'),
                             dict(label='Bar Chart Run drill-down', value='barchart_run_drill'),
-                            dict(label='Bar Chart Ingestion Time', value='barchart_ingestion_time')
+                            dict(label='Bar Chart Ingestion Time', value='barchart_ingestion_time'),
+                            dict(label='Line Chart Monitoring Stream', value='linechart_monitoring_stream')
                         ]
                     )
                 ]
@@ -344,6 +357,18 @@ def serve_layout(preview) -> html.Div:
                     html.Label('Name', id='label_name'),
                     dcc.Dropdown(
                         id='dd_name',
+                    ),
+
+                    html.Label('Phase', id='label_component'),
+                    dcc.Dropdown(
+                        id='dd_component',
+                        clearable=False
+                    ),
+
+                    html.Label('Name', id='label_metric'),
+                    dcc.Dropdown(
+                        id='dd_metric',
+                        clearable=False
                     ),
 
                     html.Label('Aggregate Run', id='label_query_aggregate'),

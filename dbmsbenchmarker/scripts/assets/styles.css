@@ -188,7 +188,11 @@ body {
   transition: margin-right .1s;
   padding: 0px 20px 0px 20px;
 }
+/* A cell only holds the place of a graph, the graph itself is the item of the grid */
 #graph_grid > div {
+    display: contents;
+}
+#graph_grid > div > div {
     box-shadow: 2px 2px 2px lightgrey;
     background-color: #f9f9f9;
     padding: 10px;
@@ -216,16 +220,35 @@ body {
   z-index: 1;
   bottom: 0;
 }
-input[type="number"].input_size {
-  padding:1px 1px 1px 5px;
-  height:30px;
-  width: 40px;
+/* Dash puts the class on a container of the number field and its two stepper buttons */
+.dash-input-container.input_size {
+  box-sizing: border-box;
+  height: 30px;
+  width: 64px;
+}
+.input_size .dash-input-element {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  width: 0;
+  height: 100%;
+  min-width: 0;
+  padding: 1px;
+  text-align: center;
+}
+/* Dash hides the buttons of fields narrower than 100px */
+.input_size .dash-input-stepper {
+  display: flex;
+  box-sizing: border-box;
+  flex: 0 0 18px;
+  min-width: 0;
+  width: 18px;
+  padding: 0;
 }
 .input_gridRow{
   right: 175px;
 }
 .input_gridColumn{
-  right: 215px;
+  right: 243px;
 }
 .checklist_active{
   right:54px;

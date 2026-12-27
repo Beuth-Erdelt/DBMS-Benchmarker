@@ -40,7 +40,13 @@ templates_path = ['_templates']
 
 #html_theme = 'bizstyle'
 html_theme = 'sphinx_rtd_theme'
+html_theme_options = {
+    'style_nav_header_background': '#FFFFFF',
+}
 html_static_path = ['_static']
+html_css_files = ['custom.css']
+html_logo = 'logo/dbmsbenchmarker-icon.svg'
+html_favicon = 'logo/favicon.ico'
 
 # -- Options for EPUB output
 epub_show_urls = 'footnote'

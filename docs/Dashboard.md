@@ -33,7 +33,7 @@ options:
 
 Options:
 * `--result-folder`: Path of a local folder containing result folders. This parameter is the same as for `benchmark.py`
-* `--anonymize`: If this flag is set, all DBMS are anonymized following the parameters in their [configuration](Options.html#connection-file).
+* `--anonymize`: If this flag is set, all DBMS are anonymized following the parameters in their [configuration](Options.html#connection-file). Without an alias they are called DBMS A, DBMS B, ... per experiment. The info windows replace the names of connections and docker images and hide what tells the DBMS otherwise (version, docker image, arguments and parameters of the DBMS, SQL per DBMS, init script).
 * `--user`, `--password`: The dashboard asks for this user name and password.
 * `--host`: The dashboard listens on `127.0.0.1` and is reachable from this machine only. With `--host 0.0.0.0` it is reachable from other machines, e.g. in a container; without `--user` and `--password`, everyone who can reach it sees the results, and the dashboard warns about that. `--debug` is refused with a host other than a loopback address, since the debugger runs code that the browser sends.
 
@@ -45,8 +45,13 @@ You will be shown a list of experiments available at the path you have provided.
 Select one experiment.
 Optionally you can activate to have some default panels that will be included at start.
 
-The dashboard holds one experiment at a time, shared by all browser sessions.
-If two people look at different experiments, each selection replaces the other's experiment and it is loaded again.
+Browser sessions can look at different experiments at the same time.
+The dashboard keeps the five experiments used last in memory.
+An experiment that has been evaluated again since then is read again.
+
+The list is read when the dashboard starts.
+`Reload` reads the result folder again, so new experiments appear without a restart.
+Select an experiment afterwards.
 
 ## Concept
 
@@ -95,6 +100,25 @@ There are also some preset graphs
 * Heatmap Timer Run Factor
 * Bar Chart Run drill-down
 * Bar Chart Ingestion Time
+* Line Chart [Monitoring Stream](#monitoring-stream)
+
+#### Monitoring Stream
+
+This preset shows a hardware metric per second over a whole phase of the experiment, from its first to its last second.
+In the settings you select the
+
+* **Phase**: `benchmarking` and `loading` are the DBMS in these phases, `benchmarker`, `loader` and `datagenerator` are the components that drive it.
+  Some DBMS have further components, e.g. `workerbenchmarking`
+* **Name**: the metric. Metrics without a value in the phase are marked and cannot be selected
+* **Color by**: a property that groups the connections
+
+Please note
+
+* The metrics are measured per DBMS. Parallel clients of the same DBMS (connections with the same `orig_name`) share a line
+* Counters, e.g. network traffic, are shown as the increase since the start of the phase. A drop of a counter, e.g. at a restart of the DBMS, does not count
+* A second without a value is a gap in the line
+* The files `query_<phase>_metric_<name>.csv` in the result folder contain the data
+* With `--anonymize`, components and metrics that belong to a certain DBMS are not available
 
 
 ## Menu
@@ -130,6 +154,9 @@ In the settings panel you can select the
 
 * [Kind of measure](#data) you want to inspect (kind, name)
 * [Type](#graph-panels) of plot (graph type, x-axis, annotate)
+* **Color by**: a property that groups the connections, e.g. DBMS or node.
+  In a bar chart with the connections on the x-axis, the bars have the color of their group; several queries of a connection are shown from strong to pale
+* **Sort**: order of the bars of a bar chart
 * [Aggregation functions](Concept.html#aggregation-functions).
   The order of aggregation is
   1. Query (run dimension)
