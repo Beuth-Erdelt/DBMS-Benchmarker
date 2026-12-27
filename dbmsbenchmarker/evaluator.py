@@ -17,6 +17,8 @@
 """
 import pandas as pd
 import json
+import re
+from os import listdir
 from dbmsbenchmarker import tools, monitor, reporter  # noqa: F401
 import datetime
 import sys
@@ -57,15 +59,18 @@ def connection_management_of(connectionmanagement):
     return found
 
 
-def times_of_connection(connectiondata, total):
+def times_of_connection(c, connectiondata, total):
     """
-    The times of a connection: those of the experiment, and of loading in milliseconds (0 if unknown).
+    The times of a connection: its start, end and reconnects, and those of loading in milliseconds (0 if unknown).
 
+    ``total`` holds only the entry of the connection itself, below its name.
+
+    :param c: Name of the connection
     :param connectiondata: Connection data, with timeLoad, timeIngesting, ... in seconds if known
-    :param total: Times of the experiment (protocol['total'])
+    :param total: Start, end and reconnects of all connections (protocol['total'])
     :return: Dict
     """
-    times = {'total': total}
+    times = {'total': {c: total[c]} if c in total else {}}
     for key, name in LOADING_TIMES.items():
         times[name] = connectiondata[key]*1000.0 if key in connectiondata else 0
     times['script_times'] = connectiondata.get("script_times", [])
@@ -175,9 +180,10 @@ class evaluator():
     :param silent: Print no status
     :param skip_component_metrics: Do not collect the monitoring metrics of the components (loading, streaming,
         loader, benchmarker, data generator); only the evaluation notebooks use them
+    :param basic: Leave out what can be computed from the rest: the statistics per timer
     """
     evaluation = {}
-    def __init__(self, benchmarker, load=False, force=False, silent=False, skip_component_metrics=False):
+    def __init__(self, benchmarker, load=False, force=False, silent=False, skip_component_metrics=False, basic=False):
         """
         Construct a new 'evaluator' object.
 
@@ -188,10 +194,12 @@ class evaluator():
             evaluation notebooks (get_loading_metrics()/get_streaming_metrics()/...), not by the core cube;
             skipping them avoids the per-connection recomputation (and its "We already have the metrics..."
             output) for callers that don't need them.
+        :param basic: Reduced evaluation (``-e basic``), see generate()
         :return: returns nothing
         """
         self.benchmarker = benchmarker
         self.skip_component_metrics = skip_component_metrics
+        self.basic = basic
         if force:
             evaluator.evaluation = {}
         # force: another thread may have loaded its evaluation meanwhile
@@ -213,13 +221,16 @@ class evaluator():
         return self.evaluation
     def generate(self):
         """
-        Computes the evaluation of the experiment and writes it to evaluation.json (and evaluation.dict).
+        Computes the evaluation of the experiment and writes it to evaluation.json.
 
         The evaluation holds ``general`` (workload, connection management, monitoring metrics of the components),
         ``dbms`` (per connection: properties, host system, times, prices, hardware averages, metrics over all
         queries) and ``query`` (per query: configuration, measures and statistics of every timer, metrics per
         connection). The benchmark time of a connection counts only the queries that all connections ran
         successfully.
+
+        The reduced evaluation (``basic``) has no statistics per timer. The inspector computes statistics from the
+        measures, so its results are the same.
 
         :return: Dict of the evaluation
         """
@@ -235,8 +246,9 @@ class evaluator():
             if self.benchmarker.dbms[c].connectiondata['active']:
                 evaluation['dbms'][c] = self.dbms_section(c, times, evaluation['general'])
         evaluation['query'] = {}
+        with_hardware = self.queries_with_hardware_metrics()
         for i in range(1, len(self.benchmarker.queries)+1):
-            evaluation['query'][i] = self.query_section(i, evaluation['general'])
+            evaluation['query'][i] = self.query_section(i, evaluation['general'], i in with_hardware)
         for c, metrics in metrics_over_queries(evaluation['query'], successful_queries).items():
             if c in evaluation['dbms']:
                 evaluation['dbms'][c]['metrics'] = metrics
@@ -244,9 +256,6 @@ class evaluator():
         list_nonserializable = find_non_serializable(evaluation)
         if len(list_nonserializable) > 0:
             logger.error(f"Non serializable evaluation: {list_nonserializable}")
-        filename = self.benchmarker.path+'/evaluation.dict'
-        with open(filename, 'w') as f:
-            f.write(str(evaluation))
         filename = self.benchmarker.path+'/evaluation.json'
         with open(filename, 'w') as f:
             # NaN is not valid JSON (JSON.parse, jq): a missing value is written as null
@@ -331,7 +340,7 @@ class evaluator():
             section['hostsystem'] = connectiondata["hostsystem"].copy()
         if "worker" in connectiondata:
             section['worker'] = connectiondata["worker"].copy()
-        section['times'] = times_of_connection(connectiondata, self.benchmarker.protocol['total'])
+        section['times'] = times_of_connection(c, connectiondata, self.benchmarker.protocol['total'])
         section['prices'] = {}
         if c in times:
             section['times']['benchmark_ms'] = times[c]
@@ -370,13 +379,23 @@ class evaluator():
                     df.drop_duplicates(inplace=True) # TODO: Why are there duplicates sometimes?
                     general[part][m] = df.to_dict(orient='index')
         return hardwaremetrics
-    def query_section(self, i, general):
+    def queries_with_hardware_metrics(self):
+        """
+        Numbers of the queries that have files of hardware metrics (``query_<n>_metric_...``) in the result folder.
+
+        :return: Set of numbers, starting at 1
+        """
+        matches = (re.match(r'query_(\d+)_metric_', name) for name in listdir(self.benchmarker.path))
+        return {int(match[1]) for match in matches if match}
+    def query_section(self, i, general, with_hardware=True):
         """
         The part of a query in ``query`` of the evaluation: configuration, errors, warnings, sizes, and if it has
-        successful benchmarks, its durations, metrics per connection, measures and statistics per timer, hardware.
+        successful benchmarks, its durations, metrics per connection, measures and (not in the reduced evaluation)
+        statistics per timer, hardware.
 
         :param i: Number of the query, starting at 1
         :param general: The part ``general`` of the evaluation, gets ``reporting`` of the query configuration
+        :param with_hardware: False if there are no files of hardware metrics of the query; its metrics are empty then
         :return: Dict
         """
         protocol = self.benchmarker.protocol['query'][str(i)]
@@ -425,15 +444,30 @@ class evaluator():
         section['benchmarks'] = {}
         # report per timer
         for timer in self.benchmarker.timers:
-            section['benchmarks'][timer.name] = {}
-            section['benchmarks'][timer.name]['benchmarks'] = self.benchmarker.benchmarksToDataFrame(i, timer).to_dict(orient='index')
-            section['benchmarks'][timer.name]['statistics'] = self.benchmarker.statsToDataFrame(i, timer).to_dict(orient='index')
+            section['benchmarks'][timer.name] = self.timer_section(i, timer)
         # compute hardware metrics per query
-        section['hardwaremetrics'] = {}
+        section['hardwaremetrics'] = self.query_hardware_metrics(i) if with_hardware else {m: {} for m in monitor.metrics.metrics}
+        return section
+    def query_hardware_metrics(self, i):
+        """
+        Hardware metrics of a query, one value per connection and second.
+
+        :param i: Number of the query, starting at 1
+        :return: Dict, metric to dict of connections; a metric without files is empty
+        """
         metricsReporter = monitor.metrics(self.benchmarker)
-        for m in monitor.metrics.metrics:
-            df = metricsReporter.dfHardwareMetrics(i, m)
-            section['hardwaremetrics'][m] = df.to_dict(orient='index')
+        return {m: metricsReporter.dfHardwareMetrics(i, m).to_dict(orient='index') for m in monitor.metrics.metrics}
+    def timer_section(self, i, timer):
+        """
+        Measures of a timer at a query and, not in the reduced evaluation, their statistics.
+
+        :param i: Number of the query, starting at 1
+        :param timer: Timer
+        :return: Dict with ``benchmarks`` and maybe ``statistics``, each connection name to dict
+        """
+        section = {'benchmarks': self.benchmarker.benchmarksToDataFrame(i, timer).to_dict(orient='index')}
+        if not self.basic:
+            section['statistics'] = self.benchmarker.statsToDataFrame(i, timer).to_dict(orient='index')
         return section
     def query_metrics(self, numQuery, c, cm, numRun):
         """

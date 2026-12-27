@@ -35,7 +35,7 @@ How to configure the benchmarker can be illustrated best by looking at the sourc
 `python benchmark.py -h`
 
 ```
-usage: dbmsbenchmarker [-h] [-d] [-b] [-qf QUERY_FILE] [-cf CONNECTION_FILE] [-q QUERY] [-c CONNECTION] [-ca CONNECTION_ALIAS] [-f CONFIG_FOLDER] [-r RESULT_FOLDER] [-e {no,yes}] [-w {query,connection}]
+usage: dbmsbenchmarker [-h] [-d] [-b] [-qf QUERY_FILE] [-cf CONNECTION_FILE] [-q QUERY] [-c CONNECTION] [-ca CONNECTION_ALIAS] [-f CONFIG_FOLDER] [-r RESULT_FOLDER] [-e {no,yes,basic}] [-w {query,connection}]
                        [-p NUMPROCESSES] [-pp] [-s SEED] [-cs] [-ms MAX_SUBFOLDERS] [-sl SLEEP] [-st START_TIME] [-sf SUBFOLDER] [-sd {None,csv,parquet}] [-dd] [-vq] [-vs] [-vr] [-vp] [-vn] [-pn NUM_RUN]
                        [-m] [-mps] [-sid STREAM_ID] [-ssh STREAM_SHUFFLE] [-wli WORKLOAD_INTRO] [-wln WORKLOAD_NAME] [-fixdb FIX_DATABASE] [-fixs FIX_SCHEMA]
                        [-rw RECONNECT_WAIT]
@@ -64,8 +64,8 @@ options:
                         folder containing query and connection config files. If set, the names connections.config and queries.config are assumed automatically.
   -r RESULT_FOLDER, --result-folder RESULT_FOLDER
                         folder for storing benchmark result files, default is given by timestamp
-  -e {no,yes}, --generate-evaluation {no,yes}
-                        generate new evaluation file
+  -e {no,yes,basic}, --generate-evaluation {no,yes,basic}
+                        generate new evaluation file: yes = full evaluation, prints a report; basic = without statistics per timer and without report, the inspector and the dashboard show the same
   -w {query,connection}, --working {query,connection}
                         working per query or connection
   -p NUMPROCESSES, --numProcesses NUMPROCESSES
@@ -185,9 +185,19 @@ Connections are called by name.
 
 ### Generate evaluation
 
-If set to yes, an evaluation file is generated. This is a JSON file containing most of the [evaluations](Evaluations.html).
+If set to `yes` or `basic`, an evaluation file `evaluation.json` is generated. This is a JSON file containing most of the [evaluations](Evaluations.html).
 It can be accessed most easily using the inspection class or the interactive dashboard.
-This also prints some statistics the experiment (like latency or throughput).
+
+| | `-e yes` | `-e basic` |
+|---|---|---|
+| times of all runs, latency, throughput, queue size, errors, warnings, sizes, hardware metrics | yes | yes |
+| statistics per timer in `evaluation.json` | yes | no |
+| report on stdout, with statistics of each query | yes | no |
+
+`basic` is faster.
+The inspection class and the dashboard compute statistics from the times, so they show the same with both modes.
+Use `yes` for the report, or if you read the statistics from the file yourself.
+The mode `read` also prints summaries of the benchmarks it reads, no matter how `-e` is set.
 
 
 ### Debug

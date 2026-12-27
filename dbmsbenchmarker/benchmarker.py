@@ -2565,6 +2565,8 @@ def run_cli(parameter):
         # building it here too would just repeat the same generate()/load() cycle with
         # nothing in between consuming the first result.
         run_evaluation(experiments, True, skip_component_metrics=skip_component_metrics)
+    elif args.generate_evaluation == 'basic':
+        run_basic_evaluation(experiments, skip_component_metrics=getattr(args, 'skip_component_metrics', False))
     return experiments
 
 
@@ -2635,7 +2637,7 @@ def claim_subfolder(args):
 def run_parallel_processes(args, bBatch, output):
     """
     Runs every connection by -p independent processes (streams) at the same time, in subfolders of a new result
-    folder, then merges the subfolders and evaluates the experiment if -e yes.
+    folder, then merges the subfolders and evaluates the experiment if -e yes or basic.
 
     :param args: Command line options
     :param bBatch: Batch mode
@@ -2676,7 +2678,7 @@ def run_parallel_processes(args, bBatch, output):
     problems = tools.merge_partial_results(result_folder+"/", code, quiet=output.none)
     if problems:
         logger.error(f"{len(problems)} problem(s) when merging the result folder {code}")
-    if args.generate_evaluation != 'yes':
+    if args.generate_evaluation not in ('yes', 'basic'):
         return None
     experiments = benchmarker(
         result_path=result_folder,
@@ -2689,8 +2691,23 @@ def run_parallel_processes(args, bBatch, output):
     )
     experiments.getConfig()
     experiments.readBenchmarks()
-    run_evaluation(experiments, show_query_statistics=True)
+    if args.generate_evaluation == 'basic':
+        run_basic_evaluation(experiments, skip_component_metrics=getattr(args, 'skip_component_metrics', False))
+    else:
+        run_evaluation(experiments, show_query_statistics=True)
     return experiments
+
+
+def run_basic_evaluation(experiments, skip_component_metrics=False):
+    """
+    Computes the reduced evaluation of an experiment (evaluation.json without statistics) and prints no summary.
+
+    :param experiments: Benchmarker of the experiment
+    :param skip_component_metrics: Do not collect the monitoring metrics of the components, see evaluator
+    """
+    experiments.overwrite = True
+    evaluator.evaluator(experiments, load=False, force=True, skip_component_metrics=skip_component_metrics, basic=True)
+    print(f"Experiment {experiments.code} has been evaluated")
 
 
 def run_evaluation(experiments, show_query_statistics=False, skip_component_metrics=False):

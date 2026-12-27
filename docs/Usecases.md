@@ -443,13 +443,14 @@ where
 
 ## Run benchmarks and generate evaluations
 
-`dbmsbenchmarker run -e yes -f test` is the same as above, and additionally generates evaluation cube files.
+`dbmsbenchmarker run -e yes -f test` is the same as above, and additionally generates an evaluation cube file.
 
 ```
-evaluation.dict
 evaluation.json
 ```
-These can be inspected comfortably using the dashboard or the Python API.
+This can be inspected comfortably using the dashboard or the Python API.
+
+`-e basic` is faster: it writes `evaluation.json` without statistics, and prints no report. See [Generate evaluation](Options.html#generate-evaluation).
 
 ## Read stored benchmarks
 

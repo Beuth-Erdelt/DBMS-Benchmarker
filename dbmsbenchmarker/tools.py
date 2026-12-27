@@ -389,6 +389,21 @@ class timer():
         # convert times to DataFrame
         df = pd.DataFrame.from_records(l)
         return df
+    def factors(self, numQuery, factor='mean'):
+        """
+        Factor of each connection at a query: its mean (or median) divided by the smallest one, rounded to 2 digits.
+
+        A failed run counts as 0 in the mean, and warmup and cooldown runs are left out, see getStats(). These are the
+        factors of dataframehelper.addFactor(), without building the table of statistics.
+
+        :param numQuery: Number of query
+        :param factor: Column of header_stats to take as basis: ``mean`` or ``median``
+        :return: Dict, connection name to factor; without the connections that have no time other than 0
+        """
+        column = timer.header_stats.index(factor) - 1
+        values = {c: stats[column] for c, stats in self.stats[numQuery-1].items() if any(v != 0 for v in stats[1:])}
+        minimum = min(values.values(), default=0)
+        return {c: round(float(v/minimum if minimum > 0 else v), 2) for c, v in values.items()}
     def statsToDataFrame(self, numQuery):
         """
         Returns statistics of a given query as a DataFrame (rows=dbms, cols=statisticd).
@@ -1302,40 +1317,26 @@ class dataframehelper():
         df = df.map(lambda x: x if not np.isnan(x) else 0.0)
         return df
     @staticmethod
-    def evaluateTimerfactorsToDataFrame(evaluation, timer, anonymizer=None):
+    def evaluateTimerfactorsToDataFrame(evaluation, timer, anonymizer=None, factor='mean'):
         """
-        Factor of each connection per query for a timer: its mean divided by the smallest mean.
+        Factor of each connection per query for a timer: its mean divided by the smallest mean, see timer.factors().
 
         :param evaluation: Dict of an evaluation
-        :param timer: Timer, an object with the attribute ``name``
+        :param timer: Timer of the same experiment, holding its times
         :param anonymizer: Dict, connection name to shown name; None takes ``dbms.anonymizer``, shared by all experiments
+        :param factor: Statistic to take as basis: ``mean`` or ``median``
         :return: DataFrame, one row per active query (``Q1``, ...), one column per connection (anonymized, sorted); None where a query has no result
         """
         anonymizer = shown_names(anonymizer)
-        factors = {}
+        factors = {c: [] for c in evaluation['dbms']}
         rows = []
-        connections = [c for c, v in evaluation['dbms'].items()]
         for i,q in evaluation['query'].items():
             if q['config']['active']:
                 rows.append('Q'+str(i))
-                if 'benchmarks' in q and 'statistics' in q['benchmarks'][timer.name]:
-                    # there are (some) results for this query
-                    stats = q['benchmarks'][timer.name]['statistics']
-                    for c in connections:
-                        if c not in factors:
-                            factors[c] = []
-                        if c in stats:
-                            factors[c].append(stats[c]['factor'])
-                        elif c in anonymizer and anonymizer[c] in stats:
-                            factors[c].append(stats[anonymizer[c]]['factor'])
-                        else:
-                            factors[c].append(None)
-                else:
-                    # there are no results for this (active) query
-                    for c in connections:
-                        if c not in factors:
-                            factors[c] = []
-                        factors[c].append(None)
+                # a query without results has no factors
+                found = timer.factors(int(i), factor) if 'benchmarks' in q else {}
+                for c in factors:
+                    factors[c].append(found.get(c))
         df = pd.DataFrame(factors)
         df.columns = df.columns.map(anonymizer)
         df = df.reindex(sorted(df.columns), axis=1)

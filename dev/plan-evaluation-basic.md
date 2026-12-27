@@ -1,6 +1,6 @@
 # Plan: smaller and faster evaluation of DBMSBenchmarker (`-e basic`, Parquet)
 
-Status: **planned** (2026-12-27), nothing implemented. All steps are in this repository, except
+Status: steps 1 and 2 **implemented** (2026-12-27), the others planned. All steps are in this repository, except
 that bexhoma then has to use the new mode. Issues: see [Steps](#steps).
 
 ## Goal
@@ -80,7 +80,7 @@ The first idea was to compute missing parts on demand. The measurements say when
 | `evaluation.json` | metadata: workload, queries, connections, errors, warnings, sizes | without statistics | as today |
 | `evaluation_times.parquet` | timer, query, connection, run, ms | yes | yes |
 | `evaluation_hardware.parquet` | query, metric, connection, second, value | only if there are files per query | same |
-| `evaluation.dict` | same content as `evaluation.json` | no | open, see D2 |
+| `evaluation.dict` | same content as `evaluation.json` | no | no (D2) |
 | printed report | - | no | yes |
 
 **Parquet and not xarray (#81):** `pyarrow` is already a dependency. The data has gaps (failed
@@ -112,8 +112,11 @@ statistics, computed at first use and kept. Compared with the inspector on the t
 - `factor`: the library rounds to 4 digits. The groupby has to do the same.
 - `Geo` with missing runs (D4), seen in 1791684371 only. Step 1 keeps today's values.
 
-**Step 2.** `get_total_timer_factors()` takes the factors from step 1. The other `get_*` methods must
-return the same with both modes; a test compares them.
+**Step 2.** `get_total_timer_factors()` takes the factors from the timers (`timer.factors()`), not from
+step 1: they have another definition (2 digits, a failed run counts as 0 in the mean, no warmup). The
+`get_*` methods return the same with both modes; a test compares them. Only
+`get_experiment_query_properties()` without a number shows the difference, as it returns the evaluation
+itself. D1, D2 and D3 are implemented as recommended: no mode writes `evaluation.dict`.
 
 **Step 3.** Expected for the three folders: about 6, 7 and 3.5 s instead of 21.7, 26.9 and 6.3 s
 (calculated, not measured). Merging, metrics and transfers are not affected.

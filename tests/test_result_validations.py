@@ -213,6 +213,40 @@ class ResultValidationTest(unittest.TestCase):
     def test_inspector(self):
         self.assert_like_snapshot('inspector')
 
+    def test_basic_evaluation(self):
+        """-e basic leaves out the statistics and the report; the inspector returns the same (#355)."""
+        from dbmsbenchmarker import inspector
+        observed = {}
+        for mode in ['yes', 'basic']:
+            results = f'{self.base}/{mode}'
+            folder = f'{results}/{CODE}'
+            shutil.copytree(self.folder, folder)
+            os.remove(folder + '/evaluation.json')
+            # hardware metrics of one query only
+            for i, pod in enumerate(PODS):
+                with open(f'{folder}/query_1_metric_total_cpu_util_{pod}.csv', 'w') as file:
+                    file.write(f'{pod}\n{i + 1}.5\n2.5\n')
+            process = run('benchmark.py', 'read', '-e', mode, '-r', folder)
+            self.assertEqual(process.returncode, 0, msg=process.stderr[-3000:])
+            self.assertEqual('Show Evaluation' in process.stdout, mode == 'yes')
+            self.assertFalse(os.path.isfile(folder + '/evaluation.dict'))
+            with open(folder + '/evaluation.json') as file:
+                evaluation = without_volatile(json.load(file))
+            measures = [timer for query in evaluation['query'].values() for timer in query.get('benchmarks', {}).values()]
+            self.assertGreater(len(measures), 0)
+            for timer in measures:
+                self.assertEqual(timer.pop('statistics', None) is not None, mode == 'yes')
+            evaluate = inspector.inspector(results)
+            with contextlib.redirect_stdout(io.StringIO()):
+                evaluate.load_experiment(CODE)
+            self.assertEqual(evaluate.get_hardware_metrics(1, 'total_cpu_util').values.tolist(),
+                             [[i + 1.5, 2.5] for i in range(len(PODS))])
+            self.assertTrue(evaluate.get_hardware_metrics(2, 'total_cpu_util').empty)
+            observed[mode] = {'evaluation.json': evaluation, 'inspector': observe(evaluate)}
+        self.assertEqual(differences(observed['yes'], observed['basic']), [])
+        # the other tests compare the full evaluation with the snapshot
+        self.assertEqual(differences(self.expected['inspector'], observed['basic']['inspector']), [])
+
     def test_evaluate_script(self):
         for mode in ['errors', 'warnings', 'resultsets', 'query']:
             with self.subTest(mode=mode):

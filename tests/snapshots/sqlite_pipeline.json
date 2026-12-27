@@ -48,11 +48,6 @@
        "dbmsbenchmarker_version": "0.16.1",
        "time_end": 1795863887,
        "time_start": 1795863879
-      },
-      "SQLite-B-1": {
-       "dbmsbenchmarker_version": "0.16.1",
-       "time_end": 1795863897,
-       "time_start": 1795863889
       }
      }
     },
@@ -101,11 +96,6 @@
      "schema_ms": 0,
      "script_times": [],
      "total": {
-      "SQLite-A-1": {
-       "dbmsbenchmarker_version": "0.16.1",
-       "time_end": 1795863887,
-       "time_start": 1795863879
-      },
       "SQLite-B-1": {
        "dbmsbenchmarker_version": "0.16.1",
        "time_end": 1795863897,

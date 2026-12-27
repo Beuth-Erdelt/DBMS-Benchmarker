@@ -448,7 +448,8 @@ class inspector():
         return self.e.evaluation['dbms']
     def get_experiment_query_properties(self, numQuery=None):
         """
-        Properties of queries as in the evaluation.
+        Properties of queries as in the evaluation. Only the full evaluation (``-e yes``) holds the statistics per timer
+        (``benchmarks.<timer>.statistics``); get_measures_and_statistics() computes statistics with both modes.
 
         :param numQuery: Number of a query, starting at 1; None for all
         :return: Dict, the configuration of the query, or dict, query number (str) to its evaluation
@@ -1036,14 +1037,16 @@ class inspector():
         return tools.dataframehelper.evaluateTPSToDataFrame(self.e.evaluation, anonymizer=self.benchmarks.anonymizer).T
     def get_total_timer_factors(self, timername):
         """
-        Factors of a timer per query: mean of a connection divided by the smallest mean.
+        Factors of a timer per query: mean of a connection divided by the smallest mean (or median, if the query
+        config says ``'factor': 'median'``).
 
         :param timername: Name of the timer: ``connection``, ``execution``, ``datatransfer``, ``run`` (sum of the three per run) or ``session``
         :return: DataFrame, one row per connection, one column per active query (``Q1``, ...); 1.0 is the fastest
         """
         epos = [i for i,t in enumerate(self.benchmarks.timers) if t.name==timername]
         timer = self.benchmarks.timers[epos[0]]
-        return tools.dataframehelper.evaluateTimerfactorsToDataFrame(self.e.evaluation, timer, anonymizer=self.benchmarks.anonymizer).T
+        return tools.dataframehelper.evaluateTimerfactorsToDataFrame(self.e.evaluation, timer, anonymizer=self.benchmarks.anonymizer,
+                                                                    factor=self.benchmarks.queryconfig['factor']).T
     def get_survey_monitoring(self):
         """
         Mean of each monitoring metric over the benchmark, with statistics across the connections.
