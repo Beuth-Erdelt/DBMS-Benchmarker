@@ -5,7 +5,7 @@ failing query, inactive queries and connections, a time limit, a query without c
 query at one connection, and a client in a subfolder.
 
 The benchmarker runs in this process, so the paths are measured; with singleConnection the queries run in this
-process too. Two connections read two SQLite databases that differ in one customer.
+process too, without it in spawned processes. Two connections read two SQLite databases that differ in one customer.
 
 Needs a Java runtime and the SQLite JDBC driver, as test_benchmark_sqlite.
 Run from the repository root: python -m unittest tests.test_run_benchmark_sqlite
@@ -13,6 +13,7 @@ Run from the repository root: python -m unittest tests.test_run_benchmark_sqlite
 import contextlib
 import io
 import json
+import multiprocessing
 import os
 import shutil
 import sqlite3
@@ -20,6 +21,7 @@ import sys
 import tempfile
 import unittest
 from pprint import pformat
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_benchmark_sqlite import create_database, find_jar, find_java  # noqa: E402
@@ -92,7 +94,9 @@ class RunBenchmarkTest(unittest.TestCase):
         cls.first_durations = {c: dict(d['durations']) for c, d in [('1', cls.single.protocol['query']['1'])]}
         # rerun of Q1 at SQLite-A in the same result folder; the other benchmarks are kept or not wanted
         cls.rerun = run(cls.single.path, fixedQuery=1, fixedConnection='SQLite-A')
-        cls.pool = run(cls.results, cls.folder + '/pool', code=1700000002, subfolder='client-1')
+        # spawned: this process runs a JVM now, a fork of it can hang (#315)
+        with mock.patch.object(benchmarker.mp, 'Pool', multiprocessing.get_context('spawn').Pool):
+            cls.pool = run(cls.results, cls.folder + '/pool', code=1700000002, subfolder='client-1')
 
     @classmethod
     def tearDownClass(cls):

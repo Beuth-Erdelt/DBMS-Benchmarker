@@ -293,6 +293,9 @@ QUERIES_POOL = [QUERIES[0], {'title': 'Missing table', 'query': 'SELECT * FROM m
                 QUERIES[2], QUERIES[1], QUERIES[2]]
 
 
+SPAWN = multiprocessing.get_context('spawn')
+
+
 def execute_and_break(original):
     """tools.dbms.executeQuery that closes the JDBC connection first for the query that breaks it."""
     def executeQuery(self, queryString):
@@ -300,6 +303,17 @@ def execute_and_break(original):
             self.connection.jconn.close()
         return original(self, queryString)
     return executeQuery
+
+
+def init_breaking_worker(initializer, initargs):
+    """Starts a process of breaking_pool()."""
+    initializer(*initargs)
+    tools.dbms.executeQuery = execute_and_break(tools.dbms.executeQuery)
+
+
+def breaking_pool(processes, initializer, initargs):
+    """mp.Pool whose processes break the connection, too. Spawned: a fork of a process with a JVM can hang (#315)."""
+    return SPAWN.Pool(processes, init_breaking_worker, (initializer, initargs))
 
 
 class BrokenConnectionSQLiteTest(unittest.TestCase):
@@ -338,7 +352,8 @@ class BrokenConnectionSQLiteTest(unittest.TestCase):
 
     def run_stream(self, code, config=None, **kwargs):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
-                mock.patch.object(tools.dbms, 'executeQuery', execute_and_break(tools.dbms.executeQuery)):
+                mock.patch.object(tools.dbms, 'executeQuery', execute_and_break(tools.dbms.executeQuery)), \
+                mock.patch.object(benchmarker.mp, 'Pool', breaking_pool):
             experiment = benchmarker.benchmarker(result_path=self.results, code=code, batch=True,
                                                  output=benchmarker.OutputOptions(none=True), **kwargs)
             experiment.getConfig(config or self.config)
@@ -361,8 +376,6 @@ class BrokenConnectionSQLiteTest(unittest.TestCase):
                 with open(f'{self.results}/{code}/protocol.json') as file:
                     self.assertEqual(json.load(file)['total']['SQLite']['reconnects'], [record])
 
-    @unittest.skipUnless(multiprocessing.get_start_method() == 'fork', 'the processes of the runs must inherit the '
-                         'patch that breaks the connection')
     def test_without_single_connection_a_spawned_probe_waits(self):
         # this process runs a JVM (the other tests of this class): a forked probe could hang in it (#315)
         self.run_stream(1700000014, working='connection')
