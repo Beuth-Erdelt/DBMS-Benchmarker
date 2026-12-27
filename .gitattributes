@@ -1,3 +1,6 @@
+# Text files have LF line endings, in the repository and in every checkout (also on Windows).
+* text=auto eol=lf
+
 # Left out of release archives (GitHub source downloads and the Zenodo record).
 # The files stay in the repository.
 dev/ export-ignore
