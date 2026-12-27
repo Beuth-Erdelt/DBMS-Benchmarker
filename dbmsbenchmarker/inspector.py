@@ -186,6 +186,8 @@ class inspector():
     :param result_path: Folder holding one subfolder per experiment, named by its code
     :param anonymize: Show anonymized names of the connections
     """
+    #: statistics of all timers of the loaded experiment, see _statistics_of_query()
+    _timer_statistics = None
     def __init__(self, result_path, anonymize=False):
         self.result_path = result_path
         self.anonymize = anonymize
@@ -503,6 +505,11 @@ class inspector():
             numClients = self.e.evaluation['query'][str(numQuery)]['dbms'][c]['connectionmanagement']['numProcesses']
             df.loc[c] = numClients*1000.0/df.loc[c]
         return df
+    def _statistics_of_query(self, numQuery, name, dbms_filter):
+        """Statistics of a timer without warmup and cooldown; those of all queries are computed at the first call."""
+        if self._timer_statistics is None or self._timer_statistics.evaluation is not self.e.evaluation:
+            self._timer_statistics = evaluator.TimerStatistics(self.e.evaluation)
+        return self._timer_statistics.of_query(numQuery, name, dbms_filter)
     def get_measures_and_statistics(self, numQuery, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean'):  # noqa: A002, B006
         """
         Measures of a query and their statistics.
@@ -520,18 +527,18 @@ class inspector():
             factor.
             (None, None) for an unknown type
         """
-        if type == 'timer':
+        if type in ('timer', 'latency'):
+            # the latencies are the times of a timer, see get_lat()
             df = self.get_timer(numQuery, name, warmup=warmup, cooldown=cooldown)
             df = evaluator.dfSubRows(df, dbms_filter)
-            df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
+            if warmup == 0 and cooldown == 0:
+                df_stat = self._statistics_of_query(numQuery, name, dbms_filter)
+            else:
+                df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
         elif type == 'monitoring':
             df = self.get_hardware_metrics(numQuery, name, warmup=warmup, cooldown=cooldown)
             df = evaluator.dfSubRows(df, dbms_filter)
             df = self.dfCleanMonitoring(df) # remove extension interval
-            df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
-        elif type == 'latency':
-            df = self.get_lat(numQuery, name, warmup=warmup, cooldown=cooldown)
-            df = evaluator.dfSubRows(df, dbms_filter)
             df_stat = evaluator.addStatistics(df, drop_nan=False, drop_measures=True)
         elif type == 'throughput':
             df = self.get_tp(numQuery, name, warmup=warmup, cooldown=cooldown)
@@ -613,18 +620,22 @@ class inspector():
         queries = l[epos[0]]
         # all queries (but only successful dbms)
         column = query_aggregate
-        df_aggregated = None
+        columns = []
+        # the factor decides the order of the rows only at the first query, and is needed if it is the statistic itself
+        stored = type in ('timer', 'latency') and warmup == 0 and cooldown == 0 and column != 'factor'
         for q in queries:
             column_new = f'Q{q+1}'
-            df_measures, df_statistics = self.get_measures_and_statistics(q+1, type, name, dbms_filter, warmup, cooldown, factor_base)
+            if stored and len(columns) > 0:
+                df_statistics = self._statistics_of_query(q+1, name, dbms_filter)
+            else:
+                _, df_statistics = self.get_measures_and_statistics(q+1, type, name, dbms_filter, warmup, cooldown, factor_base)
             if df_statistics.empty:
                 return pd.DataFrame()
-            if df_aggregated is None:
-                df_aggregated = pd.DataFrame(df_statistics[column]).rename(columns = {column: column_new})
-            else:
-                df_column = pd.DataFrame(df_statistics[column]).rename(columns = {column: column_new})
-                df_aggregated = tools.dataframehelper.merge(df_aggregated, df_column)
-        return df_aggregated
+            columns.append(df_statistics[column].rename(column_new))
+        if len(columns) == 0:
+            return None
+        # only connections present at every query, in the order of the first one
+        return pd.concat(columns, axis=1, join='inner')
     def get_aggregated_experiment_statistics(self, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean', total_aggregate='Mean'):  # noqa: A002, B006
         """
         One value per connection for the whole experiment.

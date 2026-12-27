@@ -658,6 +658,87 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     if drop_measures:
         df = df[num_measures:]
     return df.T
+
+
+class TimerStatistics():
+    """
+    The statistics of all timers, queries and connections of an evaluation, computed together.
+
+    The values are those of ``addStatistics(dfMeasuresQ(...), drop_nan=False, drop_measures=True)``, but
+    addStatistics() is called once for all rows of the same kind instead of once per query and timer. Only ``Geo``
+    depends on the other connections of a query: a run that one connection misses is left out for all of them. It is
+    therefore computed per query if a run is missing.
+
+    :param evaluation: Dict of an evaluation; the statistics do not follow later changes of it
+    """
+
+    def __init__(self, evaluation):
+        self.evaluation = evaluation
+        self._measures = {}
+        self._statistics = {}
+        self._incomplete = set()
+        self.columns = None
+        keys_by_runs = {}
+        for query, section in evaluation['query'].items():
+            for timer, parts in section.get('benchmarks', {}).items():
+                connections = list(parts['benchmarks'])
+                if len(connections) == 0:
+                    continue
+                values = np.array([list(runs.values()) for runs in parts['benchmarks'].values()], dtype=float)
+                key = (str(query), timer)
+                self._measures[key] = (connections, values)
+                keys_by_runs.setdefault(values.shape[1], []).append(key)
+        for num_runs, keys in keys_by_runs.items():
+            if num_runs > 0:
+                self._compute(keys)
+
+    def _compute(self, keys):
+        """Statistics of the queries and timers that have the same number of runs."""
+        measures = np.vstack([self._measures[key][1] for key in keys])
+        # 0 counts as missing, see addStatistics()
+        complete = ~(np.isnan(measures) | (measures == 0)).any(axis=1)
+        statistics = None
+        # quantiles are much slower with missing values, so only the rows that have some are computed that way
+        for rows in (complete, ~complete):
+            if not rows.any():
+                continue
+            df = addStatistics(pd.DataFrame(measures[rows]), drop_nan=False, drop_measures=True)
+            if statistics is None:
+                self.columns = df.columns
+                statistics = np.empty((len(measures), len(df.columns)))
+            statistics[rows] = df.to_numpy(dtype=float)
+        begin = 0
+        for key in keys:
+            end = begin + len(self._measures[key][0])
+            self._statistics[key] = statistics[begin:end]
+            if not complete[begin:end].all():
+                self._incomplete.add(key)
+            begin = end
+
+    def of_query(self, query, timer, connections=()):
+        """
+        Statistics of a query, one row per connection.
+
+        :param query: Number of the query, starting at 1
+        :param timer: Name of the timer, see dfMeasuresQ()
+        :param connections: Names of the connections to keep; empty keeps all
+        :return: DataFrame, one column per statistic, see addStatistics(); empty if there are no measures
+        """
+        key = (str(query), timer)
+        if key not in self._statistics:
+            return pd.DataFrame()
+        names, measures = self._measures[key]
+        rows = [i for i, name in enumerate(names) if len(connections) == 0 or name in connections]
+        if len(rows) == 0:
+            return pd.DataFrame()
+        df = pd.DataFrame(self._statistics[key][rows], index=pd.Index([names[i] for i in rows], name='DBMS'),
+                          columns=self.columns)
+        if key in self._incomplete:
+            runs = pd.DataFrame(measures[rows].T)
+            df['Geo'] = geometric_means_of_columns(runs.replace(0., np.nan).dropna())
+        return df
+
+
 def dfStatisticsQ(query, timer, warmup=0, cooldown=0):
     """
     Statistics of the measures of a query, see addStatistics() (runs with a missing value left out). Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).
