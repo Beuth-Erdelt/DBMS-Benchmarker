@@ -1,0 +1,23 @@
+/* Readable project name and version on the white sidebar header */
+.wy-side-nav-search > a {
+    color: #1B2A4A;
+}
+.wy-side-nav-search > div.version {
+    color: #5A6B85;
+}
+/* Mobile top bar: dark background so the white menu icon stays visible */
+.wy-nav-top {
+    background: #1B2A4A !important;
+}
+.wy-nav-top a {
+    color: #FFFFFF;
+}
+/* The README logo switches to its dark version in dark mode, but the docs page
+   stays white: give the logo a dark background so its light text stays readable */
+@media (prefers-color-scheme: dark) {
+    .rst-content picture img {
+        background: #0D1117;
+        padding: 12px;
+        border-radius: 8px;
+    }
+}
