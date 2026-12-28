@@ -712,6 +712,8 @@ class benchmarker():
         self.continuing = False
         # overwrite header of workload file
         self.workload = {}
+        # parameters for the complete workload, see default_parameters()
+        self.loaded_default_parameters = {}
         self.path = ""
         if result_path is None:
             if code is None:
@@ -840,6 +842,15 @@ class benchmarker():
         else:
             self.getConnectionsFromFile(connectionfile)
             self.getQueriesFromFile(queryfile)
+    def default_parameters(self):
+        """
+        Parameters that hold for the complete workload of this experiment, also if another experiment was loaded since.
+
+        :return: Dict
+        """
+        if parameter.of_other_experiment(self.path):
+            return self.loaded_default_parameters
+        return parameter.defaultParameters
     def getQueriesFromFile(self,filename=None):  # noqa: C901
         """
         Reads all queries from a given file in json format and stores them for further usage.
@@ -887,13 +898,10 @@ class benchmarker():
             self.connectionmanagement = tools.joinDicts(self.connectionmanagement, self.queryconfig["connectionmanagement"])
         if "reporting" not in self.queryconfig:
             self.queryconfig["reporting"] = {'resultsetPerQuery': False, 'resultsetPerQueryConnection': False, 'queryparameter': False, 'rowsPerResultset': False}
-        if len(parameter.defaultParameters) > 0:
-            if 'defaultParameters' in self.queryconfig:
-                self.queryconfig['defaultParameters'] = {**self.queryconfig['defaultParameters'], **parameter.defaultParameters}
-            else:
-                self.queryconfig['defaultParameters'] = parameter.defaultParameters.copy()
-        if 'defaultParameters' in self.queryconfig:
-            parameter.defaultParameters = self.queryconfig['defaultParameters']
+        self.loaded_default_parameters = parameter.LoadedParameters.of(self.path, self.queryconfig.get('defaultParameters', {}))
+        parameter.defaultParameters = self.loaded_default_parameters
+        if 'defaultParameters' in self.queryconfig or len(self.loaded_default_parameters) > 0:
+            self.queryconfig['defaultParameters'] = self.loaded_default_parameters
         self.queryconfig["connectionmanagement"] = self.connectionmanagement
         # store query config again, since it might have been changed
         self.store_querydata()
@@ -1136,12 +1144,12 @@ class benchmarker():
             """
             The query template filled with the parameters of the run.
 
-            The parameters of the run in the protocol get ``numRun``; parameter.defaultParameters are added and win
+            The parameters of the run in the protocol get ``numRun``; default_parameters() are added and win
             over parameters of the same name.
             """
             params = self.protocol['query'][str(numQuery)]['parameter'][numRun]
             params['numRun'] = numRun
-            params = tools.joinDicts(params, parameter.defaultParameters)
+            params = tools.joinDicts(params, self.default_parameters())
             return queryTemplate.format(**params)
         # if query is given as a list of strings (create view, ..., drop view)
         if isinstance(queryString,list):
@@ -1499,7 +1507,7 @@ class benchmarker():
         if settings.timeout is not None:
             jaydebeapi.QUERY_TIMEOUT = settings.timeout
         if self.stream_id is not None:
-            parameter.defaultParameters['STREAM'] = self.stream_id
+            self.default_parameters()['STREAM'] = self.stream_id
         settings.numBatches = math.ceil(query.numRun/settings.batchsize)
         return settings
     @staticmethod

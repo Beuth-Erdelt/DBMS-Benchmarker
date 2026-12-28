@@ -559,6 +559,7 @@ Both elements of each pair will be different from eachother.
 Each time the benchmark for this query is done, the same 10 pairs are used.
 
 `defaultParameters` can be used to set parameters that hold for the complete workload.
+A Python program can also assign a dict to `dbmsbenchmarker.parameter.defaultParameters` before it loads an experiment; its values win over those of the file and are stored in the result folder.
 
 ### Query List
 
