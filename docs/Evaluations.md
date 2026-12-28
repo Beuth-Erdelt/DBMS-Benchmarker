@@ -2,6 +2,7 @@
 
 After an experiment has finished, the results can be evaluated.
 We show here some example evaluations to illustrate what is possible.
+The evaluation is generated with `-e yes` or, faster and without a report, `-e basic`, see [Generate evaluation](Options.html#generate-evaluation).
 
 ## Example Evaluations
 

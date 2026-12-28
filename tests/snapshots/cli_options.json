@@ -139,7 +139,8 @@
     "action": "_StoreAction",
     "choices": [
      "'no'",
-     "'yes'"
+     "'yes'",
+     "'basic'"
     ],
     "default": "'no'",
     "dest": "generate_evaluation",
@@ -147,7 +148,7 @@
      "-e",
      "--generate-evaluation"
     ],
-    "help": "generate new evaluation file",
+    "help": "generate new evaluation file: yes = full evaluation, prints a report; basic = without statistics per timer and without report, the inspector and the dashboard show the same",
     "nargs": null
    },
    {
