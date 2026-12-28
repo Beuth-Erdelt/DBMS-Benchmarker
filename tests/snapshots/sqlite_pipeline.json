@@ -113,6 +113,9 @@
     "runsPerConnection": 0,
     "timeout": "60s"
    },
+   "files": [
+    "evaluation_times.parquet"
+   ],
    "info": "",
    "intro": "",
    "name": "SQLite test workload",

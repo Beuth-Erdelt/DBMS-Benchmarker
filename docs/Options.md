@@ -139,6 +139,8 @@ Files of a result folder:
 * `protocol.json`: per query the errors, warnings, durations, parameters and sizes, per connection the DBMS, the JDBC driver and the version of DBMS-Benchmarker
 * `query_<n>_<timer>.csv`: the times of the runs per connection, for the timers `connection`, `execution` and `datatransfer`
 * `evaluation.json`: the evaluation, see [Evaluations](Evaluations.html)
+* `evaluation_times.parquet`: the times of all `query_<n>_<timer>.csv` in one table, with the columns `timer`, `query`, `connection`, `run` (from 1) and `ms`; written with the evaluation
+* `evaluation_hardware.parquet`: the hardware metrics per query in one table, with the columns `query`, `metric`, `connection`, `second` and `value`; written with the evaluation if there are such metrics
 * `query_<n>_datastorage.parquet`, `query_<n>_resultsets_<connection>.parquet`: the result sets the connections are compared with, and those of a connection that differ; `protocol.json` names them (`dataStorage`, `resultSets`)
 * `query_<n>_resultset_<connection>.parquet`, `.csv`: the result set of the first run, if `store` asks for it (see [Results and Comparison](#results-and-comparison))
 
@@ -190,13 +192,20 @@ It can be accessed most easily using the inspection class or the interactive das
 
 | | `-e yes` | `-e basic` |
 |---|---|---|
-| times of all runs, latency, throughput, queue size, errors, warnings, sizes, hardware metrics | yes | yes |
+| times of all runs, latency, throughput, queue size, errors, warnings, sizes, average hardware metrics | yes | yes |
 | statistics per timer in `evaluation.json` | yes | no |
+| hardware metrics per query | `evaluation.json` and `evaluation_hardware.parquet` | `evaluation_hardware.parquet` |
 | report on stdout, with statistics of each query | yes | no |
 
 `basic` is faster.
 The inspection class and the dashboard compute statistics from the times, so they show the same with both modes.
 Use `yes` for the report, or if you read the statistics from the file yourself.
+
+Both modes also write the measured times to `evaluation_times.parquet`.
+The inspection class and the dashboard read them from there, which is faster than reading the CSV files; for a result folder without this file, they read the CSV files.
+`evaluation.json` names the Parquet files that belong to it in `general.files`.
+After new benchmarks, generate the evaluation again.
+
 The mode `read` also prints summaries of the benchmarks it reads, no matter how `-e` is set.
 
 

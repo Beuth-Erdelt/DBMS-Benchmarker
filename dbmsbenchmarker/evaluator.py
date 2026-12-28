@@ -19,7 +19,7 @@ import pandas as pd
 import json
 import re
 from os import listdir
-from dbmsbenchmarker import tools, monitor, reporter  # noqa: F401
+from dbmsbenchmarker import evaluationfiles, tools, monitor, reporter  # noqa: F401
 import datetime
 import sys
 import math
@@ -181,7 +181,8 @@ class evaluator():
     :param silent: Print no status
     :param skip_component_metrics: Do not collect the monitoring metrics of the components (loading, streaming,
         loader, benchmarker, data generator); only the evaluation notebooks use them
-    :param basic: Leave out what can be computed from the rest: the statistics per timer
+    :param basic: Leave out what can be computed from the rest: the statistics per timer. Hardware metrics
+        per query are only in evaluation_hardware.parquet then
     """
     evaluation = {}
     def __init__(self, benchmarker, load=False, force=False, silent=False, skip_component_metrics=False, basic=False):
@@ -222,7 +223,9 @@ class evaluator():
         return self.evaluation
     def generate(self):
         """
-        Computes the evaluation of the experiment and writes it to evaluation.json.
+        Computes the evaluation of the experiment and writes it to evaluation.json. The measured times, and the hardware
+        metrics per query if there are any, are also written to Parquet files, see evaluationfiles. The inspector reads
+        them; ``general.files`` names them.
 
         The evaluation holds ``general`` (workload, connection management, monitoring metrics of the components),
         ``dbms`` (per connection: properties, host system, times, prices, hardware averages, metrics over all
@@ -230,8 +233,8 @@ class evaluator():
         connection). The benchmark time of a connection counts only the queries that all connections ran
         successfully.
 
-        The reduced evaluation (``basic``) has no statistics per timer. The inspector computes statistics from the
-        measures, so its results are the same.
+        The reduced evaluation (``basic``) has no statistics per timer, and hardware metrics per query only in the
+        Parquet file. The inspector computes statistics from the measures, so its results are the same.
 
         :return: Dict of the evaluation
         """
@@ -254,6 +257,7 @@ class evaluator():
             if c in evaluation['dbms']:
                 evaluation['dbms'][c]['metrics'] = metrics
         evaluation['general']['results'] = {}
+        evaluation['general']['files'] = self.write_parquet_files(evaluation['query'])
         list_nonserializable = find_non_serializable(evaluation)
         if len(list_nonserializable) > 0:
             logger.error(f"Non serializable evaluation: {list_nonserializable}")
@@ -262,6 +266,25 @@ class evaluator():
             # NaN is not valid JSON (JSON.parse, jq): a missing value is written as null
             json.dump(finite_or_none(evaluation), f, allow_nan=False)
         return evaluation
+    def write_parquet_files(self, queries):
+        """
+        Writes the Parquet files of the evaluation. In the reduced evaluation, the hardware metrics per query are
+        removed from the evaluation then.
+
+        :param queries: The part ``query`` of the evaluation
+        :return: List of the names of the files written
+        """
+        files = []
+        b = self.benchmarker
+        if evaluationfiles.write_times(b.path, [b.timerExecution, b.timerTransfer, b.timerConnect]):
+            files.append(evaluationfiles.TIMES)
+        if evaluationfiles.write_hardware(b.path, queries):
+            files.append(evaluationfiles.HARDWARE)
+            if self.basic:
+                for section in queries.values():
+                    if 'hardwaremetrics' in section:
+                        section['hardwaremetrics'] = {m: {} for m in section['hardwaremetrics']}
+        return files
     def general_section(self):
         """
         The part ``general`` of the evaluation: workload and connection management of the experiment.
@@ -575,7 +598,8 @@ def pretty(d, indent=0):
 
 def dfMonitoringQ(query, metric, warmup=0, cooldown=0, evaluation=None):
     """
-    Monitoring metric of a query, one value per point in time.
+    Monitoring metric of a query, one value per point in time. Reads the evaluation only: that of ``-e basic`` has no
+    hardware metrics per query, inspector.get_hardware_metrics() also reads the Parquet file.
 
     :param query: Number of the query, starting at 1
     :param metric: Name of the metric, e.g. ``total_cpu_util``
@@ -589,8 +613,18 @@ def dfMonitoringQ(query, metric, warmup=0, cooldown=0, evaluation=None):
     if 'hardwaremetrics' not in evaluation['query'][str(query)]:
         logger.info(f'No hardware metrics for query {str(query)}')
         return pd.DataFrame()
-    l={c: [x for i,x in b.items()] for c,b in evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
-    df = pd.DataFrame(l, dtype=float)
+    values = {c: list(b.values()) for c, b in evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}
+    return dfOfValues(values, warmup, cooldown)
+def dfOfValues(values, warmup=0, cooldown=0):
+    """
+    DataFrame of the values of connections.
+
+    :param values: Dict, name of the connection to list of values
+    :param warmup: Number of first values to leave out
+    :param cooldown: Number of last values to leave out
+    :return: DataFrame, one row per connection, one column per value
+    """
+    df = pd.DataFrame(values, dtype=float)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
     df = df[numRunBegin:numRunEnd].T

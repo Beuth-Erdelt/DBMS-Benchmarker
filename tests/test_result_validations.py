@@ -243,9 +243,36 @@ class ResultValidationTest(unittest.TestCase):
                              [[i + 1.5, 2.5] for i in range(len(PODS))])
             self.assertTrue(evaluate.get_hardware_metrics(2, 'total_cpu_util').empty)
             observed[mode] = {'evaluation.json': evaluation, 'inspector': observe(evaluate)}
+            with self.subTest(mode=mode, files='CSV'):
+                # without the Parquet files, as in a folder of an earlier version (#81); -e basic has the hardware
+                # metrics only there
+                names = evaluation['general']['files']
+                self.assertEqual(names, ['evaluation_times.parquet', 'evaluation_hardware.parquet'])
+                for name in names:
+                    os.remove(f'{folder}/{name}')
+                with contextlib.redirect_stdout(io.StringIO()), self.assertLogs('dbmsbenchmarker', 'WARNING'):
+                    evaluate.load_experiment(CODE)
+                self.assertEqual(differences(observed[mode]['inspector'], observe(evaluate)), [])
+                with self.assertLogs('dbmsbenchmarker', 'WARNING'):
+                    self.assertEqual(evaluate.get_hardware_metrics(1, 'total_cpu_util').empty, mode == 'basic')
+            hardware = {i: query.pop('hardwaremetrics', None) for i, query in evaluation['query'].items()}
+            self.assertEqual(hardware['1']['total_cpu_util'] == {}, mode == 'basic')
         self.assertEqual(differences(observed['yes'], observed['basic']), [])
         # the other tests compare the full evaluation with the snapshot
         self.assertEqual(differences(self.expected['inspector'], observed['basic']['inspector']), [])
+
+    def test_times_are_read_from_the_parquet_file(self):
+        """Loading an experiment does not need the CSV files of the timers (#81)."""
+        from dbmsbenchmarker import inspector
+        folder = f'{self.base}/parquet/{CODE}'
+        shutil.copytree(self.folder, folder)
+        for name in os.listdir(folder):
+            if re.fullmatch(r'query_\d+_(connection|execution|datatransfer)\.csv', name):
+                os.remove(f'{folder}/{name}')
+        evaluate = inspector.inspector(f'{self.base}/parquet')
+        with contextlib.redirect_stdout(io.StringIO()):
+            evaluate.load_experiment(CODE)
+        self.assertEqual(differences(self.expected['inspector'], observe(evaluate)), [])
 
     def test_evaluate_script(self):
         for mode in ['errors', 'warnings', 'resultsets', 'query']:

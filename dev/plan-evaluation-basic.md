@@ -1,6 +1,7 @@
 # Plan: smaller and faster evaluation of DBMSBenchmarker (`-e basic`, Parquet)
 
-Status: steps 1 and 2 **implemented** (2026-12-27), `Geo` (D4, #354) **implemented** (2026-12-28), the others planned. All steps are in this repository, except
+Status: steps 1 and 2 **implemented** (2026-12-27), `Geo` (D4, #354) and step 4 **implemented**
+(2026-12-28), step 3 planned. All steps are in this repository, except
 that bexhoma then has to use the new mode. Issues: see [Steps](#steps).
 
 ## Goal
@@ -79,7 +80,7 @@ The first idea was to compute missing parts on demand. The measurements say when
 |---|---|---|---|
 | `evaluation.json` | metadata: workload, queries, connections, errors, warnings, sizes | without statistics | as today |
 | `evaluation_times.parquet` | timer, query, connection, run, ms | yes | yes |
-| `evaluation_hardware.parquet` | query, metric, connection, second, value | only if there are files per query | same |
+| `evaluation_hardware.parquet` | query, metric, connection, second, value | only if there are files per query; then not in `evaluation.json` | same, also in `evaluation.json` |
 | `evaluation.dict` | same content as `evaluation.json` | no | no (D2) |
 | printed report | - | no | yes |
 
@@ -123,7 +124,16 @@ itself. D1, D2 and D3 are implemented as recommended: no mode writes `evaluation
 **Step 3.** Expected for the three folders: about 6, 7 and 3.5 s instead of 21.7, 26.9 and 6.3 s
 (calculated, not measured). Merging, metrics and transfers are not affected.
 
-**Step 4.** The inspector reads the times from Parquet and falls back to the CSV files.
+**Step 4.** `load_experiment()` reads the times from Parquet and falls back to the CSV files.
+- `general.files` in `evaluation.json` names the Parquet files. If an earlier version of DBMS-Benchmarker evaluates
+  the folder again, it does not name them, so outdated files are not read.
+- `read` and `continue` still read the CSV files: these are the measured data.
+- The times stay in `evaluation.json`: reading it takes 0.01-0.02 s.
+- Hardware metrics of a query are read from Parquet when they are asked for.
+
+`load_experiment()`, median of 5 calls in one process: 0.30 -> 0.09 s (1795979623), 0.65 -> 0.18 s (1793529751),
+0.78 -> 0.75 s (1791684371, where nearly all the time is spent parsing `connections.config`). Synthetic hardware
+metrics (99 queries, 17 metrics, 4 connections, 60 s): 0.8 instead of 5.5 MB, one metric of one query in 0.006 s.
 
 ## Risks
 

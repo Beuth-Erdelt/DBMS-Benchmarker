@@ -1961,11 +1961,12 @@ class benchmarker():
         if self.bBatch:
             # generate reports at the end only
             self.generateReportsAll()
-    def readResultfolder(self, silent=False):
+    def readResultfolder(self, silent=False, times=None):
         """
         Reads data of previous benchmark from folder.
 
         :param silent: No output of status
+        :param times: Times of evaluationfiles.read_times() to use; None reads the CSV files
         :return: returns nothing
         """
         if not silent:
@@ -1976,7 +1977,12 @@ class benchmarker():
         self.reporterStore.readProtocol(silent)
         for numQuery,q in enumerate(self.queries):
             query = tools.query(q)
-            loaded = self.reporterStore.load(query, numQuery+1, [self.timerExecution, self.timerTransfer, self.timerConnect])
+            timers = [self.timerExecution, self.timerTransfer, self.timerConnect]
+            if times is not None:
+                for t in timers:
+                    t.appendTimes(times.get((t.name, numQuery+1), {}), query)
+                continue
+            loaded = self.reporterStore.load(query, numQuery+1, timers)
             if not loaded:
                 break
         # show finished benchmarks
@@ -2404,13 +2410,16 @@ class benchmarker():
 class inspector(benchmarker):  # noqa: F811
     """
     Class for inspecting done benchmarks
+
+    :param read: Read the results; False leaves this to a later call of readResultfolder()
     """
-    def __init__(self, result_path, code, anonymize=False, silent=False):
+    def __init__(self, result_path, code, anonymize=False, silent=False, read=True):
         path = (result_path+"/"+str(code)).replace("//", "/")
         # an inspector reads a result folder as it is: no query template, so queries.config is not rewritten
         benchmarker.__init__(self,result_path=path, anonymize=anonymize, query_template={})
         self.getConfig()
-        self.readResultfolder(silent=silent)
+        if read:
+            self.readResultfolder(silent=silent)
         if not silent:
             logger.info("Connections:")
             for c in self.connections:

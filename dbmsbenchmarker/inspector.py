@@ -24,7 +24,7 @@ from datetime import datetime
 import copy
 import re
 
-from dbmsbenchmarker import benchmarker, tools, evaluator, monitor  # noqa: F401
+from dbmsbenchmarker import benchmarker, evaluationfiles, tools, evaluator, monitor  # noqa: F401
 import logging
 
 logger = logging.getLogger(__name__)
@@ -232,7 +232,8 @@ class inspector():
         """
         Loads an experiment; the other methods refer to it.
 
-        Computes the timers ``run`` and ``session`` and reads (or, with ``load=False``, computes) the evaluation.
+        Computes the timers ``run`` and ``session`` and reads (or, with ``load=False``, computes) the evaluation. The
+        measured times are read from the Parquet file of the evaluation, or if it has none, from the CSV files.
 
         :param code: Code of the experiment, the name of its result folder
         :param anonymize: Show anonymized names of the connections; None keeps the setting of the constructor
@@ -243,10 +244,15 @@ class inspector():
             self.anonymize = anonymize
         # TODO: force clean dbms aliases
         self.queries_successful = []
-        self.benchmarks = benchmarker.inspector(self.result_path, code, anonymize=self.anonymize, silent=silent)
+        self.benchmarks = benchmarker.inspector(self.result_path, code, anonymize=self.anonymize, silent=silent, read=not load)
+        if load:
+            self.e = evaluator.evaluator(self.benchmarks, load=True, force=True, silent=silent)
+            times = evaluationfiles.read_times(self.benchmarks.path, self.e.evaluation)
+            self.benchmarks.readResultfolder(silent=silent, times=times)
         self.benchmarks.computeTimerRun()
         self.benchmarks.computeTimerSession()
-        self.e = evaluator.evaluator(self.benchmarks, load=load, force=True, silent=silent)
+        if not load:
+            self.e = evaluator.evaluator(self.benchmarks, load=False, force=True, silent=silent)
         self.workload = copy.deepcopy(self.e.evaluation['general'])
         # remove metrics
         if 'loadingmetrics' in self.workload:
@@ -255,6 +261,7 @@ class inspector():
             del(self.workload['streamingmetrics'])
         if 'reporting' in self.workload:
             del(self.workload['reporting'])
+        self.workload.pop('files', None)
     def get_experiment_list_queries(self):
         """
         Numbers of the queries of the experiment.
@@ -449,7 +456,8 @@ class inspector():
     def get_experiment_query_properties(self, numQuery=None):
         """
         Properties of queries as in the evaluation. Only the full evaluation (``-e yes``) holds the statistics per timer
-        (``benchmarks.<timer>.statistics``); get_measures_and_statistics() computes statistics with both modes.
+        (``benchmarks.<timer>.statistics``) and hardware metrics (``hardwaremetrics``); get_measures_and_statistics()
+        and get_hardware_metrics() return them with both modes.
 
         :param numQuery: Number of a query, starting at 1; None for all
         :return: Dict, the configuration of the query, or dict, query number (str) to its evaluation
@@ -1122,6 +1130,9 @@ class inspector():
         :param cooldown: Number of last runs to leave out
         :return: DataFrame, one row per connection, one column per point in time; empty without monitoring
         """
+        values = evaluationfiles.read_hardware(self.benchmarks.path, self.e.evaluation, numQuery, metric)
+        if values:
+            return evaluator.dfOfValues(values, warmup, cooldown)
         return evaluator.dfMonitoringQ(numQuery, metric, warmup, cooldown, evaluation=self.e.evaluation)
     def dfCleanMonitoring(self, dataframe):
         """
