@@ -35,7 +35,7 @@ How to configure the benchmarker can be illustrated best by looking at the sourc
 `python benchmark.py -h`
 
 ```
-usage: dbmsbenchmarker [-h] [-d] [-b] [-qf QUERY_FILE] [-cf CONNECTION_FILE] [-q QUERY] [-c CONNECTION] [-ca CONNECTION_ALIAS] [-f CONFIG_FOLDER] [-r RESULT_FOLDER] [-e {no,yes}] [-w {query,connection}]
+usage: dbmsbenchmarker [-h] [-d] [-b] [-qf QUERY_FILE] [-cf CONNECTION_FILE] [-q QUERY] [-c CONNECTION] [-ca CONNECTION_ALIAS] [-f CONFIG_FOLDER] [-r RESULT_FOLDER] [-e {no,yes,basic}] [-w {query,connection}]
                        [-p NUMPROCESSES] [-pp] [-s SEED] [-cs] [-ms MAX_SUBFOLDERS] [-sl SLEEP] [-st START_TIME] [-sf SUBFOLDER] [-sd {None,csv,parquet}] [-dd] [-vq] [-vs] [-vr] [-vp] [-vn] [-pn NUM_RUN]
                        [-m] [-mps] [-sid STREAM_ID] [-ssh STREAM_SHUFFLE] [-wli WORKLOAD_INTRO] [-wln WORKLOAD_NAME] [-fixdb FIX_DATABASE] [-fixs FIX_SCHEMA]
                        [-rw RECONNECT_WAIT]
@@ -64,8 +64,8 @@ options:
                         folder containing query and connection config files. If set, the names connections.config and queries.config are assumed automatically.
   -r RESULT_FOLDER, --result-folder RESULT_FOLDER
                         folder for storing benchmark result files, default is given by timestamp
-  -e {no,yes}, --generate-evaluation {no,yes}
-                        generate new evaluation file
+  -e {no,yes,basic}, --generate-evaluation {no,yes,basic}
+                        generate new evaluation file: yes = full evaluation, prints a report; basic = without statistics per timer and without report, the inspector and the dashboard show the same
   -w {query,connection}, --working {query,connection}
                         working per query or connection
   -p NUMPROCESSES, --numProcesses NUMPROCESSES
@@ -139,6 +139,8 @@ Files of a result folder:
 * `protocol.json`: per query the errors, warnings, durations, parameters and sizes, per connection the DBMS, the JDBC driver and the version of DBMS-Benchmarker
 * `query_<n>_<timer>.csv`: the times of the runs per connection, for the timers `connection`, `execution` and `datatransfer`
 * `evaluation.json`: the evaluation, see [Evaluations](Evaluations.html)
+* `evaluation_times.parquet`: the times of all `query_<n>_<timer>.csv` in one table, with the columns `timer`, `query`, `connection`, `run` (from 1) and `ms`; written with the evaluation
+* `evaluation_hardware.parquet`: the hardware metrics per query in one table, with the columns `query`, `metric`, `connection`, `second` and `value`; written with the evaluation if there are such metrics
 * `query_<n>_datastorage.parquet`, `query_<n>_resultsets_<connection>.parquet`: the result sets the connections are compared with, and those of a connection that differ; `protocol.json` names them (`dataStorage`, `resultSets`)
 * `query_<n>_resultset_<connection>.parquet`, `.csv`: the result set of the first run, if `store` asks for it (see [Results and Comparison](#results-and-comparison))
 
@@ -185,9 +187,26 @@ Connections are called by name.
 
 ### Generate evaluation
 
-If set to yes, an evaluation file is generated. This is a JSON file containing most of the [evaluations](Evaluations.html).
+If set to `yes` or `basic`, an evaluation file `evaluation.json` is generated. This is a JSON file containing most of the [evaluations](Evaluations.html).
 It can be accessed most easily using the inspection class or the interactive dashboard.
-This also prints some statistics the experiment (like latency or throughput).
+
+| | `-e yes` | `-e basic` |
+|---|---|---|
+| times of all runs, latency, throughput, queue size, errors, warnings, sizes, average hardware metrics | yes | yes |
+| statistics per timer in `evaluation.json` | yes | no |
+| hardware metrics per query | `evaluation.json` and `evaluation_hardware.parquet` | `evaluation_hardware.parquet` |
+| report on stdout, with statistics of each query | yes | no |
+
+`basic` is faster.
+The inspection class and the dashboard compute statistics from the times, so they show the same with both modes.
+Use `yes` for the report, or if you read the statistics from the file yourself.
+
+Both modes also write the measured times to `evaluation_times.parquet`.
+The inspection class and the dashboard read them from there, which is faster than reading the CSV files; for a result folder without this file, they read the CSV files.
+`evaluation.json` names the Parquet files that belong to it in `general.files`.
+After new benchmarks, generate the evaluation again.
+
+The mode `read` also prints summaries of the benchmarks it reads, no matter how `-e` is set.
 
 
 ### Debug
@@ -540,6 +559,7 @@ Both elements of each pair will be different from eachother.
 Each time the benchmark for this query is done, the same 10 pairs are used.
 
 `defaultParameters` can be used to set parameters that hold for the complete workload.
+A Python program can also assign a dict to `dbmsbenchmarker.parameter.defaultParameters` before it loads an experiment; its values win over those of the file and are stored in the result folder.
 
 ### Query List
 

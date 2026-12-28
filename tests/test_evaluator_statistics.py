@@ -42,6 +42,17 @@ class AddStatisticsTest(unittest.TestCase):
         df = evaluator.addStatistics(measures, drop_nan=False, drop_measures=True)
         self.assertEqual((df.loc['A', 'n'], df.loc['B', 'n']), (3, 2))
 
+    def test_geo_uses_the_values_of_each_connection(self):
+        # B misses run 1, C all runs (issue #354)
+        measures = pd.DataFrame([[1.0, 9.0, 3.0], [2.0, 0.0, 8.0], [0.0, np.nan, 0.0]], index=['A', 'B', 'C'])
+        df = evaluator.addStatistics(measures, drop_nan=False, drop_measures=True)
+        self.assertAlmostEqual(df.loc['A', 'Geo'], 3.0)
+        self.assertAlmostEqual(df.loc['B', 'Geo'], 4.0)
+        self.assertTrue(np.isnan(df.loc['C', 'Geo']))
+        # with drop_nan the run stays left out for all connections
+        df = evaluator.addStatistics(measures.loc[['A', 'B']], drop_measures=True)
+        self.assertAlmostEqual(df.loc['A', 'Geo'], 3 ** 0.5)
+
     def test_nothing_left(self):
         self.assertTrue(evaluator.addStatistics(pd.DataFrame([[0.0]], index=['A'])).empty)
 
@@ -102,12 +113,14 @@ class GeometricMeansOfColumnsTest(unittest.TestCase):
         self.assertAlmostEqual(result[0] / 1e200, 1.0)
 
     def test_nan_zero_or_negative(self):
-        df = pd.DataFrame({'A': [1.0, np.nan], 'B': [1.0, 0.0], 'C': [1.0, -1.0], 'D': [3.0, 3.0]})
+        df = pd.DataFrame({'A': [5.0, np.nan], 'B': [1.0, 0.0], 'C': [1.0, -1.0], 'D': [3.0, 3.0],
+                           'E': [np.nan, np.nan]})
         result = evaluator.geometric_means_of_columns(df)
-        self.assertTrue(np.isnan(result[0]))
+        self.assertAlmostEqual(result[0], 5.0)
         self.assertEqual(result[1], 0.0)
         self.assertTrue(np.isnan(result[2]))
         self.assertAlmostEqual(result[3], 3.0)
+        self.assertTrue(np.isnan(result[4]))
 
     def test_no_rows(self):
         result = evaluator.geometric_means_of_columns(pd.DataFrame({'A': [], 'B': []}, dtype=float))

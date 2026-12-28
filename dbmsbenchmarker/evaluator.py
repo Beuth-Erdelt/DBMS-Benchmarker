@@ -17,7 +17,9 @@
 """
 import pandas as pd
 import json
-from dbmsbenchmarker import tools, monitor, reporter  # noqa: F401
+import re
+from os import listdir
+from dbmsbenchmarker import evaluationfiles, tools, monitor, reporter  # noqa: F401
 import datetime
 import sys
 import math
@@ -57,15 +59,18 @@ def connection_management_of(connectionmanagement):
     return found
 
 
-def times_of_connection(connectiondata, total):
+def times_of_connection(c, connectiondata, total):
     """
-    The times of a connection: those of the experiment, and of loading in milliseconds (0 if unknown).
+    The times of a connection: its start, end and reconnects, and those of loading in milliseconds (0 if unknown).
 
+    ``total`` holds only the entry of the connection itself, below its name.
+
+    :param c: Name of the connection
     :param connectiondata: Connection data, with timeLoad, timeIngesting, ... in seconds if known
-    :param total: Times of the experiment (protocol['total'])
+    :param total: Start, end and reconnects of all connections (protocol['total'])
     :return: Dict
     """
-    times = {'total': total}
+    times = {'total': {c: total[c]} if c in total else {}}
     for key, name in LOADING_TIMES.items():
         times[name] = connectiondata[key]*1000.0 if key in connectiondata else 0
     times['script_times'] = connectiondata.get("script_times", [])
@@ -126,14 +131,15 @@ def geometric_means_of_columns(df):
     """
     Geometric mean of each column of a dataframe, by the mean of the logarithms.
 
+    A missing value (NaN) is left out in its own column only.
+
     :param df: Dataframe of numbers
-    :return: Numpy array, one value per column; 0 for a column with a 0, NaN for a column with a NaN or negative value, and for all columns if there is no row
+    :return: Numpy array, one value per column; 0 for a column with a 0, NaN for a column with a negative value or without any value
     """
     values = np.asarray(df, dtype=float)
-    if values.shape[0] == 0:
-        return np.full(values.shape[1:], np.nan)
+    present = ~np.isnan(values)
     with np.errstate(divide='ignore', invalid='ignore'):
-        return np.exp(np.mean(np.log(values), axis=0))
+        return np.exp(np.sum(np.log(values), axis=0, where=present) / present.sum(axis=0))
 
 
 def find_non_serializable(obj, path=""):
@@ -175,9 +181,11 @@ class evaluator():
     :param silent: Print no status
     :param skip_component_metrics: Do not collect the monitoring metrics of the components (loading, streaming,
         loader, benchmarker, data generator); only the evaluation notebooks use them
+    :param basic: Leave out what can be computed from the rest: the statistics per timer. Hardware metrics
+        per query are only in evaluation_hardware.parquet then
     """
     evaluation = {}
-    def __init__(self, benchmarker, load=False, force=False, silent=False, skip_component_metrics=False):
+    def __init__(self, benchmarker, load=False, force=False, silent=False, skip_component_metrics=False, basic=False):
         """
         Construct a new 'evaluator' object.
 
@@ -188,10 +196,12 @@ class evaluator():
             evaluation notebooks (get_loading_metrics()/get_streaming_metrics()/...), not by the core cube;
             skipping them avoids the per-connection recomputation (and its "We already have the metrics..."
             output) for callers that don't need them.
+        :param basic: Reduced evaluation (``-e basic``), see generate()
         :return: returns nothing
         """
         self.benchmarker = benchmarker
         self.skip_component_metrics = skip_component_metrics
+        self.basic = basic
         if force:
             evaluator.evaluation = {}
         # force: another thread may have loaded its evaluation meanwhile
@@ -213,13 +223,18 @@ class evaluator():
         return self.evaluation
     def generate(self):
         """
-        Computes the evaluation of the experiment and writes it to evaluation.json (and evaluation.dict).
+        Computes the evaluation of the experiment and writes it to evaluation.json. The measured times, and the hardware
+        metrics per query if there are any, are also written to Parquet files, see evaluationfiles. The inspector reads
+        them; ``general.files`` names them.
 
         The evaluation holds ``general`` (workload, connection management, monitoring metrics of the components),
         ``dbms`` (per connection: properties, host system, times, prices, hardware averages, metrics over all
         queries) and ``query`` (per query: configuration, measures and statistics of every timer, metrics per
         connection). The benchmark time of a connection counts only the queries that all connections ran
         successfully.
+
+        The reduced evaluation (``basic``) has no statistics per timer, and hardware metrics per query only in the
+        Parquet file. The inspector computes statistics from the measures, so its results are the same.
 
         :return: Dict of the evaluation
         """
@@ -235,23 +250,41 @@ class evaluator():
             if self.benchmarker.dbms[c].connectiondata['active']:
                 evaluation['dbms'][c] = self.dbms_section(c, times, evaluation['general'])
         evaluation['query'] = {}
+        with_hardware = self.queries_with_hardware_metrics()
         for i in range(1, len(self.benchmarker.queries)+1):
-            evaluation['query'][i] = self.query_section(i, evaluation['general'])
+            evaluation['query'][i] = self.query_section(i, evaluation['general'], i in with_hardware)
         for c, metrics in metrics_over_queries(evaluation['query'], successful_queries).items():
             if c in evaluation['dbms']:
                 evaluation['dbms'][c]['metrics'] = metrics
         evaluation['general']['results'] = {}
+        evaluation['general']['files'] = self.write_parquet_files(evaluation['query'])
         list_nonserializable = find_non_serializable(evaluation)
         if len(list_nonserializable) > 0:
             logger.error(f"Non serializable evaluation: {list_nonserializable}")
-        filename = self.benchmarker.path+'/evaluation.dict'
-        with open(filename, 'w') as f:
-            f.write(str(evaluation))
         filename = self.benchmarker.path+'/evaluation.json'
         with open(filename, 'w') as f:
             # NaN is not valid JSON (JSON.parse, jq): a missing value is written as null
             json.dump(finite_or_none(evaluation), f, allow_nan=False)
         return evaluation
+    def write_parquet_files(self, queries):
+        """
+        Writes the Parquet files of the evaluation. In the reduced evaluation, the hardware metrics per query are
+        removed from the evaluation then.
+
+        :param queries: The part ``query`` of the evaluation
+        :return: List of the names of the files written
+        """
+        files = []
+        b = self.benchmarker
+        if evaluationfiles.write_times(b.path, [b.timerExecution, b.timerTransfer, b.timerConnect]):
+            files.append(evaluationfiles.TIMES)
+        if evaluationfiles.write_hardware(b.path, queries):
+            files.append(evaluationfiles.HARDWARE)
+            if self.basic:
+                for section in queries.values():
+                    if 'hardwaremetrics' in section:
+                        section['hardwaremetrics'] = {m: {} for m in section['hardwaremetrics']}
+        return files
     def general_section(self):
         """
         The part ``general`` of the evaluation: workload and connection management of the experiment.
@@ -331,7 +364,7 @@ class evaluator():
             section['hostsystem'] = connectiondata["hostsystem"].copy()
         if "worker" in connectiondata:
             section['worker'] = connectiondata["worker"].copy()
-        section['times'] = times_of_connection(connectiondata, self.benchmarker.protocol['total'])
+        section['times'] = times_of_connection(c, connectiondata, self.benchmarker.protocol['total'])
         section['prices'] = {}
         if c in times:
             section['times']['benchmark_ms'] = times[c]
@@ -370,13 +403,23 @@ class evaluator():
                     df.drop_duplicates(inplace=True) # TODO: Why are there duplicates sometimes?
                     general[part][m] = df.to_dict(orient='index')
         return hardwaremetrics
-    def query_section(self, i, general):
+    def queries_with_hardware_metrics(self):
+        """
+        Numbers of the queries that have files of hardware metrics (``query_<n>_metric_...``) in the result folder.
+
+        :return: Set of numbers, starting at 1
+        """
+        matches = (re.match(r'query_(\d+)_metric_', name) for name in listdir(self.benchmarker.path))
+        return {int(match[1]) for match in matches if match}
+    def query_section(self, i, general, with_hardware=True):
         """
         The part of a query in ``query`` of the evaluation: configuration, errors, warnings, sizes, and if it has
-        successful benchmarks, its durations, metrics per connection, measures and statistics per timer, hardware.
+        successful benchmarks, its durations, metrics per connection, measures and (not in the reduced evaluation)
+        statistics per timer, hardware.
 
         :param i: Number of the query, starting at 1
         :param general: The part ``general`` of the evaluation, gets ``reporting`` of the query configuration
+        :param with_hardware: False if there are no files of hardware metrics of the query; its metrics are empty then
         :return: Dict
         """
         protocol = self.benchmarker.protocol['query'][str(i)]
@@ -425,15 +468,30 @@ class evaluator():
         section['benchmarks'] = {}
         # report per timer
         for timer in self.benchmarker.timers:
-            section['benchmarks'][timer.name] = {}
-            section['benchmarks'][timer.name]['benchmarks'] = self.benchmarker.benchmarksToDataFrame(i, timer).to_dict(orient='index')
-            section['benchmarks'][timer.name]['statistics'] = self.benchmarker.statsToDataFrame(i, timer).to_dict(orient='index')
+            section['benchmarks'][timer.name] = self.timer_section(i, timer)
         # compute hardware metrics per query
-        section['hardwaremetrics'] = {}
+        section['hardwaremetrics'] = self.query_hardware_metrics(i) if with_hardware else {m: {} for m in monitor.metrics.metrics}
+        return section
+    def query_hardware_metrics(self, i):
+        """
+        Hardware metrics of a query, one value per connection and second.
+
+        :param i: Number of the query, starting at 1
+        :return: Dict, metric to dict of connections; a metric without files is empty
+        """
         metricsReporter = monitor.metrics(self.benchmarker)
-        for m in monitor.metrics.metrics:
-            df = metricsReporter.dfHardwareMetrics(i, m)
-            section['hardwaremetrics'][m] = df.to_dict(orient='index')
+        return {m: metricsReporter.dfHardwareMetrics(i, m).to_dict(orient='index') for m in monitor.metrics.metrics}
+    def timer_section(self, i, timer):
+        """
+        Measures of a timer at a query and, not in the reduced evaluation, their statistics.
+
+        :param i: Number of the query, starting at 1
+        :param timer: Timer
+        :return: Dict with ``benchmarks`` and maybe ``statistics``, each connection name to dict
+        """
+        section = {'benchmarks': self.benchmarker.benchmarksToDataFrame(i, timer).to_dict(orient='index')}
+        if not self.basic:
+            section['statistics'] = self.benchmarker.statsToDataFrame(i, timer).to_dict(orient='index')
         return section
     def query_metrics(self, numQuery, c, cm, numRun):
         """
@@ -540,7 +598,8 @@ def pretty(d, indent=0):
 
 def dfMonitoringQ(query, metric, warmup=0, cooldown=0, evaluation=None):
     """
-    Monitoring metric of a query, one value per point in time.
+    Monitoring metric of a query, one value per point in time. Reads the evaluation only: that of ``-e basic`` has no
+    hardware metrics per query, inspector.get_hardware_metrics() also reads the Parquet file.
 
     :param query: Number of the query, starting at 1
     :param metric: Name of the metric, e.g. ``total_cpu_util``
@@ -554,8 +613,18 @@ def dfMonitoringQ(query, metric, warmup=0, cooldown=0, evaluation=None):
     if 'hardwaremetrics' not in evaluation['query'][str(query)]:
         logger.info(f'No hardware metrics for query {str(query)}')
         return pd.DataFrame()
-    l={c: [x for i,x in b.items()] for c,b in evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}  # noqa: E741
-    df = pd.DataFrame(l, dtype=float)
+    values = {c: list(b.values()) for c, b in evaluation['query'][str(query)]['hardwaremetrics'][metric].items()}
+    return dfOfValues(values, warmup, cooldown)
+def dfOfValues(values, warmup=0, cooldown=0):
+    """
+    DataFrame of the values of connections.
+
+    :param values: Dict, name of the connection to list of values
+    :param warmup: Number of first values to leave out
+    :param cooldown: Number of last values to leave out
+    :return: DataFrame, one row per connection, one column per value
+    """
+    df = pd.DataFrame(values, dtype=float)
     numRunBegin = warmup
     numRunEnd = len(df.index)-cooldown
     df = df[numRunBegin:numRunEnd].T
@@ -604,7 +673,7 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     Appends statistics of the measures of each row (connection) as columns.
 
     A value 0 counts as missing. With ``drop_nan``, a column (run) in which a value is missing is left out for all
-    rows. The statistics are n, Mean, Std Dev (population), cv [%], Median, iqr, qcod [%], Min, Max, Range, Geo
+    rows; without, all statistics of a row use the values the row has. The statistics are n, Mean, Std Dev (population), cv [%], Median, iqr, qcod [%], Min, Max, Range, Geo
     (geometric mean of the values > 0), 1st, Last (the first and last value), Sum, P25, P75, P90, P95.
 
     :param dataframe: DataFrame, one row per connection, one column per measure
@@ -633,8 +702,7 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     stat_first = df.bfill().iloc[0]
     stat_last = df.ffill().iloc[-1]
     stat_sum = df.sum()
-    # remove 0 and nan
-    stat_geo = geometric_means_of_columns(df.replace(0., np.nan).dropna())
+    stat_geo = geometric_means_of_columns(df)
     stat_n = df.count(axis=0).array
     df.loc['n']= stat_n
     df.loc['Mean']= stat_mean
@@ -658,6 +726,83 @@ def addStatistics(dataframe, drop_nan=True, drop_measures=False):
     if drop_measures:
         df = df[num_measures:]
     return df.T
+
+
+class TimerStatistics():
+    """
+    The statistics of all timers, queries and connections of an evaluation, computed together.
+
+    The values are those of ``addStatistics(dfMeasuresQ(...), drop_nan=False, drop_measures=True)``, but
+    addStatistics() is called once for all rows of the same kind instead of once per query and timer. This is
+    possible because no statistic of a connection depends on the other connections of the query.
+
+    :param evaluation: Dict of an evaluation; the statistics do not follow later changes of it
+    """
+
+    def __init__(self, evaluation):
+        self.evaluation = evaluation
+        self._connections = {}
+        self._statistics = {}
+        self.columns = None
+        measures_by_runs = {}
+        for query, section in evaluation['query'].items():
+            for timer, parts in section.get('benchmarks', {}).items():
+                connections = list(parts['benchmarks'])
+                if len(connections) == 0:
+                    continue
+                values = np.array([list(runs.values()) for runs in parts['benchmarks'].values()], dtype=float)
+                key = (str(query), timer)
+                self._connections[key] = connections
+                measures_by_runs.setdefault(values.shape[1], {})[key] = values
+        for num_runs, measures_by_key in measures_by_runs.items():
+            if num_runs > 0:
+                self._compute(measures_by_key)
+
+    def _compute(self, measures_by_key):
+        """
+        Statistics of the queries and timers that have the same number of runs.
+
+        :param measures_by_key: Dict, (query, timer) to array of measures, one row per connection
+        """
+        measures = np.vstack(list(measures_by_key.values()))
+        # 0 counts as missing, see addStatistics()
+        complete = ~(np.isnan(measures) | (measures == 0)).any(axis=1)
+        statistics = None
+        # quantiles are much slower with missing values, so only the rows that have some are computed that way
+        for rows in (complete, ~complete):
+            if not rows.any():
+                continue
+            df = addStatistics(pd.DataFrame(measures[rows]), drop_nan=False, drop_measures=True)
+            if statistics is None:
+                self.columns = df.columns
+                statistics = np.empty((len(measures), len(df.columns)))
+            statistics[rows] = df.to_numpy(dtype=float)
+        begin = 0
+        for key, values in measures_by_key.items():
+            end = begin + len(values)
+            self._statistics[key] = statistics[begin:end]
+            begin = end
+
+    def of_query(self, query, timer, connections=()):
+        """
+        Statistics of a query, one row per connection.
+
+        :param query: Number of the query, starting at 1
+        :param timer: Name of the timer, see dfMeasuresQ()
+        :param connections: Names of the connections to keep; empty keeps all
+        :return: DataFrame, one column per statistic, see addStatistics(); empty if there are no measures
+        """
+        key = (str(query), timer)
+        if key not in self._statistics:
+            return pd.DataFrame()
+        names = self._connections[key]
+        rows = [i for i, name in enumerate(names) if len(connections) == 0 or name in connections]
+        if len(rows) == 0:
+            return pd.DataFrame()
+        return pd.DataFrame(self._statistics[key][rows], index=pd.Index([names[i] for i in rows], name='DBMS'),
+                            columns=self.columns)
+
+
 def dfStatisticsQ(query, timer, warmup=0, cooldown=0):
     """
     Statistics of the measures of a query, see addStatistics() (runs with a missing value left out). Reads the evaluation in ``evaluator.evaluation``, the one loaded or generated last (see the class evaluator).

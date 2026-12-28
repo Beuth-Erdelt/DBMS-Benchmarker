@@ -15,6 +15,7 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
+import os
 import random
 import time
 import pandas as pd
@@ -51,7 +52,47 @@ demoparameters = {
     }
 }
 
+#: parameters that hold for the complete workload, those of the experiment loaded last. A program may assign a dict
+#: before it loads an experiment; its values win over those of queries.config then
 defaultParameters = {}
+
+
+class LoadedParameters(dict):
+    """
+    The defaultParameters of a loaded experiment; they know their result folder, unlike a dict a program assigns.
+    """
+    folder = None
+
+    @classmethod
+    def of(cls, path, stored):
+        """
+        The parameters of an experiment: the stored ones, and over them those a program has assigned to
+        defaultParameters. Parameters of another experiment loaded before are left out.
+
+        :param path: Result folder of the experiment
+        :param stored: Dict, ``defaultParameters`` of its queries.config
+        :return: LoadedParameters
+        """
+        given = {} if of_other_experiment(path) else defaultParameters
+        parameters = cls({**stored, **given})
+        parameters.folder = _folder(path)
+        return parameters
+
+
+def _folder(path):
+    """A path in a form that can be compared."""
+    return os.path.normcase(os.path.abspath(path))
+
+
+def of_other_experiment(path):
+    """
+    Do the current defaultParameters come from loading another experiment?
+
+    :param path: Result folder of the experiment
+    :return: False if they were loaded for this folder, or if a program assigned them
+    """
+    return isinstance(defaultParameters, LoadedParameters) and defaultParameters.folder != _folder(path)
+
 
 def generateParameters(parameters, number):
     """

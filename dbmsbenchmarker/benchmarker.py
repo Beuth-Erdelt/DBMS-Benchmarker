@@ -712,6 +712,8 @@ class benchmarker():
         self.continuing = False
         # overwrite header of workload file
         self.workload = {}
+        # parameters for the complete workload, see default_parameters()
+        self.loaded_default_parameters = {}
         self.path = ""
         if result_path is None:
             if code is None:
@@ -840,6 +842,15 @@ class benchmarker():
         else:
             self.getConnectionsFromFile(connectionfile)
             self.getQueriesFromFile(queryfile)
+    def default_parameters(self):
+        """
+        Parameters that hold for the complete workload of this experiment, also if another experiment was loaded since.
+
+        :return: Dict
+        """
+        if parameter.of_other_experiment(self.path):
+            return self.loaded_default_parameters
+        return parameter.defaultParameters
     def getQueriesFromFile(self,filename=None):  # noqa: C901
         """
         Reads all queries from a given file in json format and stores them for further usage.
@@ -887,13 +898,10 @@ class benchmarker():
             self.connectionmanagement = tools.joinDicts(self.connectionmanagement, self.queryconfig["connectionmanagement"])
         if "reporting" not in self.queryconfig:
             self.queryconfig["reporting"] = {'resultsetPerQuery': False, 'resultsetPerQueryConnection': False, 'queryparameter': False, 'rowsPerResultset': False}
-        if len(parameter.defaultParameters) > 0:
-            if 'defaultParameters' in self.queryconfig:
-                self.queryconfig['defaultParameters'] = {**self.queryconfig['defaultParameters'], **parameter.defaultParameters}
-            else:
-                self.queryconfig['defaultParameters'] = parameter.defaultParameters.copy()
-        if 'defaultParameters' in self.queryconfig:
-            parameter.defaultParameters = self.queryconfig['defaultParameters']
+        self.loaded_default_parameters = parameter.LoadedParameters.of(self.path, self.queryconfig.get('defaultParameters', {}))
+        parameter.defaultParameters = self.loaded_default_parameters
+        if 'defaultParameters' in self.queryconfig or len(self.loaded_default_parameters) > 0:
+            self.queryconfig['defaultParameters'] = self.loaded_default_parameters
         self.queryconfig["connectionmanagement"] = self.connectionmanagement
         # store query config again, since it might have been changed
         self.store_querydata()
@@ -1136,12 +1144,12 @@ class benchmarker():
             """
             The query template filled with the parameters of the run.
 
-            The parameters of the run in the protocol get ``numRun``; parameter.defaultParameters are added and win
+            The parameters of the run in the protocol get ``numRun``; default_parameters() are added and win
             over parameters of the same name.
             """
             params = self.protocol['query'][str(numQuery)]['parameter'][numRun]
             params['numRun'] = numRun
-            params = tools.joinDicts(params, parameter.defaultParameters)
+            params = tools.joinDicts(params, self.default_parameters())
             return queryTemplate.format(**params)
         # if query is given as a list of strings (create view, ..., drop view)
         if isinstance(queryString,list):
@@ -1499,7 +1507,7 @@ class benchmarker():
         if settings.timeout is not None:
             jaydebeapi.QUERY_TIMEOUT = settings.timeout
         if self.stream_id is not None:
-            parameter.defaultParameters['STREAM'] = self.stream_id
+            self.default_parameters()['STREAM'] = self.stream_id
         settings.numBatches = math.ceil(query.numRun/settings.batchsize)
         return settings
     @staticmethod
@@ -1961,11 +1969,12 @@ class benchmarker():
         if self.bBatch:
             # generate reports at the end only
             self.generateReportsAll()
-    def readResultfolder(self, silent=False):
+    def readResultfolder(self, silent=False, times=None):
         """
         Reads data of previous benchmark from folder.
 
         :param silent: No output of status
+        :param times: Times of evaluationfiles.read_times() to use; None reads the CSV files
         :return: returns nothing
         """
         if not silent:
@@ -1976,7 +1985,12 @@ class benchmarker():
         self.reporterStore.readProtocol(silent)
         for numQuery,q in enumerate(self.queries):
             query = tools.query(q)
-            loaded = self.reporterStore.load(query, numQuery+1, [self.timerExecution, self.timerTransfer, self.timerConnect])
+            timers = [self.timerExecution, self.timerTransfer, self.timerConnect]
+            if times is not None:
+                for t in timers:
+                    t.appendTimes(times.get((t.name, numQuery+1), {}), query)
+                continue
+            loaded = self.reporterStore.load(query, numQuery+1, timers)
             if not loaded:
                 break
         # show finished benchmarks
@@ -2404,13 +2418,16 @@ class benchmarker():
 class inspector(benchmarker):  # noqa: F811
     """
     Class for inspecting done benchmarks
+
+    :param read: Read the results; False leaves this to a later call of readResultfolder()
     """
-    def __init__(self, result_path, code, anonymize=False, silent=False):
+    def __init__(self, result_path, code, anonymize=False, silent=False, read=True):
         path = (result_path+"/"+str(code)).replace("//", "/")
         # an inspector reads a result folder as it is: no query template, so queries.config is not rewritten
         benchmarker.__init__(self,result_path=path, anonymize=anonymize, query_template={})
         self.getConfig()
-        self.readResultfolder(silent=silent)
+        if read:
+            self.readResultfolder(silent=silent)
         if not silent:
             logger.info("Connections:")
             for c in self.connections:
@@ -2565,6 +2582,8 @@ def run_cli(parameter):
         # building it here too would just repeat the same generate()/load() cycle with
         # nothing in between consuming the first result.
         run_evaluation(experiments, True, skip_component_metrics=skip_component_metrics)
+    elif args.generate_evaluation == 'basic':
+        run_basic_evaluation(experiments, skip_component_metrics=getattr(args, 'skip_component_metrics', False))
     return experiments
 
 
@@ -2635,7 +2654,7 @@ def claim_subfolder(args):
 def run_parallel_processes(args, bBatch, output):
     """
     Runs every connection by -p independent processes (streams) at the same time, in subfolders of a new result
-    folder, then merges the subfolders and evaluates the experiment if -e yes.
+    folder, then merges the subfolders and evaluates the experiment if -e yes or basic.
 
     :param args: Command line options
     :param bBatch: Batch mode
@@ -2676,7 +2695,7 @@ def run_parallel_processes(args, bBatch, output):
     problems = tools.merge_partial_results(result_folder+"/", code, quiet=output.none)
     if problems:
         logger.error(f"{len(problems)} problem(s) when merging the result folder {code}")
-    if args.generate_evaluation != 'yes':
+    if args.generate_evaluation not in ('yes', 'basic'):
         return None
     experiments = benchmarker(
         result_path=result_folder,
@@ -2689,8 +2708,23 @@ def run_parallel_processes(args, bBatch, output):
     )
     experiments.getConfig()
     experiments.readBenchmarks()
-    run_evaluation(experiments, show_query_statistics=True)
+    if args.generate_evaluation == 'basic':
+        run_basic_evaluation(experiments, skip_component_metrics=getattr(args, 'skip_component_metrics', False))
+    else:
+        run_evaluation(experiments, show_query_statistics=True)
     return experiments
+
+
+def run_basic_evaluation(experiments, skip_component_metrics=False):
+    """
+    Computes the reduced evaluation of an experiment (evaluation.json without statistics) and prints no summary.
+
+    :param experiments: Benchmarker of the experiment
+    :param skip_component_metrics: Do not collect the monitoring metrics of the components, see evaluator
+    """
+    experiments.overwrite = True
+    evaluator.evaluator(experiments, load=False, force=True, skip_component_metrics=skip_component_metrics, basic=True)
+    print(f"Experiment {experiments.code} has been evaluated")
 
 
 def run_evaluation(experiments, show_query_statistics=False, skip_component_metrics=False):

@@ -28,10 +28,13 @@ class ConnectionManagementTest(unittest.TestCase):
 class TimesOfConnectionTest(unittest.TestCase):
 
     def test_known_and_unknown_times(self):
-        times = evaluator.times_of_connection({'timeLoad': 2.5, 'timeIndex': 0.5, 'script_times': [1]}, {'t': 1})
-        self.assertEqual(times, {'total': {'t': 1}, 'load_ms': 2500.0, 'ingest_ms': 0, 'generate_ms': 0,
+        total = {'A': {'time_start': 1}, 'B': {'time_start': 2}}
+        times = evaluator.times_of_connection('A', {'timeLoad': 2.5, 'timeIndex': 0.5, 'script_times': [1]}, total)
+        # only its own start and end (issue #355)
+        self.assertEqual(times, {'total': {'A': {'time_start': 1}}, 'load_ms': 2500.0, 'ingest_ms': 0, 'generate_ms': 0,
                                  'schema_ms': 0, 'index_ms': 500.0, 'script_times': [1]})
-        self.assertEqual(evaluator.times_of_connection({}, None)['script_times'], [])
+        times = evaluator.times_of_connection('C', {}, total)
+        self.assertEqual((times['total'], times['script_times']), ({}, []))
 
 
 class MetricsOverQueriesTest(unittest.TestCase):

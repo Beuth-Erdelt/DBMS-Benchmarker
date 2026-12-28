@@ -121,12 +121,13 @@ class RunCliTest(FolderTest):
         experiments = mock.Mock(continuing=False, code='123', workload={}, reporter=[])
         with mock.patch.object(benchmarker, 'benchmarker', return_value=experiments) as created, \
                 mock.patch.object(benchmarker, 'run_evaluation') as evaluation, \
+                mock.patch.object(benchmarker, 'run_basic_evaluation') as basic, \
                 mock.patch.object(benchmarker, 'wait_until') as wait, \
                 mock.patch.object(benchmarker.time, 'sleep') as sleep, \
                 mock.patch.object(benchmarker.reporter, 'metricer') as metricer:
             result, printed = quietly(benchmarker.run_cli, options(**kwargs))
         self.assertIs(result, experiments)
-        return SimpleCalls(experiments, created, evaluation, wait, sleep, metricer, printed)
+        return SimpleCalls(experiments, created, evaluation, basic, wait, sleep, metricer, printed)
 
     def test_run_in_a_new_result_folder(self):
         results = self.folder + '/results'
@@ -162,11 +163,19 @@ class RunCliTest(FolderTest):
         calls.wait.assert_not_called()
         calls.experiments.readBenchmarks.assert_called_once_with()
         self.assertIsNone(calls.created.call_args.kwargs['subfolder'])
+        calls.evaluation.assert_not_called()
+        calls.basic.assert_not_called()
+
+    def test_basic_evaluation(self):
+        calls = self.run_cli(mode='read', result_folder=self.folder, generate_evaluation='basic',
+                             skip_component_metrics=True)
+        calls.basic.assert_called_once_with(calls.experiments, skip_component_metrics=True)
+        calls.evaluation.assert_not_called()
 
 
 class SimpleCalls:
-    def __init__(self, experiments, created, evaluation, wait, sleep, metricer, printed):
-        self.experiments, self.created, self.evaluation = experiments, created, evaluation
+    def __init__(self, experiments, created, evaluation, basic, wait, sleep, metricer, printed):
+        self.experiments, self.created, self.evaluation, self.basic = experiments, created, evaluation, basic
         self.wait, self.sleep, self.metricer, self.printed = wait, sleep, metricer, printed
 
 
@@ -238,6 +247,13 @@ class ParallelProcessesTest(FolderTest):
         self.assertEqual(created.call_args.kwargs['code'], '1700000000')
         experiments.readBenchmarks.assert_called_once_with()
         evaluation.assert_called_once_with(experiments, show_query_statistics=True)
+
+    def test_basic_evaluation(self):
+        with mock.patch.object(benchmarker, 'run_basic_evaluation') as basic:
+            result, _, _, _, evaluation, _, experiments = self.run_parallel(connection='B', generate_evaluation='basic')
+        self.assertIs(result, experiments)
+        basic.assert_called_once_with(experiments, skip_component_metrics=False)
+        evaluation.assert_not_called()
 
 
 if __name__ == '__main__':
