@@ -8,6 +8,8 @@ Run from the repository root: python -m unittest tests.test_scripts
 """
 import contextlib
 import io
+import os
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -188,6 +190,38 @@ class ModesTest(unittest.TestCase):
     def test_convert_to_int(self):
         self.assertEqual(evaluate.convertToInt('5'), 5)
         self.assertEqual(evaluate.convertToInt('x'), 'x')
+
+
+class MetricFilesTest(unittest.TestCase):
+    """metrics.evaluation.py combines the metrics of all connections, not only those of the first (#359)."""
+
+    def combine(self, connections, files):
+        """The combined files as {name: {column: values}} and what the script prints with -db."""
+        with tempfile.TemporaryDirectory() as folder:
+            os.mkdir(folder + '/1')
+            with open(folder + '/1/connections.config', 'w') as file:
+                file.write(repr(connections))
+            for name, values in files.items():
+                pd.DataFrame({'value': values}).to_csv(f'{folder}/1/query_worker_metric_{name}.csv', index=False)
+            with mock.patch.object(monitoring.logging, 'basicConfig'):
+                _, printed = quietly(monitoring.combine, ['-r', folder, '-e', '1', '-ct', 'worker', '-db'])
+            combined = {}
+            for name in ('cpu', 's3', 'unused'):
+                path = f'{folder}/1/query_worker_metric_{name}.csv'
+                if os.path.isfile(path):
+                    combined[name] = pd.read_csv(path).to_dict('list')
+        return combined, printed
+
+    def test_metrics_of_all_connections(self):
+        connections = [{'name': 'A', 'monitoring': {'metrics': {'cpu': {}}}},
+                       {'name': 'B', 'monitoring': {'metrics': {'cpu': {}, 's3': {}, 'unused': {}}}}]
+        combined, printed = self.combine(connections, {'cpu_A': [1, 2], 'cpu_B': [3, 4], 's3_B': [5, 6]})
+        self.assertEqual(combined, {'cpu': {'A': [1, 2], 'B': [3, 4]}, 's3': {'B': [5, 6]}})
+        self.assertIn('query_worker_metric_s3.csv', printed)
+
+    def test_connection_without_monitoring(self):
+        connections = [{'name': 'A'}, {'name': 'B', 'monitoring': {'metrics': {'s3': {}}}}]
+        self.assertEqual(self.combine(connections, {'s3_B': [5]})[0], {'s3': {'B': [5]}})
 
 
 if __name__ == '__main__':
