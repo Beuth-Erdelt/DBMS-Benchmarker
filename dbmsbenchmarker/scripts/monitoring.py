@@ -17,6 +17,7 @@
 """
 import argparse
 import logging
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -200,12 +201,15 @@ class MetricFiles:
 
     def get_monitoring_metrics(self):
         """
-        Returns list of names of metrics using during monitoring.
+        Returns list of names of metrics using during monitoring: those of all
+        connections, as DBMS may have different metrics.
 
         :return: List of monitoring metrics
         """
-        connections_sorted = self.get_connection_config()
-        return list(connections_sorted[0]['monitoring']['metrics'].keys())
+        names = {}
+        for connection in self.get_connection_config():
+            names.update(dict.fromkeys((connection.get('monitoring') or {}).get('metrics') or {}))
+        return list(names)
 
     def get_connection_config(self):
         """
@@ -220,12 +224,14 @@ class MetricFiles:
 
     def print_monitoring_results(self, component="loading"):
         """
-        Prints the collected metric files as DataFrames.
+        Prints the collected metric files as DataFrames. A metric without data of the component has no file.
 
         :param component: Metrics of component loading or benchmark
         """
         list_metrics = self.get_monitoring_metrics()
         for m in list_metrics:
+            if not os.path.isfile(f'{self.path}/query_{component}_metric_{m}.csv'):
+                continue
             df = self.get_monitoring_metric(m, component)
             print(df.T)
 
