@@ -59,6 +59,27 @@ class ResultSetFileTest(unittest.TestCase):
         self.assertEqual(df.values.tolist(), [[1, 'x']])
 
 
+class SameResultSetTest(unittest.TestCase):
+
+    def test_values(self):
+        cases = [
+            ('number and text of it', 1, '1.0', True),
+            ('texts', 'a', 'b', False),
+            ('None and None', None, None, True),
+            ('None and number', None, 0, False),
+            ('NaN and NaN', float('nan'), 'nan', True),
+            ('dates', datetime.date(2020, 1, 1), datetime.date(2020, 1, 2), False),
+            ('beyond the default precision', 1.0, 1.0 + 1e-12, True),
+        ]
+        for name, a, b, same in cases:
+            with self.subTest(case=name):
+                self.assertEqual(resultsets.same_result_set([['V'], [a]], [['V'], [b]]), same)
+
+    def test_empty(self):
+        self.assertTrue(resultsets.same_result_set([], []))
+        self.assertFalse(resultsets.same_result_set([], [['V']]))
+
+
 class ProtocolFilesTest(unittest.TestCase):
 
     def setUp(self):

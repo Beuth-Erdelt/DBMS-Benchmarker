@@ -306,6 +306,7 @@ The name of the subfolder can be set via `--subfolder`.
 These flags can be used to allow parallel quering of independent dbmsbenchmarker:
 Each will write in an own subfolder.
 These partial results can be merged using the `merge.py` command line tool.
+It compares the result sets of the connections with those of the first one: the titles, and the rows in any order, including how often each row occurs. Numbers are rounded to the `precision` of the query (10 decimals if it has none).
 If a subfolder or a result set cannot be merged, `merge.py` writes the rest, logs an error per problem and exits with code 1; the queries concerned get the warning `Missing`.
 The normal behaviour is: If we run the same connection twice, the results of the first run will be overwritten.
 Since we might query the same connection in these instances, the subfolders will be numbered automatically.

@@ -122,5 +122,64 @@ class MergePartialResultsTest(unittest.TestCase):
         self.assertEqual(self.protocol['ordering'], {c: [1, 2] for c in CONNECTIONS})
 
 
+class CompareResultSetsTest(unittest.TestCase):
+    """Which differences merge_partial_results() finds (issue #371), for both kinds of result set files."""
+
+    ROW = [['1', '2.0']]
+
+    def warning(self, rows, kind, precision=None, titles=TITLES, rows_first=ROW):
+        """Warning of connection B with these rows, compared with connection A, after a merge."""
+        with tempfile.TemporaryDirectory() as base:
+            base = base.replace('\\', '/') + '/'
+            transfer = {'active': True, 'compare': 'result', 'sorted': True}
+            if precision is not None:
+                transfer['precision'] = precision
+            queries = {'queries': [{'query': 'q1', 'timer': {'datatransfer': transfer}}]}
+            for c, run in [('A', [TITLES] + rows_first), ('B', [titles] + rows)]:
+                sub = f'{base}{CODE}/{c}'
+                os.makedirs(sub)
+                write(f'{sub}/connections.config', repr([{'name': c, 'active': True}]))
+                write(f'{sub}/queries.config', repr(queries))
+                write(f'{sub}/protocol.json', json.dumps({'query': {'1': query_protocol()}, 'total': {}}))
+                resultsets.write_result_sets([run], f'{sub}/query_1_{kind}_{c}.parquet')
+            self.assertEqual(tools.merge_partial_results(base, CODE, quiet=True), [])
+            return resultsets.read_protocol(base + CODE)['query']['1']['warnings']['B']
+
+    def check(self, different, *args, **kwargs):
+        for kind, expected in [('resultset_complete', 'Different at run #1'), ('resultset', 'Different')]:
+            with self.subTest(kind=kind):
+                self.assertEqual(self.warning(args[0], kind, **kwargs), expected if different else '')
+
+    def test_same(self):
+        self.check(False, self.ROW)
+        self.check(False, [['5', 'x'], ['1', '2.0']], rows_first=[['1', '2.0'], ['5', 'x']])
+
+    def test_other_value(self):
+        self.check(True, [['1', '3.0']])
+
+    def test_no_rows(self):
+        self.check(True, [])
+
+    def test_other_titles(self):
+        self.check(True, self.ROW, titles=['ID', 'SUM'])
+
+    def test_row_repeated(self):
+        self.check(True, self.ROW * 2)
+
+    def test_additional_row_repeated(self):
+        self.check(True, self.ROW + [['5', '5.0']] * 2)
+
+    def test_repeated_on_both_sides(self):
+        self.check(False, self.ROW * 2, rows_first=self.ROW * 2)
+
+    def test_precision_of_the_query(self):
+        rows = [['1', '2.001']]
+        self.check(True, rows, precision=4)
+        self.check(False, rows, precision=2)
+        self.check(False, rows, precision=0)
+        # without precision: as in a run
+        self.check(True, rows)
+
+
 if __name__ == '__main__':
     unittest.main()
