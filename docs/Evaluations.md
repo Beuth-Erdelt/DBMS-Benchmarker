@@ -34,7 +34,7 @@ Some example evaluations
   * [statistics](#statistics-table) - measures of tendency and dispersion, sensitive and insensitive to outliers
   * [plots](#plot-of-values) of times
   * [box plots](#boxplot-of-values) of times
-* summarizing and exhaustive latex reports containing [further data](#further-data) like
+* [further data](#further-data) like
   * precision and identity checks of [result sets](#result-sets-per-query)
   * [error messages](#all-errors)
   * [warnings](#all-warnings)
@@ -42,7 +42,6 @@ Some example evaluations
   * [experiment workflow](#bexhoma-workflow)
   * [initialization scripts](#initialization-scripts)
 * an interactive [inspection tool](Inspection.html)
-* a Latex report containing most of these
 
 ### Informations about DBMS
 
@@ -54,7 +53,7 @@ The user has to provide in a [config file](Options.html#connection-file)
 * a unique name (**connectionname**)
 * JDBC connection information
 
-If a monitoring interface is provided, [hardware metrics](Concept.html#monitoring-hardware-metrics) are collected and aggregated.
+If a monitoring interface is provided, hardware metrics are [collected](Concept.html#monitoring-hardware-metrics) and aggregated.
 We may further provide describing information for reporting.
 
 
@@ -199,7 +198,7 @@ Only successful queries and DBMS not producing any error are considered there.
 </p>
 
 For each query, the size of received data per DBMS is stored.
-The chart shows the size of result sets per DBMS and per timer.
+The chart shows the size of result sets per DBMS and per query.
 Sizes are normalized to minimum per query.
 All active queries and DBMS are considered.
 
@@ -209,7 +208,7 @@ All active queries and DBMS are considered.
 <img src="https://raw.githubusercontent.com/Beuth-Erdelt/DBMS-Benchmarker/master/docs/errors-heatmap.png" width="480">
 </p>
 
-The chart shows per DBMS and per timer, if an error has occured.
+The chart shows per DBMS and per query, if an error has occurred.
 All active queries and DBMS are considered.
 
 #### Warnings
@@ -218,7 +217,7 @@ All active queries and DBMS are considered.
 <img src="https://raw.githubusercontent.com/Beuth-Erdelt/DBMS-Benchmarker/master/docs/warnings-heatmap.png" width="480">
 </p>
 
-The chart shows per DBMS and per timer, if a warning has occured.
+The chart shows per DBMS and per query, if a warning has occurred.
 All active queries and DBMS are considered.
 
 ### Slice Queries
@@ -230,7 +229,7 @@ All active queries and DBMS are considered.
 </p>
 
 For each query, latency and throughput is computed per DBMS.
-This is available as dataframes, in the evaluation dict and as png files per query.
+This is available as dataframes and in the evaluation dict.
 Only successful queries and DBMS not producing any error are considered there.
 
 #### Hardware Metrics per Query

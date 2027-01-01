@@ -21,7 +21,6 @@
     ./api.rst
     ./CONTRIBUTING.md
     ./FAIR4RS.md
-    ...
 
 
 .. mdinclude:: ../README.md

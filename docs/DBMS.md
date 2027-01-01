@@ -7,7 +7,7 @@ Make sure to adjust the
 * URL of the server `localhost`
 * port of the server, when necessary
 * name of the database `database` (and / or `schema`)
-* username and passwort `user`/`password`
+* username and password `user`/`password`
 * path of the (locally existing) JDBC jar file - **you will have to download the jar file from the website of the vendor**
 
 
@@ -47,10 +47,10 @@ JDBC driver: https://github.com/ClickHouse/clickhouse-jdbc
         'info': 'This is a demo of Clickhouse',
         'active': True,
         'JDBC': {
-            'driver': 'ru.yandex.clickhouse.ClickHouseDriver',
+            'driver': 'com.clickhouse.jdbc.Driver',
             'url': 'jdbc:clickhouse://localhost:8123/database',
             'auth': ['user', 'password'],
-            'jar': ['clickhouse-jdbc-0.2.4.jar', 'commons-codec-1.9.jar', 'commons-logging-1.2.jar', 'guava-19.0.jar', 'httpclient-4.5.2.jar', 'httpcore-4.4.4.jar', 'httpmime-4.5.2.jar', 'jackson-annotations-2.7.0.jar', 'jackson-core-2.7.3.jar', 'jackson-databind-2.7.3.jar', 'jaxb-api-2.3.0.jar', 'lz4-1.3.0.jar', 'slf4j-api-1.7.21.jar'],
+            'jar': 'jars/clickhouse-jdbc-0.11.0-all-dependencies.jar'
         }
     },
 ]
@@ -209,7 +209,7 @@ JDBC driver: https://www.monetdb.org/downloads/Java/
             'driver': 'org.monetdb.jdbc.MonetDriver',
             'url': 'jdbc:monetdb://localhost:50000/monetdb?so_timeout=10000',
             'auth': ['monetdb', 'monetdb'],
-            'jar': 'jars/monetdb-jdbc-3.3.jre8',
+            'jar': 'jars/monetdb-jdbc-3.3.jre8.jar',
         }
     },
 ]
@@ -274,7 +274,7 @@ JDBC driver: https://www.oracle.com/database/technologies/appdev/jdbc.html
         'active': True,
         'JDBC': {
             'driver': 'oracle.jdbc.driver.OracleDriver',
-            'url': 'jdbc:oracle:thin:@{localhost:1521',
+            'url': 'jdbc:oracle:thin:@//localhost:1521/service',
             'auth': ['user', 'password'],
             'jar': 'ojdbc8.jar'
         }
@@ -414,4 +414,16 @@ JDBC driver: https://www.vertica.com/download/vertica/client-drivers/
     },
 ]
 ```
+
+## More DBMS
+
+These DBMS are used with the following drivers and URLs, the rest of the connection information is as above.
+
+| DBMS | driver | url |
+|---|---|---|
+| CedarDB, PgDuckDB | `org.postgresql.Driver` | `jdbc:postgresql://localhost:5432/database` |
+| Doris, StarRocks | `com.mysql.cj.jdbc.Driver` | `jdbc:mysql://localhost:9030/database` |
+| TiDB | `com.mysql.cj.jdbc.Driver` | `jdbc:mysql://localhost:4000/database` |
+| Trino | `io.trino.jdbc.TrinoDriver` | `jdbc:trino://localhost:8080/catalog/schema` |
+| YugabyteDB | `com.yugabyte.Driver` | `jdbc:yugabytedb://localhost:5433/database` |
 
