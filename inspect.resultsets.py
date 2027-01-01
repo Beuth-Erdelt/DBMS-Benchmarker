@@ -1,7 +1,5 @@
 """
-    Small demo how to inspect result sets of the Python Package DBMS Benchmarker.
-    This prints the first difference in result sets for each query in the latest benchmark in the current folder.
-    TODO: Improve usability and flexibility
+    Shows the differences between the result sets of an experiment of the Python Package DBMS Benchmarker.
     Copyright (C) 2020  Patrick Erdelt
 
     This program is free software: you can redistribute it and/or modify
