@@ -1,7 +1,5 @@
 """
-    Small demo how to inspect result sets of the Python Package DBMS Benchmarker.
-    This prints the first difference in result sets for each query in the latest benchmark in the current folder.
-    TODO: Improve usability and flexibility
+    Shows the differences between the result sets of an experiment of the Python Package DBMS Benchmarker.
     Copyright (C) 2020  Patrick Erdelt
 
     This program is free software: you can redistribute it and/or modify
@@ -17,94 +15,246 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-from dbmsbenchmarker import inspector, tools
-import pandas as pd
 import argparse
-
 import logging
+import os
+import sys
+from types import SimpleNamespace
 
-###################
-##### general properties
-###################
+import pandas as pd
+
+from dbmsbenchmarker import inspector, resultsets, tools
+
+#: name of the result sets the connections are compared with (dataStorage in the protocol)
+REFERENCE = 'the reference'
+
+
+def select_connections(list_connections, connection):
+    """
+    The connections to show: all, or the one given. Ends the command if the experiment does not have it.
+
+    :param list_connections: Names of the connections of the experiment
+    :param connection: Name of a connection, None for all
+    :return: List of names
+    """
+    if connection is None:
+        return list_connections
+    if connection not in list_connections:
+        sys.exit(f"Connection {connection} not found, the experiment has: {', '.join(list_connections)}")
+    return [connection]
+
+
+def compare_runs(reference, received, randomized, precision=None, num_run=None, remove_titles=False):
+    """
+    Compares the result sets of a connection with those of a reference: run n with run n if the query is randomized,
+    otherwise each run with the first of the reference, since all runs have the same result.
+
+    :param reference: Result sets of the reference, one entry per run: rows with the titles first, or empty
+    :param received: Result sets of the connection
+    :param randomized: Each run has its own parameters
+    :param precision: Decimals numbers are rounded to, None for the default
+    :param num_run: Number of the only run to compare, starting at 0, None for all
+    :param remove_titles: Ignore the titles
+    :return: List with one entry per run: run (from 0), missing (None, 'reference' or 'received': who has no result
+        set), titles (None if equal, or those of both), only_reference and only_received (rows)
+    """
+    if num_run is not None:
+        runs = [num_run]
+    else:
+        runs = range(max(len(reference), len(received)) if randomized else len(received))
+    compared = []
+    for run in runs:
+        index = run if randomized else 0
+        stored = reference[index] if index < len(reference) else []
+        data = received[run] if run < len(received) else []
+        result = SimpleNamespace(run=run, missing=None, titles=None, only_reference=[], only_received=[])
+        if len(data) == 0 or len(stored) == 0:
+            result.missing = 'received' if len(data) == 0 else 'reference'
+        else:
+            if not remove_titles and list(stored[0]) != list(data[0]):
+                result.titles = (stored[0], data[0])
+            result.only_reference = resultsets.rows_missing(stored, data, precision)
+            result.only_received = resultsets.rows_missing(data, stored, precision)
+        compared.append(result)
+    return compared
+
+
+def _rows(number):
+    return f"{number} row{'' if number == 1 else 's'}"
+
+
+def _runs(results):
+    """Text for the runs of results, as in the warnings counted from 1."""
+    return f"run{'' if len(results) == 1 else 's'} {', '.join(str(result.run+1) for result in results)}"
+
+
+def describe(compared, name, reference=REFERENCE):
+    """
+    The outcome of :func:`compare_runs` in a line.
+
+    :param compared: Outcome per run
+    :param name: Name of the connection
+    :param reference: Name of the reference
+    :return: The line, and the first run that differs (None if there is none)
+    """
+    different = [result for result in compared if result.only_reference or result.only_received]
+    titles = [result for result in compared if result.titles is not None]
+    missing = [f"no result set of {who} at {_runs(results)}" for who, results in [
+        (reference, [result for result in compared if result.missing == 'reference']),
+        (name, [result for result in compared if result.missing == 'received'])] if results]
+    shown = None
+    if different:
+        shown = different[0]
+        line = (f"different at {_runs(different)}; run {shown.run+1}: {_rows(len(shown.only_reference))} only in "
+                f"{reference}, {_rows(len(shown.only_received))} only in {name}")
+        if shown.titles is not None:
+            line += ', different titles'
+    elif titles:
+        shown = titles[0]
+        line = f"same rows, different titles at {_runs(titles)}"
+    elif len(missing) > 0 and all(result.missing for result in compared):
+        return f"not comparable: {'; '.join(missing)}", None
+    elif len(compared) == 0:
+        return f"not comparable: no result set of {name} is stored", None
+    else:
+        line = 'same'
+    if missing:
+        line += f"; not comparable: {'; '.join(missing)}"
+    return line, shown
+
+
+def _print_rows(name, titles, rows):
+    """Prints all rows that only one side has."""
+    if len(rows) == 0:
+        return
+    print(f"Only in {name}:")
+    df = pd.DataFrame(rows)
+    if len(titles) == len(df.columns):
+        df.columns = titles
+    print(df.to_string(index=False))
+
+
+def _print_differences(result, reference, received, randomized, name, name_reference):
+    """Prints titles and rows of a run that differ."""
+    if result.titles is not None:
+        print(f"Titles of {name_reference}: {list(result.titles[0])}")
+        print(f"Titles of {name}: {list(result.titles[1])}")
+    _print_rows(name_reference, reference[result.run if randomized else 0][0], result.only_reference)
+    _print_rows(name, received[result.run][0], result.only_received)
+
+
+def read_stored_result_sets(folder, numQuery, connection):
+    """
+    The result sets a connection received, from the files of the experiment; also if they do not differ.
+
+    A run with subfolders stores all runs of a randomized query, one result set otherwise. Else there is the result
+    set of the first run only, if the query asks for it (``store``).
+
+    :param folder: Result folder of the experiment
+    :param numQuery: Number of the query
+    :param connection: Name of the connection
+    :return: Result sets, one entry per run, or None if there is no file
+    """
+    for filename, runs in [(f'{connection}/query_{numQuery}_resultset_complete_{connection}.parquet', None),
+                           (f'query_{numQuery}_resultset_complete_{connection}.parquet', None),
+                           (f'{connection}/query_{numQuery}_resultset_{connection}.parquet', 1),
+                           (f'query_{numQuery}_resultset_{connection}.parquet', 1)]:
+        if os.path.isfile(f'{folder}/{filename}'):
+            return resultsets.read_result_sets(f'{folder}/{filename}')[:runs]
+    return None
+
+
+def _without_warning(protocol, connection):
+    """The line of a connection without a warning: its result sets are not kept, since they do not differ."""
+    if connection not in protocol['warnings']:
+        return 'not comparable: no result of this query'
+    if len(protocol['errors'].get(connection, '')) > 0:
+        return 'not comparable: the query has an error'
+    if not any(len(run) > 0 for run in protocol['dataStorage']):
+        return 'not comparable: no result sets are stored'
+    return 'same (no warning)'
+
+
+def show_differences(evaluate, numQuery, list_connections, compare_with=None, num_run=None, remove_titles=False):
+    """
+    Prints for a query one line per connection: same, different or not comparable. The titles and rows of the first
+    run that differs follow.
+
+    :param evaluate: inspector with a loaded experiment
+    :param numQuery: Number of the query
+    :param list_connections: Names of the connections to show
+    :param compare_with: Name of the connection to compare with, using the stored files; None for the result sets the
+        connections were compared with in the benchmark, which needs the connections with a warning only
+    :param num_run: Number of the only run to compare, starting at 0, None for all
+    :param remove_titles: Ignore the titles
+    """
+    query = tools.query(evaluate.benchmarks.queries[numQuery-1])
+    protocol = evaluate.benchmarks.protocol['query'][str(numQuery)]
+    randomized = len(protocol.get('parameter', [])) > 0 or len(protocol.get('runs', [])) > 0
+    num_run = None if num_run is None else int(num_run)
+    print(f"===Q{numQuery}: {query.title}===")
+    if compare_with is None:
+        name_reference = REFERENCE
+        reference = protocol['dataStorage']
+    else:
+        name_reference = compare_with
+        reference = read_stored_result_sets(evaluate.benchmarks.path, numQuery, compare_with)
+    for c in list_connections:
+        if c == compare_with:
+            continue
+        warning = protocol['warnings'].get(c, '')
+        suffix = f" (warning: {warning})" if len(warning) > 0 else ''
+        if compare_with is not None:
+            received = read_stored_result_sets(evaluate.benchmarks.path, numQuery, c)
+            without = [name for name, data in [(compare_with, reference), (c, received)] if data is None]
+            if without:
+                print(f"{c}: not comparable: no file with the result set of {' and '.join(without)}{suffix}")
+                continue
+        elif len(warning) == 0:
+            print(f"{c}: {_without_warning(protocol, c)}")
+            continue
+        else:
+            received = protocol['resultSets'].get(c, [])
+            if len(received) == 0:
+                print(f"{c}: not comparable: no result set of {c} is kept{suffix}")
+                continue
+        compared = compare_runs(reference, received, randomized, query.restrict_precision, num_run, remove_titles)
+        line, shown = describe(compared, c, name_reference)
+        print(f"{c}: {line}{suffix}")
+        if shown is not None:
+            _print_differences(shown, reference, received, randomized, c, name_reference)
+
 
 def result():
     """
-    Command line interface that prints, for each query of an experiment, the result sets that differ.
+    Command line interface that shows, for each query of an experiment, whether the result sets of the connections
+    are the same, and the rows that differ.
 
     Installed as the command ``dbmsinspect``; ``inspect.resultsets.py`` in the repository calls it.
     """
-    parser = argparse.ArgumentParser(description='A benchmark tool for RDBMS. It connects to a given list of RDBMS via JDBC and runs a given list benchmark queries. Optionally some reports are generated.')
+    parser = argparse.ArgumentParser(description='Shows the differences between the result sets of an experiment. For each query there is one line per connection: same, different or not comparable, followed by the rows that differ. It depends on the evaluation cube, so that cube must have been created before.')
     parser.add_argument('-r', '--result-folder', help='folder for storing benchmark result files, default is given by timestamp', default="./")
     parser.add_argument('-c', '--code', help='code of experiment', default="")
     parser.add_argument('-q', '--query', help='number of query to inspect', default=None)
-    parser.add_argument('-n', '--num-run', help='number of run to inspect', default=None)
-
+    parser.add_argument('-n', '--num-run', help='number of run to inspect, 0 is the first', default=None)
+    parser.add_argument('-cn', '--connection', help='name of connection to inspect, default is all', default=None)
+    parser.add_argument('-cw', '--compare-with', help='name of connection to compare with, also if there is no warning; this needs the stored result sets. Default is the result set the benchmark compared with', default=None)
+    parser.add_argument('-rt', '--remove-titles', help='ignore the titles when comparing result sets', action='store_true', default=False)
     args = parser.parse_args()
     # messages of the library (reading the result folder) are logged
     logging.basicConfig(level=logging.INFO)
-
-    # path of folder containing experiment results
-    resultfolder = args.result_folder#"./"
-
-    # create evaluation object for result folder
-    evaluate = inspector.inspector(resultfolder)
-
-    # dataframe of experiments
+    evaluate = inspector.inspector(args.result_folder)
     evaluate.get_experiments_preview()
-
     # default: the last experiment
     code = args.code if len(args.code) > 0 else evaluate.list_experiments[-1]
-    # load it
     evaluate.load_experiment(code)
-
-
-    list_connections = evaluate.get_experiment_list_connections()
-    list_queries = evaluate.get_experiment_list_queries()
-
-    precision=2
-
-    for numQuery in list_queries:
-        if args.query is not None and int(args.query) != numQuery:
-            continue
-        query = tools.query(evaluate.benchmarks.queries[numQuery-1])
-        list_warnings = evaluate.get_warning(numQuery)
-        numRun=0
-        df = evaluate.get_datastorage_df(numQuery, numRun)
-        data = df.values
-        if len(data) > 0 and sum([len(v) for k,v in list_warnings.items()]) > 0:
-            print(f"===Q{numQuery}===")
-            print(list_warnings)
-            data_sorted = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]
-            df = pd.DataFrame(data_sorted, columns=df.columns)
-            for c in list_connections:
-                if c in list_warnings and len(list_warnings[c])>0:
-                    s = evaluate.benchmarks.protocol['query'][str(numQuery)]['dataStorage']
-                    r = evaluate.benchmarks.protocol['query'][str(numQuery)]['resultSets']
-                    for numRun, _result in enumerate(s):
-                        if args.num_run is not None and int(args.num_run) != numRun:
-                            continue
-                        df2={}
-                        data_stored = s[numRun]
-                        print("numRun: "+str(numRun))
-                        data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data_stored]
-                        s2 = sorted(data, key=lambda sublist: tools.sort_key_rounded(sublist, precision))
-                        data = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in r[c][numRun]]
-                        r2 = sorted(data, key=lambda sublist: tools.sort_key_rounded(sublist, precision))
-                        if len(r2) > 0 and r2 != s2:# r[c][numRun] != data_stored:
-                            df_tmp = evaluate.get_resultset_df(numQuery, c, numRun)
-                            data = df_tmp.values
-                            r2 = [[round(float(item), int(query.restrict_precision)) if tools.is_float(item) else item for item in sublist] for sublist in data]
-                            data = r2
-                            if len(data) > 0:
-                                data_sorted = [[tools.convert_to_rounded_float_2(item, int(precision)) for item in sublist] for sublist in data]
-                                df2[c] = pd.DataFrame(data_sorted, columns=df_tmp.columns)
-                            else:
-                                df2[c] = pd.DataFrame()
-                        for c,d in df2.items():
-                            print(f"Storage has more than {c}:")
-                            print(inspector.getDifference12(df,d))
-                            print(f"{c} has more than storage")
-                            print(inspector.getDifference12(d,df))
-                        if len(df2) > 0:
-                            break
-
+    connections = evaluate.get_experiment_list_connections()
+    list_connections = select_connections(connections, args.connection)
+    if args.compare_with is not None:
+        select_connections(connections, args.compare_with)
+        if list_connections == [args.compare_with]:
+            sys.exit('-cn and -cw name the same connection')
+    for numQuery in evaluate.get_experiment_list_queries():
+        if args.query is None or int(args.query) == numQuery:
+            show_differences(evaluate, numQuery, list_connections, args.compare_with, args.num_run,
+                             args.remove_titles)

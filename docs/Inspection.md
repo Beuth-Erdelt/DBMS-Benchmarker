@@ -5,11 +5,48 @@ See the [rendered example](https://beuth-erdelt.github.io/DBMS-Benchmarker/Evalu
 
 There are also debug tools and helper tools.
 
-Run `dbmsinspect -r ~/benchmarks -c 1730998769 -q 4` to inspect the differences between all benchmarked DBMS of an experiment (here: for query 4).
+To compare result sets, use `dbmsinspect`, see [Compare Result Sets](#compare-result-sets).
 
 The Python interface prints nothing; it logs to the loggers `dbmsbenchmarker.<module>`.
 Warnings and errors are shown on stderr.
 To see the steps too, configure logging, for example `logging.basicConfig(level=logging.INFO)`, or only for the package: `logging.getLogger('dbmsbenchmarker').setLevel(logging.INFO)` with a handler of your own.
+
+# Compare Result Sets
+
+Run `dbmsinspect -r ~/benchmarks -c 1730998769 -q 4` to inspect the differences between all benchmarked DBMS of an experiment (here: for query 4).
+Without `-c` it is the latest experiment, without `-q` all queries.
+
+For each query there is one line per connection, followed by the titles and rows that differ:
+
+```
+===Q4: Order Priority Checking===
+PostgreSQL-1: same (no warning)
+MySQL-1: different at run 2; run 2: 0 rows only in the reference, 1 row only in MySQL-1 (warning: Different at run #2)
+Only in MySQL-1:
+O_ORDERPRIORITY  ORDER_COUNT
+       1-URGENT          999
+```
+
+* `same`: The rows are the same. `no warning` means the result sets did not differ in the benchmark or in `merge.py`; they are not compared again.
+* `same rows, different titles`: Only the column titles differ. Option `-rt` ignores titles.
+* `different`: The rows that only one side has follow, for the first run that differs. Runs are counted from 1 here; for option `-n` the first run is 0.
+* `not comparable`: There is no result set to compare, and the reason is given.
+
+The reference is the result set the connections were compared with in the benchmark.
+The order of the rows does not matter, but how often each row occurs does.
+Numbers are rounded to the `precision` of the query (10 decimals if it has none).
+For a query with parameters each run is compared with the same run of the reference.
+
+| Option | Meaning |
+|---|---|
+| `-cn` | show this connection only |
+| `-cw` | compare with this connection instead of the reference |
+| `-n` | compare this run only, 0 is the first |
+| `-rt` | ignore the titles |
+
+With `-cw` any two connections can be compared, also if there is no warning: `dbmsinspect -r ~/benchmarks -c 1730998769 -cn MySQL-1 -cw PostgreSQL-1`.
+This reads the result sets stored in the result folder.
+A benchmark with subfolders stores them for all connections; otherwise there is only the first run, and only if the query has the option `store` (see [Options](Options.html#results-and-comparison)).
 
 # Debug Tool
 
@@ -52,7 +89,8 @@ This shows the query string for query number 1, first run.
 
 We can take a look at the received data: `python evaluate.py -e 1647993954 -q 2 resultsets`
 
-This shows the result sets for query number 2.
+This shows the result sets for query number 2: the stored one, and those of the connections with a warning.
+With `-d` it shows the differences, in the same way as [`dbmsinspect`](#compare-result-sets).
 
 ## Show Errors
 
