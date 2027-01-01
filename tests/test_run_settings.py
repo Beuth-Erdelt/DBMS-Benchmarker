@@ -163,7 +163,18 @@ class QueryTemplateFromArgsTest(unittest.TestCase):
         self.assertEqual(benchmarker.query_template_from_args(self.args(num_run='5', store_data='csv')),
                          {'numRun': 5, 'timer': {'datatransfer': {'store': 'csv'}}})
         self.assertEqual(benchmarker.query_template_from_args(self.args(discard_data=True)),
-                         {'timer': {'datatransfer': {'active': 'False'}}})
+                         {'timer': {'datatransfer': {'active': False, 'store': False}}})
+
+    def test_discard_data_wins_over_the_query_file(self):
+        template = benchmarker.query_template_from_args(self.args(discard_data=True))
+        for datatransfer in [{'active': True}, {'active': True, 'compare': 'result', 'sorted': True, 'precision': 2},
+                             {'active': True, 'store': ['csv', 'parquet']}]:
+            with self.subTest(datatransfer=datatransfer):
+                query = tools.query(tools.joinDicts({'query': 'SELECT 1', 'timer': {'datatransfer': datatransfer}}, template))
+                self.assertFalse(query.withData)
+                self.assertFalse(query.storeData)
+                self.assertFalse(query.storeResultSet)
+                self.assertEqual(query.storeResultSetFormat, [])
 
 
 class QueryTemplateTest(unittest.TestCase):

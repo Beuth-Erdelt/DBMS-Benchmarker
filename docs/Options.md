@@ -353,7 +353,7 @@ There is a section, that defines if result sets should be retrieved and what hap
 For convenience, you can overwrite via command line, if result sets should be stored on disk locally.
 The parameter `--store-data` allows the settings `csv` or `parquet` to activate local storage and to set the format.
 The parameter `--discard-data` deactivates all fetching of data.
-Queries are only sent. After receiving a success message, result is discarded and not fetched or stored.
+Queries are only sent. After receiving a success message, result is discarded and not fetched or stored. It cannot be combined with `--store-data`.
 
 ### Fixed Database or Schema
 

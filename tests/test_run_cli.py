@@ -115,6 +115,17 @@ class ClaimSubfolderTest(FolderTest):
             quietly(benchmarker.claim_subfolder, args)
 
 
+class ContradictingOptionsTest(FolderTest):
+
+    def test_discard_and_store_data(self):
+        """Stops before anything is created."""
+        with self.assertRaises(SystemExit) as stopped:
+            quietly(benchmarker.run_cli, options(result_folder=self.folder + '/new', config_folder=self.config,
+                                                 discard_data=True, store_data='csv'))
+        self.assertIn('-dd', stopped.exception.code)
+        self.assertEqual(os.listdir(self.folder), ['config'])
+
+
 class RunCliTest(FolderTest):
 
     def run_cli(self, **kwargs):
