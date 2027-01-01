@@ -2,7 +2,8 @@
 The root scripts metrics.py, metrics.evaluation.py, merge.py and evaluate.py call functions of
 dbmsbenchmarker.scripts (issue #301). Their end-to-end runs are in test_result_validations and
 test_pipeline_sqlite; these tests cover the parts the recorded result folder does not reach:
-fetching metrics (needs Prometheus) and comparing result sets of connections with warnings.
+fetching metrics (needs Prometheus) and showing result sets of connections with warnings. Their comparison is in
+test_inspect.
 
 Run from the repository root: python -m unittest tests.test_scripts
 """
@@ -82,54 +83,12 @@ class FetchTest(unittest.TestCase):
 
 
 def args(**kwargs):
-    values = dict(query=None, num_run=None, diff=True, remove_titles=False)
+    values = dict(query=None, connection=None, num_run=None, diff=True, remove_titles=False)
     values.update(kwargs)
     return SimpleNamespace(**values)
 
 
-QUERY = SimpleNamespace(restrict_precision=2, title='Q')
 STORED = [['id', 'value'], ['1', '1.001'], ['2', '2.0']]
-
-
-class CompareRunTest(unittest.TestCase):
-
-    def test_same(self):
-        received = [['id', 'value'], ['1', '1.0'], ['2', '2.0']]
-        (df, df2), printed = quietly(evaluate._compare_run, args(), QUERY, STORED, received, 'A', None)
-        self.assertEqual(df2, {})
-        self.assertEqual(printed.strip(), 'same')
-        self.assertEqual(list(df.columns), ['id', 'value'])
-
-    def test_other_order_is_the_same(self):
-        received = [['id', 'value'], ['2', '2.0'], ['1', '1.0']]
-        (_, df2), printed = quietly(evaluate._compare_run, args(), QUERY, STORED, received, 'A', None)
-        self.assertEqual(list(df2), ['A'])
-        self.assertEqual(printed.strip(), 'same')
-
-    def test_without_precision_nothing_is_rounded(self):
-        query = SimpleNamespace(restrict_precision=None, title='Q')
-        received = [['id', 'value'], ['1', '1.0'], ['2', '2.0']]
-        (_, df2), printed = quietly(evaluate._compare_run, args(), query, STORED, received, 'A', None)
-        self.assertEqual(list(df2), ['A'])
-        self.assertIn('A has more than storage', printed)
-
-    def test_difference(self):
-        received = [['id', 'value'], ['1', '1.0'], ['3', '3.0']]
-        (_, df2), printed = quietly(evaluate._compare_run, args(), QUERY, STORED, received, 'A', None)
-        self.assertEqual(list(df2), ['A'])
-        self.assertIn('Storage has more than A:', printed)
-        self.assertIn('A has more than storage', printed)
-        self.assertNotIn('same', printed)
-
-    def test_remove_titles_keeps_the_protocol(self):
-        stored = [list(row) for row in STORED]
-        received = [['x', 'y'], ['1', '1.0'], ['2', '2.0']]
-        (df, df2), printed = quietly(evaluate._compare_run, args(remove_titles=True), QUERY, stored, received, 'A', None)
-        self.assertEqual(df2, {})
-        self.assertEqual(list(df.columns), [0, 1])
-        # the next connection compares with the same stored result set
-        self.assertEqual(stored, STORED)
-        self.assertEqual(received[0], ['x', 'y'])
 
 
 class FakeInspector:
@@ -138,7 +97,8 @@ class FakeInspector:
     def __init__(self, received_a):
         self.benchmarks = SimpleNamespace(
             queries=[{'title': 'Q1', 'query': 'SELECT 1'}],
-            protocol={'query': {'1': {'dataStorage': [STORED, STORED],
+            protocol={'query': {'1': {'dataStorage': [STORED, STORED], 'warnings': self.get_warning(1), 'errors': {},
+                                      'parameter': [{'P': 1}, {'P': 2}],
                                       'resultSets': {'A': [received_a, received_a], 'B': [STORED, STORED]}}}})
 
     def get_warning(self, numQuery):
@@ -167,18 +127,28 @@ class ModesTest(unittest.TestCase):
         self.assertIn('A <result set A run 1>', printed)
         self.assertNotIn('result set B', printed)
 
-    def test_differences_stop_at_the_first_run_that_differs(self):
+    def test_result_set_that_is_not_kept(self):
+        experiment = FakeInspector(STORED)
+        experiment.benchmarks.protocol['query']['1']['resultSets'] = {}
+        _, printed = quietly(evaluate.show_resultsets, experiment, args(diff=False), ['A', 'B'], [1])
+        self.assertIn('A no result set of run 1 is kept', printed)
+
+    def test_differences(self):
         received = [['id', 'value'], ['3', '3.0']]
         _, printed = quietly(evaluate.show_resultsets, FakeInspector(received), args(), ['A', 'B'], [1])
-        self.assertEqual(printed.count('numRun:'), 1)
-        self.assertIn('A has more than storage', printed)
+        self.assertIn('A: different at runs 1, 2; run 1: 2 rows only in the reference, 1 row only in A', printed)
+        self.assertIn('B: same (no warning)', printed)
 
-    def test_run_and_query_filters(self):
-        _, printed = quietly(evaluate.show_resultsets, FakeInspector(STORED), args(num_run='1'), ['A'], [1])
-        self.assertIn('numRun: 2', printed)
-        self.assertNotIn('numRun: 1', printed)
+    def test_filters(self):
+        _, printed = quietly(evaluate.show_resultsets, FakeInspector([['id', 'value']]), args(num_run='1'), ['A'], [1])
+        self.assertIn('A: different at run 2;', printed)
         _, printed = quietly(evaluate.show_resultsets, FakeInspector(STORED), args(query='2'), ['A'], [1])
         self.assertEqual(printed, '')
+        for diff in [True, False]:
+            _, printed = quietly(evaluate.show_resultsets, FakeInspector(STORED), args(connection='B', diff=diff),
+                                 ['A', 'B'], [1])
+            self.assertNotIn('A: ', printed)
+            self.assertNotIn('result set A', printed)
 
     def test_messages(self):
         for kind, index in [('errors', 'ERROR'), ('warnings', 'WARNINGS')]:
@@ -186,10 +156,6 @@ class ModesTest(unittest.TestCase):
                 _, printed = quietly(evaluate.show_messages, FakeInspector(STORED), args(), [1], kind)
                 self.assertIn(index, printed)
                 self.assertIn('===Q1: Q1===', printed)
-
-    def test_convert_to_int(self):
-        self.assertEqual(evaluate.convertToInt('5'), 5)
-        self.assertEqual(evaluate.convertToInt('x'), 'x')
 
 
 class MetricFilesTest(unittest.TestCase):

@@ -173,6 +173,28 @@ def same_result_set(run1, run2, precision=None):
     return run1[:1] == run2[:1] and count_rows(run1, precision) == count_rows(run2, precision)
 
 
+def rows_missing(run1, run2, precision=None):
+    """
+    The rows of a result set that another one does not have, or has less often: a row that occurs three times in the
+    first and once in the second is missing twice.
+
+    :param run1: Result set of a run, a list of rows with the titles first, or empty
+    :param run2: Result set to compare with
+    :param precision: Decimals numbers are rounded to; None for :data:`DEFAULT_PRECISION`
+    :return: List of rows of run1 (without titles), as they are stored
+    """
+    precision = DEFAULT_PRECISION if precision is None else int(precision)
+    available = count_rows(run2, precision)
+    missing = []
+    for row in run1[1:]:
+        key = tuple(_comparable(value, precision) for value in row)
+        if available[key] > 0:
+            available[key] -= 1
+        else:
+            missing.append(row)
+    return missing
+
+
 def filename_data_storage(numQuery):
     """Name of the file of the result sets of a query that the other connections are compared with."""
     return f'query_{numQuery}_datastorage.parquet'
@@ -306,5 +328,5 @@ def copy_protocol(folder_from, folder_to):
 
 
 __all__ = ['write_result_sets', 'read_result_sets', 'result_set_as_frame', 'count_rows',
-           'same_result_set', 'filename_data_storage', 'filename_result_sets', 'ProtocolFiles', 'protocol_to_files', 'protocol_from_files', 'read_protocol',
+           'same_result_set', 'rows_missing', 'filename_data_storage', 'filename_result_sets', 'ProtocolFiles', 'protocol_to_files', 'protocol_from_files', 'read_protocol',
            'write_protocol', 'copy_protocol']

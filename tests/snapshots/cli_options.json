@@ -609,7 +609,7 @@
   ]
  },
  "dbmsinspect": {
-  "description": "A benchmark tool for RDBMS. It connects to a given list of RDBMS via JDBC and runs a given list benchmark queries. Optionally some reports are generated.",
+  "description": "Shows the differences between the result sets of an experiment. For each query there is one line per connection: same, different or not comparable, followed by the rows that differ. It depends on the evaluation cube, so that cube must have been created before.",
   "options": [
    {
     "action": "_HelpAction",
@@ -668,8 +668,44 @@
      "-n",
      "--num-run"
     ],
-    "help": "number of run to inspect",
+    "help": "number of run to inspect, 0 is the first",
     "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-cn",
+     "--connection"
+    ],
+    "help": "name of connection to inspect, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "compare_with",
+    "flags": [
+     "-cw",
+     "--compare-with"
+    ],
+    "help": "name of connection to compare with, also if there is no warning; this needs the stored result sets. Default is the result set the benchmark compared with",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "remove_titles",
+    "flags": [
+     "-rt",
+     "--remove-titles"
+    ],
+    "help": "ignore the titles when comparing result sets",
+    "nargs": 0
    }
   ]
  },

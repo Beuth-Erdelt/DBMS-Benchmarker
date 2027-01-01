@@ -1,6 +1,6 @@
 """
     Debug tool for result folders of the Python Package DBMS Benchmarker.
-    Mode resultsets prints the first difference in result sets for each query in the latest benchmark in the current folder.
+    Mode resultsets prints the result sets of the connections with warnings, or with -d their differences.
     Copyright (C) 2021  Patrick Erdelt
 
     This program is free software: you can redistribute it and/or modify
@@ -18,36 +18,11 @@
 """
 import argparse
 import logging
-from operator import itemgetter
 
 import pandas as pd
 
 from dbmsbenchmarker import inspector, tools
-
-
-def convertToInt(var):
-    """
-    Converts variable to int.
-
-    :param var: Some variable
-    :return: returns int converted variable, or the variable if it is not convertible
-    """
-    try:
-        return int(var)
-    except Exception:  # noqa: BLE001
-        return var
-
-
-def _comparable(rows, precision):
-    """Rows of a result set with floats rounded to the precision of the query, if it has one."""
-    return [[round(float(item), int(precision)) if precision is not None and tools.is_float(item)
-             else convertToInt(item) if convertToInt(item) == item else item
-             for item in row] for row in rows]
-
-
-def _sorted_frame(rows, columns):
-    """A DataFrame of the rows, sorted by all columns."""
-    return pd.DataFrame(sorted(rows, key=itemgetter(*list(range(0, len(rows[0]))))), columns=columns)
+from dbmsbenchmarker.scripts.inspect import select_connections, show_differences
 
 
 def _selected_queries(list_queries, query):
@@ -55,94 +30,44 @@ def _selected_queries(list_queries, query):
     return [numQuery for numQuery in list_queries if query is None or int(query) == numQuery]
 
 
-def _compare_run(args, query, stored, received, connection, df):
-    """
-    Prints the differences between the stored result set and the one a connection received in a run.
-
-    :param args: command line arguments
-    :param query: tools.query of the query
-    :param stored: the stored result set of the run, titles first
-    :param received: the result set of the connection in the run, titles first
-    :param connection: name of the connection
-    :param df: the stored result set as a DataFrame, as far as known
-    :return: the stored result set as a DataFrame, and the result sets that differ, by connection
-    """
-    titles_storage = stored[0]
-    titles_resultset = received[0]
-    # copies: the protocol is compared again for the next connection
-    s2 = list(stored)
-    r2 = list(received)
-    if args.remove_titles:
-        titles_storage = list(range(len(stored[0])))
-        s2.pop(0)
-        titles_resultset = list(range(len(received[0])))
-        r2.pop(0)
-    s2 = _comparable(s2, query.restrict_precision)
-    r2 = _comparable(r2, query.restrict_precision)
-    if len(s2) > 0:
-        df = _sorted_frame(s2, titles_storage)
-    df2 = {}
-    if len(r2) > 0 and r2 != s2:
-        df2[connection] = _sorted_frame(r2, titles_resultset)
-    diff = False
-    for c, d in df2.items():
-        if not inspector.getDifference12(df, d).empty:
-            print(f"Storage has more than {c}:")
-            print(inspector.getDifference12(df, d))
-            diff = True
-        if not inspector.getDifference12(d, df).empty:
-            print(f"{c} has more than storage")
-            print(inspector.getDifference12(d, df))
-            diff = True
-    if not diff:
-        print("same")
-    return df, df2
-
-
-def _show_runs(evaluate, args, query, numQuery, connection, df):
-    """
-    Prints the result sets of a connection per run, or with -d their first difference to the stored one.
-
-    :return: the stored result set as a DataFrame, as far as known
-    """
+def _show_runs(evaluate, args, numQuery, connection):
+    """Prints the kept result sets of a connection per run."""
     protocol = evaluate.benchmarks.protocol['query'][str(numQuery)]
-    s = protocol['dataStorage']
-    r = protocol['resultSets']
-    for numRun in range(len(s)):
+    kept = protocol['resultSets'].get(connection, [])
+    for numRun in range(len(protocol['dataStorage'])):
         if args.num_run is not None and int(args.num_run) != numRun:
             continue
-        if not args.diff:
+        if numRun < len(kept) and len(kept[numRun]) > 0:
             print(connection, evaluate.get_resultset_df(numQuery, connection, numRun))
-            continue
-        if len(s[numRun]) == 0 or len(r[connection]) == 0:
-            continue
-        print("numRun: "+str(numRun+1))
-        df, df2 = _compare_run(args, query, s[numRun], r[connection][numRun], connection, df)
-        if len(df2) > 0:
-            break
-    return df
+        else:
+            print(connection, f'no result set of run {numRun+1} is kept')
 
 
 def show_resultsets(evaluate, args, list_connections, list_queries):
-    """Mode resultsets: the stored result sets, and those of the connections with warnings."""
+    """
+    Mode resultsets: the stored result sets, and those of the connections with warnings.
+    With -d only the differences, the same as the command dbmsinspect shows.
+    """
+    list_connections = select_connections(list_connections, args.connection)
     for numQuery in _selected_queries(list_queries, args.query):
+        if args.diff:
+            show_differences(evaluate, numQuery, list_connections, num_run=args.num_run,
+                             remove_titles=args.remove_titles)
+            continue
         query = tools.query(evaluate.benchmarks.queries[numQuery-1])
         list_warnings = evaluate.get_warning(numQuery)
         df = evaluate.get_datastorage_df(numQuery, 0)
-        data = df.values
-        if len(data) == 0:
+        if len(df) == 0:
             print("no data")
             continue
         print(f"\n===Q{numQuery}: {query.title}===")
         print(list_warnings)
         pd.set_option('display.max_colwidth', None)
         pd.set_option('display.max_rows', None)
-        if not args.diff:
-            print("Storage:", df)
-            df = _sorted_frame(data, df.columns)
+        print("Storage:", df)
         for c in list_connections:
             if c in list_warnings and len(list_warnings[c]) > 0:
-                df = _show_runs(evaluate, args, query, numQuery, c, df)
+                _show_runs(evaluate, args, numQuery, c)
 
 
 def show_messages(evaluate, args, list_queries, kind):
