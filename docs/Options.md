@@ -389,6 +389,7 @@ Example for `QUERY_FILE`:
 * `title`: Title of the query
 * `delay`: Number of seconds to wait before each execution statement. This is for throtteling. Default is 0.
 * `numRun`: Number of runs of this query for benchmarking
+* `maxTime`: Limit in seconds for all runs of this query together (optional), see [Time Limits](#time-limits). Default is None, i.e. no limit.
 
 Such a query will be executed 10 times and the time of execution will be measured each time.
 
@@ -450,10 +451,39 @@ Optionally at the definition of the connections an attribute `dialect` can be us
 #### Connection Management
 
 The first `connectionmanagement` options set global values valid for all DBMS. This can be overwritten by the settings in the [connection config](#connection-file). The second `connectionmanagement` is fixed valid for this particular query and cannot be overwritten.
-  * `timeout`: Maximum lifespan of a connection. Default is None, i.e. no limit.
+  * `timeout`: Limit per run in seconds, see [Time Limits](#time-limits). Default is None, i.e. no limit.
   * `numProcesses`: Number of parallel client processes. Default is 1.
   * `runsPerConnection`: Number of runs performed before connection is closed. Default is None, i.e. no limit.
   * `singleConnection`: This indicates if the connection should be used for the complete stream of queries. Default is True. Switch this off, if you want to have reconnects during the stream, for example to inspect the effect of reconnection of execution times.
+
+#### Time Limits
+
+There are two limits, both in seconds. None or 0 means no limit.
+  * `timeout` in `connectionmanagement` limits a single run. It is passed to the JDBC driver (setQueryTimeout) for each statement, rounded up to whole seconds. A run that reaches it is an error; the remaining runs are still executed. So a query can take about `numRun` * `timeout`.
+  * `maxTime` of a query limits all its runs at one connection together, including warmup runs, delays, the time for connecting (without `singleConnection`) and for EXPLAIN (`-ve`, `-se`).
+
+For example, this query has 10 minutes per run, but not more than 15 minutes for all three runs:
+```
+{
+  'title': "Count all rows in test",
+  'query': "SELECT COUNT(*) c FROM test",
+  'numRun': 3,
+  'maxTime': 900,
+  'connectionmanagement': {
+    'timeout': 600
+  }
+},
+```
+
+Each statement gets the smaller one of `timeout` and the rest of `maxTime` as its limit. When `maxTime` is reached, the run in progress is stopped and the following runs are skipped:
+  * The results of the finished runs are kept. The stopped and the skipped runs have no times and are left out of the statistics and of the comparison of result sets.
+  * It is stored in the protocol, at `query`, `<number>`, `maxTime`, `<connection>`: the limit, the numbers of the runs that were `stopped` and `skipped` (starting at 1) and the error of the first stopped run.
+  * If no run finished (apart from `numWarmup` and `numCooldown` runs), the query is an error.
+
+Both limits depend on the DBMS and its driver:
+  * Some DBMS stop a statement late, and `maxTime` is exceeded by this time. This was observed for TiDB, CedarDB, MonetDB and PgDuckDB.
+  * Most drivers do not limit fetching the result set.
+  * A statement that took longer than its limit counts as timed out, even if the DBMS reports no error, since the result can be incomplete. This was observed for MariaDB ColumnStore.
 
 #### Broken Connections
 
@@ -662,7 +692,7 @@ Example for `CONNECTION_FILE`:
   * `timeload`: Time for ingest (in milliseconds), because not part of the benchmark
   * `priceperhourdollar`: Used to compute total cost based on total time (optional)
 * `connectionmanagement`: Parameter for connection management. This overwrites general settings made in the [query config](#extended-query-file) and can be overwritten by query-wise settings made there.
-  * `timeout`: Maximum lifespan of a connection. Default is None, i.e. no limit.
+  * `timeout`: Limit per run in seconds, see [Time Limits](#time-limits). Default is None, i.e. no limit.
   * `numProcesses`: Number of parallel client processes. Default is 1.
   * `runsPerConnection`: Number of runs performed before connection is closed. Default is None, i.e. no limit.
   * `singleConnection`: This indicates if the connection should be used for the complete stream of queries. Default is True. Switch this off, if you want to have reconnects during the stream, for example to inspect the effect of reconnection of execution times.

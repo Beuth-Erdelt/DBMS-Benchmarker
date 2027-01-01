@@ -43,10 +43,12 @@ class FakeJavaValue:
 
 
 class FakeConnection:
-    """A connection of tools.dbms; fails on statements that contain 'fail'."""
+    """A connection of tools.dbms; fails on statements that contain 'fail'. Statements take the seconds given."""
 
-    def __init__(self, metadata=True, slow_fail=False, alive=True):
+    def __init__(self, metadata=True, slow_fail=False, alive=True, seconds=()):
         self.executed = []
+        self.timeouts = []
+        self.seconds = list(seconds)
         self.metadata = metadata
         self.slow_fail = slow_fail
         self.alive = alive
@@ -69,8 +71,11 @@ class FakeConnection:
     def closeCursor(self):
         pass
 
-    def executeQuery(self, sql):
+    def executeQuery(self, sql, timeout=0):
         self.executed.append(sql)
+        self.timeouts.append(timeout)
+        if self.seconds:
+            self.clock.offset += self.seconds.pop(0)
         if 'fail' in sql and not sql.startswith('EXPLAIN'):
             if self.slow_fail:
                 # the statement ran into the timeout
@@ -100,7 +105,7 @@ class Clock:
         return self.now + self.offset
 
 
-def run(query, connection, numRuns=(0, 1), active=False, explain=None, timeout=None, **flags):
+def run(query, connection, numRuns=(0, 1), active=False, explain=None, **flags):
     """singleRun() of a query config at a fake connection; its results and output."""
     connectiondata = {'name': 'C', 'JDBC': {}}
     if explain is not None:
@@ -112,7 +117,6 @@ def run(query, connection, numRuns=(0, 1), active=False, explain=None, timeout=N
     with mock.patch.object(benchmarker, 'default_timer', clock), \
             mock.patch.object(benchmarker.tools, 'dbms', return_value=connection) as dbms, \
             mock.patch.object(benchmarker.time, 'sleep') as sleep, \
-            mock.patch.object(benchmarker.jaydebeapi, 'QUERY_TIMEOUT', timeout), \
             contextlib.redirect_stdout(output):
         results = benchmarker.singleRun(connectiondata, inputConfig, list(numRuns), 'C', 1, None,
                                         [connection] if active else [], **flags)
