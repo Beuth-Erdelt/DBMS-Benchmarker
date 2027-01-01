@@ -289,7 +289,7 @@ Excerpt from `example/tpc-h/queries.config`:
   'parameter': {
     'DELTA': {
       'type': "integer",
-      'range': [60,99]
+      'range': [60,120]
     },
   },
   'active': True,
