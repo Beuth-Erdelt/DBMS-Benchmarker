@@ -59,3 +59,18 @@ import os  # noqa: E402
 import sys  # noqa: E402
 #sys.path.insert(0, os.path.abspath('.'))
 sys.path.insert(0, os.path.abspath('../'))
+
+
+def resolve_in_page_link(app, env, node, contnode):
+    """
+    Resolves links within a Markdown page, [text](#heading): sphinx_mdinclude makes them references to a label
+    that does not exist, so they would be shown as plain text. tests/test_docs_consistency.py checks the headings.
+    """
+    if node.get('refdomain') != 'std' or node.get('reftype') != 'ref':
+        return None
+    from docutils import nodes
+    return nodes.reference('', '', contnode, refuri='#' + node['reftarget'], internal=True)
+
+
+def setup(app):
+    app.connect('missing-reference', resolve_in_page_link)

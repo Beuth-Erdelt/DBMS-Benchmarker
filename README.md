@@ -49,8 +49,8 @@ DBMS-Benchmarker
 
 For more informations, see a [basic example](#basic-usage) or take a look in the [documentation](https://dbmsbenchmarker.readthedocs.io/en/latest/Docs.html) for a full list of options.
 
-The code uses several Python modules, in particular <a href="https://github.com/baztian/jaydebeapi" target="_blank">jaydebeapi</a> for handling DBMS.
-This module has been tested with Citus Data (Hyperscale), Clickhouse, CockroachDB, Exasol, IBM DB2, MariaDB, MariaDB Columnstore, MemSQL (SingleStore), MonetDB, MySQL, OmniSci (HEAVY.AI), Oracle DB, PostgreSQL, SQL Server, SAP HANA, TimescaleDB, and Vertica.
+The code uses several Python modules, in particular [jaydebeapi](https://github.com/baztian/jaydebeapi) for handling DBMS.
+This module has been tested with CedarDB, Citus Data (Hyperscale), Clickhouse, CockroachDB, Doris, Exasol, IBM DB2, MariaDB, MariaDB Columnstore, MemSQL (SingleStore), MonetDB, MySQL, OmniSci (HEAVY.AI), Oracle DB, PgDuckDB, PostgreSQL, SQL Server, SAP HANA, StarRocks, TiDB, TimescaleDB, Trino, Vertica, and YugabyteDB.
 
 ## Installation
 
@@ -58,7 +58,7 @@ Run `pip install dbmsbenchmarker` to install the package.
 For the [dashboard](https://dbmsbenchmarker.readthedocs.io/en/latest/Dashboard.html), install it with the extra `dashboard`: `pip install "dbmsbenchmarker[dashboard]"`.
 
 You will also need to have
-* Java [installed](https://www.java.com/en/download/help/download_options.html) (we tested with Java 8)
+* Java [installed](https://www.java.com/en/download/help/download_options.html) (Java 11 or newer, we test with Java 17)
 * `JAVA_HOME` set correctly
 * a JDBC driver suitable for the DBMS you want to connect to (optionally located in your `CLASSPATH`)
 
