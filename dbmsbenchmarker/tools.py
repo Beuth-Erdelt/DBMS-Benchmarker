@@ -37,13 +37,11 @@ logger = logging.getLogger(__name__)
 DBMS_COLORS = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
                '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf']
 
-# Set query timeout
-jaydebeapi.QUERY_TIMEOUT = 0
-
 def _set_stmt_parms(self, prep_stmt, parameters):
+        # also sets the timeout of the cursor, see dbms.executeQuery()
         for i in range(len(parameters)):
             prep_stmt.setObject(i + 1, parameters[i])
-        prep_stmt.setQueryTimeout(jaydebeapi.QUERY_TIMEOUT)
+        prep_stmt.setQueryTimeout(getattr(self, 'query_timeout', 0))
 
 jaydebeapi.Cursor._set_stmt_parms = _set_stmt_parms
 
@@ -507,7 +505,8 @@ class query():
         if 'query' in query:
             self.query = query['query']
         if 'maxTime' in query:
-            self.maxTime = float(query['maxTime'])
+            # 0=unlimited, as for timeout
+            self.maxTime = float(query['maxTime']) if query['maxTime'] else None
         if 'numRun' in query:
             self.numRun = int(query['numRun'])
         if 'numParallel' in query:
@@ -762,14 +761,16 @@ class dbms():
         if self.cursor is not None:
             self.cursor.close()
             self.cursor = None
-    def executeQuery(self, queryString):
+    def executeQuery(self, queryString, timeout=0):
         """
         Executes a query for current connection and cursor.
 
         :param queryString: SQL query to be executed
+        :param timeout: Limit in whole seconds (JDBC setQueryTimeout()), 0 means no limit
         :return: returns nothing
         """
         if self.cursor is not None:
+            self.cursor.query_timeout = timeout
             self.cursor.execute(queryString)
     def fetchResult(self):
         """
@@ -2204,8 +2205,10 @@ def _compare_complete_result_sets(numQuery, query, connection, data, first):
 
     :return: True if they differ or cannot be sorted (then the warning is set and the result sets are kept)
     """
+    # runs without a result because the query reached its maxTime at the first connection
+    missing_first = benchmarker.runs_without_result(query, first.connection)
     for numRun in range(len(data)):
-        if len(data[numRun]) == 0:
+        if len(data[numRun]) == 0 or numRun in missing_first:
             continue
         _, df = _rounded_sorted_frame(data[numRun])
         _, first.df = _rounded_sorted_frame(first.data[numRun])

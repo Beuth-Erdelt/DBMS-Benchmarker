@@ -35,8 +35,8 @@ QUERIES = [
     {'title': 'Random number', 'query': 'SELECT ABS(RANDOM()) AS r', 'numRun': 3, 'timer': TIMER},
     {'title': 'Missing table', 'query': 'SELECT * FROM missing_table', 'numRun': 2, 'timer': TIMER},
     {'title': 'Inactive', 'query': 'SELECT 1', 'numRun': 2, 'active': False, 'timer': TIMER},
-    {'title': 'Time limited', 'query': 'SELECT COUNT(*) AS c FROM orders', 'numRun': 4, 'maxTime': 0,
-     'connectionmanagement': {'runsPerConnection': 1}, 'timer': TIMER},
+    {'title': 'Time limited', 'query': 'SELECT COUNT(*) AS c FROM orders', 'numRun': 4, 'maxTime': 1,
+     'delay': 0.6, 'timer': TIMER},
     {'title': 'Without connection timer', 'query': 'SELECT COUNT(*) AS c FROM orders', 'numRun': 2,
      'timer': {'connection': {'active': False}, 'datatransfer': TIMER['datatransfer']}},
 ]
@@ -137,7 +137,7 @@ class RunBenchmarkTest(unittest.TestCase):
             self.assertEqual(self.query(self.single, numQuery)['durations']['SQLite-off'], 0.0)
             self.assertFalse(self.single.timerExecution.checkForSuccessfulBenchmarks(numQuery, 'SQLite-off'))
 
-    def test_time_limit_fills_the_missing_runs(self):
+    def test_time_limit_skips_the_following_runs(self):
         protocol = self.query(self.single, 5)
         self.assertEqual(protocol['errors']['SQLite-A'], '', 'the statistics (-vs) of the runs filled in failed')
         times = self.single.timerExecution.times[4]['SQLite-A']
@@ -145,6 +145,12 @@ class RunBenchmarkTest(unittest.TestCase):
         self.assertGreater(times[0], 0, times)
         # the runs that were not sent are missing
         self.assertEqual(times[1:], [None, None, None])
+        self.assertEqual(protocol['maxTime']['SQLite-A'],
+                         {'maxTime': 1.0, 'stopped': [], 'skipped': [2, 3, 4], 'error': ''})
+        # they are not compared with the finished run
+        self.assertEqual(protocol['warnings']['SQLite-A'], '')
+        # a query without the limit has no entry
+        self.assertNotIn('maxTime', self.query(self.single, 1))
 
     def test_without_connection_timer(self):
         for experiment in [self.single, self.pool]:
@@ -180,7 +186,7 @@ class RunBenchmarkTest(unittest.TestCase):
         self.assertIn('Limited to: [\'SQLite-A\', \'SQLite-B\']', summary)
         self.assertIn('### Errors (failed queries): 2\n', summary)
         self.assertRegex(summary, r'Missing table +True +True')
-        self.assertIn('### Warnings (result mismatch): 5\n', summary)
+        self.assertIn('### Warnings (result mismatch): 3\n', summary)
         self.assertRegex(summary, r'Count customers +False +True')
         self.assertIn('### Queries per Hour (only successful) [QpH] - Sum per DBMS', summary)
         self.assertIn('### Queries per Hour (only successful) [QpH] - (max end - min start)', summary)

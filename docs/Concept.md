@@ -35,7 +35,8 @@ To configure sessions it is also possible to adjust
 
 * the **number of runs per connection** (session length, to have several sequential connections) and
 * the **number of parallel connections** (to simulate several simultanious clients)
-* a **timeout** (maximum lifespan of a connection)
+* a **timeout** (limit per run)
+* a **maximum time** (limit for all runs of the query together)
 * a **delay** for throttling (waiting time before each connection or execution)
 
 for the same query.
