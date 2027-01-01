@@ -28,8 +28,10 @@ titles first, or empty for a run without result set. A result set file holds suc
 ``protocol.json`` names the result set files instead of holding the rows: :func:`protocol_to_files` and
 :func:`protocol_from_files`. An older ``protocol.json`` holds the rows itself and is read as it is.
 """
+import collections
 import json
 import logging
+import math
 import os
 import threading
 
@@ -40,6 +42,8 @@ logger = logging.getLogger(__name__)
 
 #: key of the schema metadata
 METADATA_KEY = b'dbmsbenchmarker'
+#: decimals numbers are compared with if a query has no ``precision``, as in a run
+DEFAULT_PRECISION = 10
 #: Arrow types a column keeps; other columns are stored as text
 _PLAIN_TYPES = (pa.types.is_null, pa.types.is_boolean, pa.types.is_integer, pa.types.is_floating,
                 pa.types.is_decimal, pa.types.is_string, pa.types.is_large_string, pa.types.is_binary,
@@ -133,6 +137,62 @@ def result_set_as_frame(filename):
     if len(data) == 0 or len(data[0]) == 0:
         return pd.DataFrame()
     return pd.DataFrame(data[0][1:], columns=data[0][0])
+
+
+def _comparable(value, precision):
+    """Value of a cell as it is compared: numbers (also as text) before texts, numbers rounded."""
+    try:
+        number = round(float(value), precision)
+    except (TypeError, ValueError, OverflowError):
+        return 1, str(value)
+    # NaN is not equal to itself
+    return (1, 'nan') if math.isnan(number) else (0, number)
+
+
+def count_rows(run, precision=None):
+    """
+    How often each row of a result set occurs, for comparing result sets regardless of the order of the rows.
+
+    :param run: Result set of a run, a list of rows with the titles first, or empty
+    :param precision: Decimals numbers are rounded to; None for :data:`DEFAULT_PRECISION`
+    :return: collections.Counter, row (tuple of comparable values) to number of occurrences
+    """
+    precision = DEFAULT_PRECISION if precision is None else int(precision)
+    return collections.Counter(tuple(_comparable(value, precision) for value in row) for row in run[1:])
+
+
+def same_result_set(run1, run2, precision=None):
+    """
+    Whether two result sets have the same titles and the same rows, each as often, in any order.
+
+    :param run1: Result set of a run, a list of rows with the titles first, or empty
+    :param run2: Result set to compare with
+    :param precision: Decimals numbers are rounded to; None for :data:`DEFAULT_PRECISION`
+    :return: bool
+    """
+    return run1[:1] == run2[:1] and count_rows(run1, precision) == count_rows(run2, precision)
+
+
+def rows_missing(run1, run2, precision=None):
+    """
+    The rows of a result set that another one does not have, or has less often: a row that occurs three times in the
+    first and once in the second is missing twice.
+
+    :param run1: Result set of a run, a list of rows with the titles first, or empty
+    :param run2: Result set to compare with
+    :param precision: Decimals numbers are rounded to; None for :data:`DEFAULT_PRECISION`
+    :return: List of rows of run1 (without titles), as they are stored
+    """
+    precision = DEFAULT_PRECISION if precision is None else int(precision)
+    available = count_rows(run2, precision)
+    missing = []
+    for row in run1[1:]:
+        key = tuple(_comparable(value, precision) for value in row)
+        if available[key] > 0:
+            available[key] -= 1
+        else:
+            missing.append(row)
+    return missing
 
 
 def filename_data_storage(numQuery):
@@ -267,6 +327,6 @@ def copy_protocol(folder_from, folder_to):
     write_protocol(read_protocol(folder_from), folder_to)
 
 
-__all__ = ['write_result_sets', 'read_result_sets', 'result_set_as_frame', 'filename_data_storage',
-           'filename_result_sets', 'ProtocolFiles', 'protocol_to_files', 'protocol_from_files', 'read_protocol',
+__all__ = ['write_result_sets', 'read_result_sets', 'result_set_as_frame', 'count_rows',
+           'same_result_set', 'rows_missing', 'filename_data_storage', 'filename_result_sets', 'ProtocolFiles', 'protocol_to_files', 'protocol_from_files', 'read_protocol',
            'write_protocol', 'copy_protocol']

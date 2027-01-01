@@ -16,12 +16,12 @@ Official TPC-H benchmark - http://www.tpc.org/tpch
 
 We need
 * a local instance of PostgreSQL
-  * having a database `database` containing the TPC-H data of SF=1
-  * access rights for user / password: `username/password`
+  * having a database `tpch` containing the TPC-H data of SF=1
+  * access rights for user / password: `postgres/postgres`
 * a suitable PostgreSQL JDBC driver jar file
-* JDK 8 installed
+* Java 11 or newer installed
 
-If necessary, adjust the settings in the file `example/tpc-h/connections.py`:
+Create the file `example/tpc-h/connections.config` and adjust the settings if necessary:
 
 ```bash
 [
@@ -45,7 +45,7 @@ If necessary, adjust the settings in the file `example/tpc-h/connections.py`:
 
 Run the command:
 
-`dbmsbenchmarker run -e yes -b -f example/tpch`
+`dbmsbenchmarker run -e yes -b -f example/tpc-h`
 
 * `-e yes`: This will precompile some evaluations and generate the timer cube.
 * `-b`: This will suppress some output
@@ -53,7 +53,7 @@ Run the command:
 
 For more options, see the [documentation](Options.html#command-line-options-and-configuration)
 
-After benchmarking has been finished will see a message like
+After benchmarking has been finished you will see a message like
 ```
 Experiment <code> has been finished
 ```
@@ -65,18 +65,23 @@ The script has created a result folder in the current directory containing the r
 If the `-e yes` option is used, you will see something like
 
 ```bash
+Show Evaluation
+===============
 The TPC-H Queries : This includes the reading queries of TPC-H.
 First successful query: Q1
 Limited to: ['PostgreSQL']
-Number of runs per query: 1
 Number of successful queries: 22
-Number of max. parallel clients: 1
+Number of runs per query: 1
+Number of max. parallel clients per stream: 1
+Number of parallel independent streams: 1
+...
 
-### Errors (failed queries)
+### Errors (failed queries): 0
 No errors
 
-### Warnings (result mismatch)
+### Warnings (result mismatch): 0
 No warnings
+...
 
 ### Geometric Mean of Medians of Run Times (only successful) [s]
             average run time [s]
@@ -163,5 +168,5 @@ If there is more than 1 execution, result sets are compared.
 
 * Use different [DBMS](DBMS.html)
 * Add metadata: `-wli 'This is my first test'`
-* Shuffle parameters: `-sid 2 -ssh True`: Sets the id of the stream to 2 and shuffles the ordering of query execution according to TPC-H
+* Shuffle queries: `-sid 2 -ssh 1`: Sets the id of the stream to 2 and shuffles the ordering of query execution according to TPC-H
 * Use Bexhoma for management inside a kubernetes cluster: https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager

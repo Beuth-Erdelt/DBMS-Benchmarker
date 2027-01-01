@@ -38,8 +38,6 @@ import copy
 import threading
 import warnings
 from dataclasses import dataclass
-# for query timeout
-import jaydebeapi
 from types import SimpleNamespace
 
 logger = logging.getLogger(__name__)
@@ -233,10 +231,79 @@ class singleRunOutput:
         self.explain = ''
         # the run failed and its connection is broken (e.g. the DBMS restarted)
         self.connectionBroken = False
+        # the query reached its maxTime: before the run was sent, or during the run
+        self.skipped = False
+        self.stopped = False
 
 
+class MaxTimeReached(TimeoutError):
+    """The time for all runs of a query (maxTime) is used up."""
 
-def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, path=None, activeConnections = [], BENCHMARKER_VERBOSE_QUERIES=False, BENCHMARKER_VERBOSE_RESULTS=False, BENCHMARKER_VERBOSE_PROCESS=True, BENCHMARKER_VERBOSE_NONE=False, BENCHMARKER_VERBOSE_EXPLAIN=False, BENCHMARKER_STORE_EXPLAIN=False):  # noqa: B006
+
+def skipped_run():
+    """
+    Output of a run that is not sent, because the query reached its maxTime.
+
+    :return: singleRunOutput without times
+    """
+    result = singleRunOutput()
+    result.durationConnect = None
+    result.skipped = True
+    return result
+
+
+def runs_without_result(protocol, connectionname):
+    """
+    Runs of a query at a connection that were stopped or not sent, because the query reached its maxTime.
+
+    :param protocol: Protocol of the query
+    :param connectionname: Name of the connection
+    :return: Set of the numbers of the runs, starting at 0
+    """
+    reached = protocol.get('maxTime', {}).get(connectionname, {})
+    return {numRun - 1 for numRun in reached.get('stopped', []) + reached.get('skipped', [])}
+
+
+def statement_limit(timeout, deadline):
+    """
+    Limit for the next statement: the timeout of a run or the rest of maxTime, whichever is smaller.
+
+    :param timeout: Timeout in seconds, None or 0 for no limit
+    :param deadline: Time (default_timer()) at which maxTime is reached, None for no limit
+    :return: Limit in whole seconds, rounded up, 0 for no limit, and whether it is the rest of maxTime
+    :raises MaxTimeReached: If nothing is left of maxTime
+    """
+    if deadline is None:
+        return math.ceil(timeout or 0), False
+    remaining = deadline - default_timer()
+    if remaining <= 0:
+        raise MaxTimeReached('maxTime reached')
+    if timeout and timeout <= remaining:
+        return math.ceil(timeout), False
+    return math.ceil(remaining), True
+
+
+def wait_for_results(pending, workers, poll=5.0):
+    """
+    Waits for the result of a pool of processes. A pool waits forever for a process that was killed (e.g. for lack
+    of memory), so this is checked meanwhile.
+
+    :param pending: AsyncResult of the pool
+    :param workers: Processes of the pool
+    :param poll: Seconds between two checks
+    :return: The result
+    :raises RuntimeError: If a process was killed
+    """
+    while True:
+        try:
+            return pending.get(timeout=poll)
+        except mp.TimeoutError:
+            exit_codes = [worker.exitcode for worker in workers if worker.exitcode]
+            if exit_codes and not pending.ready():
+                raise RuntimeError(f'a process that sends queries ended with exit code {exit_codes[0]}') from None
+
+
+def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, path=None, activeConnections = [], BENCHMARKER_VERBOSE_QUERIES=False, BENCHMARKER_VERBOSE_RESULTS=False, BENCHMARKER_VERBOSE_PROCESS=True, BENCHMARKER_VERBOSE_NONE=False, BENCHMARKER_VERBOSE_EXPLAIN=False, BENCHMARKER_STORE_EXPLAIN=False, timeout=None, deadline=None):  # noqa: B006
     """
     Function for running an actual benchmark run
 
@@ -246,8 +313,13 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
     :param connectionname: Name of the connection
     :param numQuery: Number of the query, 1...
     :param path: Result path, for optional storing received data
+    :param timeout: Limit per statement in seconds, None for no limit
+    :param deadline: Time (default_timer()) at which the query reaches its maxTime, None for no limit. The runs that
+        have not started by then are skipped. The clock is the same for all processes of a host.
     :return: returns object of class singleRunOutput
     """
+    if deadline is not None and default_timer() >= deadline:
+        return [skipped_run() for _ in numRuns]
     output = SimpleNamespace(queries=BENCHMARKER_VERBOSE_QUERIES, results=BENCHMARKER_VERBOSE_RESULTS,
                              process=BENCHMARKER_VERBOSE_PROCESS, none=BENCHMARKER_VERBOSE_NONE,
                              explain=BENCHMARKER_VERBOSE_EXPLAIN, store_explain=BENCHMARKER_STORE_EXPLAIN)
@@ -273,22 +345,29 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
         workername = f"numRun {numRun+1:d}: "
         queryString = inputConfig[numRun].queryString
         query = tools.query(inputConfig[numRun].queryConfig)
+        if deadline is not None and default_timer() + query.delay_run >= deadline:
+            results.append(skipped_run())
+            continue
         if query.delay_run > 0:
             if output.process:
                 print(workername+"Delay Run by "+str(query.delay_run)+" seconds")
             time.sleep(query.delay_run)
-        result = run_query(connection, queryString, query, workername, output)
+        result = run_query(connection, queryString, query, workername, output, timeout, deadline)
         if len(result.error) > 0:
             # a failed run has no connection time, nor have the following runs
             durationConnect = 0
             # only a broken connection makes the benchmarker wait for the DBMS before the next query
             result.connectionBroken = not connection.isAlive()
+            if result.connectionBroken:
+                # an error of the DBMS, even if maxTime was reached at the same time
+                result.stopped = False
         # EXPLAIN plans are constant across immediate repetitions of the same query, so
         # storing (as opposed to printing) only ever runs it once, on the very first run.
         storeExplain = output.store_explain and numRun == 0
         if explainTemplates and (result.error == "" or result.errorIsTimeout) and (output.explain or storeExplain):
             result.explain = explain_query(connection, queryString, explainTemplates, workername, output,
-                                           storeExplain, result.errorIsTimeout)
+                                           storeExplain, result.errorIsTimeout,
+                                           math.ceil(timeout or query.maxTime or 0))
         # connection time is valid only for first run (making the connection)
         if numRun==numRuns[0] and query.withConnect:
             result.durationConnect = durationConnect
@@ -382,7 +461,7 @@ def explain_value_to_text(value):
     return str(value)
 
 
-def run_query(connection, queryString, query, workername, output):
+def run_query(connection, queryString, query, workername, output, timeout=None, deadline=None):
     """
     Runs a query once at a connection: executes it and, if the data transfer is measured, fetches the result set.
 
@@ -391,12 +470,16 @@ def run_query(connection, queryString, query, workername, output):
     :param query: tools.query of the query
     :param workername: Prefix of the output, e.g. ``numRun 3: ``
     :param output: Output options
-    :return: singleRunOutput, with ``errorIsTimeout``: the failed run took about as long as the query timeout
+    :param timeout: Limit per statement in seconds, None for no limit
+    :param deadline: Time (default_timer()) at which the query reaches its maxTime, None for no limit
+    :return: singleRunOutput, with ``errorIsTimeout``: the failed statement took about as long as its limit, and
+        ``stopped``: that limit was the rest of maxTime
     """
     result = singleRunOutput()
     result.durationTransfer = 0
     result.errorIsTimeout = False
-    startAttempt = default_timer()
+    limit, limitIsMaxTime = 0, False
+    startStatement = default_timer()
     try:
         if output.queries:
             for queryPart in (queryString if isinstance(queryString, list) else [queryString]):
@@ -405,7 +488,13 @@ def run_query(connection, queryString, query, workername, output):
         start = default_timer()
         # if query is given as list of strings
         for queryPart in (queryString if isinstance(queryString, list) else [queryString]):
-            connection.executeQuery(queryPart)
+            limit, limitIsMaxTime = statement_limit(timeout, deadline)
+            startStatement = default_timer()
+            connection.executeQuery(queryPart, limit)
+            durationStatement = default_timer() - startStatement
+            if 0 < limit < durationStatement:
+                # some DBMS stop late or return an incomplete result without an error (#115)
+                raise TimeoutError(f'statement took {durationStatement:.1f} s, more than its limit of {limit} s')
         end = default_timer()
         result.durationExecute = 1000.0*(end - start)
         if not output.none:
@@ -419,9 +508,9 @@ def run_query(connection, queryString, query, workername, output):
         # failed attempt ran for about as long as that timeout. This is driver-agnostic
         # (JDBC drivers phrase timeout/cancellation errors very differently per DBMS), and
         # avoids relying on setQueryTimeout()'s exact wording.
-        elapsedAttempt = default_timer() - startAttempt
-        if jaydebeapi.QUERY_TIMEOUT:
-            result.errorIsTimeout = elapsedAttempt >= 0.9 * jaydebeapi.QUERY_TIMEOUT
+        elapsedStatement = default_timer() - startStatement
+        result.errorIsTimeout = isinstance(e, TimeoutError) or 0 < 0.9 * limit <= elapsedStatement
+        result.stopped = isinstance(e, MaxTimeReached) or (result.errorIsTimeout and limitIsMaxTime)
         result.durationExecute = 0
         result.durationTransfer = 0
         result.data = []
@@ -476,7 +565,7 @@ def fetch_result(connection, query, workername, output, result):
         result.columnnames = []
 
 
-def explain_query(connection, queryString, explainTemplates, workername, output, store, afterTimeout):
+def explain_query(connection, queryString, explainTemplates, workername, output, store, afterTimeout, timeout=0):
     """
     Runs the EXPLAIN templates for the query of a run (for every part of a list of queries); prints the plans (-ve)
     and returns them as text (-se).
@@ -492,6 +581,7 @@ def explain_query(connection, queryString, explainTemplates, workername, output,
     :param output: Output options
     :param store: Return the plans as text
     :param afterTimeout: The query ran into the timeout
+    :param timeout: Limit per EXPLAIN in whole seconds, 0 for no limit
     :return: Text of the plans and of failed EXPLAINs, if stored
     """
     explainText = ""
@@ -502,7 +592,7 @@ def explain_query(connection, queryString, explainTemplates, workername, output,
             try:
                 explainQuery = explainTemplate.format(query=queryPart)
                 connection.openCursor()
-                connection.executeQuery(explainQuery)
+                connection.executeQuery(explainQuery, timeout)
                 explainData = connection.fetchResult()
                 if output.explain:
                     print(workername+"EXPLAIN: "+explainQuery)
@@ -1178,74 +1268,46 @@ class benchmarker():
         query = tools.query(q)
         numRun = math.floor(random.uniform(0,query.numRun))
         return numRun
-    def getConnectionManager(self, numQuery, connectionname):  # noqa: C901
+    def configuredConnectionManagement(self, numQuery, connectionname):
         """
-        Connection management of a query at a connection.
+        Connection management of a query at a connection as it is configured.
 
         The settings of the benchmarker are overwritten by ``connectionmanagement`` of queries.config, then of the
-        connection, then of the query. numProcesses 0 means 1, timeout 0 means no limit, runsPerConnection 0 means all
-        runs of a client in one connection (numRun / numProcesses, rounded up).
+        connection, then of the query.
+
+        :param numQuery: Number of the query, starting at 1
+        :param connectionname: Name of the connection
+        :return: Dict with ``numProcesses``, ``runsPerConnection``, ``timeout``, ``singleConnection``
+        """
+        keys = ['numProcesses', 'runsPerConnection', 'timeout', 'singleConnection']
+        configured = {key: self.connectionmanagement[key] for key in keys}
+        for config in [self.queryconfig, self.dbms[connectionname].connectiondata, self.queries[numQuery-1]]:
+            connectionmanagement = config.get('connectionmanagement', {})
+            configured.update({key: connectionmanagement[key] for key in keys if key in connectionmanagement})
+        return configured
+    def getConnectionManager(self, numQuery, connectionname):
+        """
+        Connection management of a query at a connection as it takes effect, see configuredConnectionManagement().
+
+        numProcesses 0 means 1, timeout 0 means no limit, runsPerConnection 0 means all runs of a client in one
+        connection (numRun / numProcesses, rounded up). With singleConnection there is one client, and all runs use
+        its connection, no matter what is configured (#365).
 
         :param numQuery: Number of the query, starting at 1
         :param connectionname: Name of the connection
         :return: Dict with ``numProcesses``, ``runsPerConnection``, ``timeout`` (None for no limit), ``singleConnection``
         """
-        # connection management for parallel connections
-        q = self.queries[numQuery-1]
-        # prepare query object
-        query = tools.query(q)
-        numProcesses = self.connectionmanagement['numProcesses']#self.numProcesses
-        batchsize = self.connectionmanagement['runsPerConnection']#self.runsPerConnection
-        timeout = self.connectionmanagement['timeout']#self.timeout
-        singleConnection = self.connectionmanagement['singleConnection']#self.timeout
-        # overwrite by benchmark (query file)
-        if 'connectionmanagement' in self.queryconfig:
-            connectionmanagement = self.queryconfig['connectionmanagement']
-            if('numProcesses' in connectionmanagement):# and connectionmanagement['numProcesses'] != 0):
-                numProcesses = connectionmanagement['numProcesses']
-            if('runsPerConnection' in connectionmanagement):# and connectionmanagement['runsPerConnection'] != 0):
-                # 0=unlimited
-                batchsize = connectionmanagement['runsPerConnection']
-            if('timeout' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                # 0=unlimited
-                timeout = connectionmanagement['timeout']
-            if('singleConnection' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                singleConnection = connectionmanagement['singleConnection']
-        # overwrite by connection
-        if 'connectionmanagement' in self.dbms[connectionname].connectiondata:
-            connectionmanagement = self.dbms[connectionname].connectiondata['connectionmanagement']
-            if('numProcesses' in connectionmanagement):# and connectionmanagement['numProcesses'] != 0):
-                numProcesses = connectionmanagement['numProcesses']
-            if('runsPerConnection' in connectionmanagement):# and connectionmanagement['runsPerConnection'] != 0):
-                # 0=unlimited
-                batchsize = connectionmanagement['runsPerConnection']
-            if('timeout' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                # 0=unlimited
-                timeout = connectionmanagement['timeout']
-            if('singleConnection' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                singleConnection = connectionmanagement['singleConnection']
-        # overwrite by query
-        if 'connectionmanagement' in q:
-            connectionmanagement = q['connectionmanagement']
-            if('numProcesses' in connectionmanagement):# and connectionmanagement['numProcesses'] != 0):
-                numProcesses = connectionmanagement['numProcesses']
-            if('runsPerConnection' in connectionmanagement):# and connectionmanagement['runsPerConnection'] != 0):
-                # 0=unlimited
-                batchsize = connectionmanagement['runsPerConnection']
-            if('timeout' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                # 0=unlimited
-                timeout = connectionmanagement['timeout']
-            if('singleConnection' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                singleConnection = connectionmanagement['singleConnection']
-        if numProcesses == 0 or numProcesses is None:
+        query = tools.query(self.queries[numQuery-1])
+        configured = self.configuredConnectionManagement(numQuery, connectionname)
+        numProcesses = configured['numProcesses'] or 1
+        batchsize = configured['runsPerConnection']
+        if configured['singleConnection']:
             numProcesses = 1
-        if timeout == 0:
-            timeout = None
-        if batchsize == 0 or batchsize is None:
-            batchsize = math.ceil(query.numRun/numProcesses)
+            batchsize = None
         # unless pickling of java objects is possible
         # we cannot have global connections
-        return {'numProcesses': numProcesses, 'runsPerConnection': batchsize, 'timeout': timeout, 'singleConnection': singleConnection}
+        return {'numProcesses': numProcesses, 'runsPerConnection': batchsize or math.ceil(query.numRun/numProcesses),
+                'timeout': configured['timeout'] or None, 'singleConnection': configured['singleConnection']}
     def runSingleBenchmarkRun(self, numQuery, connectionname, numRun=0):
         """
         Runs a single benchmark run.
@@ -1298,7 +1360,7 @@ class benchmarker():
         l_explain = [l.explain for l in lists]  # noqa: E741
         def output(l):  # noqa: E741
             """Prints number, minimum, maximum and mean of a list of numbers; runs without a value are left out."""
-            # runs filled in after maxTime have no times (None)
+            # runs without a result after maxTime have no times (None)
             l = [x for x in l if x is not None]  # noqa: E741
             if len(l) == 0:
                 logger.info('Num: 0')
@@ -1347,15 +1409,18 @@ class benchmarker():
         protocol['resultSets'][c] = []
         protocol['errors'][c] = ""
         protocol['warnings'][c] = ""
+        protocol.get('maxTime', {}).pop(c, None)
         if self.output.process:
             self.logger.info("runsPerConnection: "+str(settings.batchsize))
             self.logger.info("numBatches: "+str(settings.numBatches))
             self.logger.info("numProcesses: "+str(settings.numProcesses))
             self.logger.info("timeout: "+str(settings.timeout))
+            self.logger.info("maxTime: "+str(query.maxTime))
             self.logger.info("singleConnection: "+str(settings.singleConnection))
-        # Patch: if singleConnection only with single process
         if settings.singleConnection:
-            settings.numProcesses = 1
+            configured = self.configuredConnectionManagement(numQuery, c)['numProcesses'] or 1
+            if configured > 1:
+                self.logger.warning(f"numProcesses {configured} has no effect at {connectionname}, the runs are sent one after the other: set singleConnection to False for parallel clients")
             self.openGlobalConnections(connectionname, settings.numProcesses)
         # do we want to keep result sets? (because of mismatch)
         keepResultsets = False
@@ -1388,6 +1453,7 @@ class benchmarker():
             end = default_timer()
             durationBenchmark = 1000.0*(end - start)
             protocol['ends'][c] = str(datetime.datetime.now())
+            self.recordMaxTime(protocol, c, query, lists)
             l_connect, l_execute, l_transfer, l_error, l_data, l_columnnames, l_size, l_explain = self.flattenResult(lists)
             error = first_not_empty(l_error)
             if len(error):
@@ -1491,8 +1557,7 @@ class benchmarker():
         self.timerConnect.skipTimer(numQuery, query, connectionname)
     def runSettings(self, numQuery, c, query):
         """
-        Connection management of a query at a connection for a run; sets the query timeout of the JDBC driver and the
-        parameter STREAM.
+        Connection management of a query at a connection for a run; sets the parameter STREAM.
 
         :param numQuery: Number of the query, starting at 1
         :param c: Name of the connection
@@ -1504,8 +1569,6 @@ class benchmarker():
                                    batchsize=connectionmanagement['runsPerConnection'],
                                    timeout=connectionmanagement['timeout'],
                                    singleConnection=connectionmanagement['singleConnection'])
-        if settings.timeout is not None:
-            jaydebeapi.QUERY_TIMEOUT = settings.timeout
         if self.stream_id is not None:
             self.default_parameters()['STREAM'] = self.stream_id
         settings.numBatches = math.ceil(query.numRun/settings.batchsize)
@@ -1591,7 +1654,7 @@ class benchmarker():
     def sendQueries(self, numQuery, connectionname, query, inputConfig, settings):
         """
         Sends the runs of a query to a connection: by a pool of processes, or with singleConnection in this process
-        over the global connections, then it stops early if maxTime is reached and fills the missing runs.
+        over the global connections. After maxTime (counted from here, over all runs) no run is sent any more.
 
         :param numQuery: Number of the query, starting at 1
         :param connectionname: Name of the connection
@@ -1605,41 +1668,71 @@ class benchmarker():
         batchsize = settings.batchsize
         output = (self.output.queries, self.output.results, self.output.process, self.output.none, self.output.explain,
                   self.output.store_explain)
+        deadline = None if query.maxTime is None else default_timer() + query.maxTime
+
         def args(i, activeConnections):
             """Arguments of singleRun() for the i-th batch of runs."""
             return (connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path,
-                    activeConnections, *output)
+                    activeConnections, *output, settings.timeout, deadline)
+
         if not settings.singleConnection:
             if self.pool is not None:
                 self.logger.info("POOL of query senders (global pool)")
                 multiple_results = [self.pool.apply_async(singleRun, args(i, [])) for i in range(settings.numBatches)]
-                lists = [res.get(timeout=settings.timeout) for res in multiple_results]
+                workers = mp.active_children()
+                lists = [wait_for_results(res, workers) for res in multiple_results]
                 return [i for j in lists for i in j]
             with mp.Pool(processes=settings.numProcesses, initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
                 self.logger.info(f"POOL of query senders (local pool starmap {settings.numProcesses} workers)")
+                workers = mp.active_children()
                 multiple_results = pool.starmap_async(singleRun, [args(i, []) for i in range(settings.numBatches)])
-                lists = multiple_results.get(timeout=settings.timeout)
+                lists = wait_for_results(multiple_results, workers)
                 lists = [i for j in lists for i in j]
                 pool.close()
                 pool.join()
             return lists
         # no parallel processes because JVM does not parallize
-        # time the queries and stop early if maxTime is reached
         if self.output.process:
             self.logger.info(f"We have {len(self.activeConnections)} active connections")
-        start_time_queries = default_timer()
         lists = []
         for i in range(settings.numBatches):
             lists.extend(singleRun(*args(i, self.activeConnections)))
-            duration_queries = default_timer() - start_time_queries
-            if query.maxTime is not None and query.maxTime < duration_queries:
-                # fill with zero? affects statistics
-                self.logger.info(f"Reached maxTime={query.maxTime}s after {duration_queries}s")
-                self.logger.info(f"We have received {len(lists)} query results, so {query.numRun-len(lists)} are missing and will be filled up")
-                lists.extend([singleRunOutput() for i in range(query.numRun-len(lists))])
-                break
         # we do not close connections per query but per workload
         return lists
+
+    def recordMaxTime(self, protocol, c, query, lists):
+        """
+        Records in the protocol of a query that it reached its maxTime at a connection: the numbers of the runs that
+        were stopped or skipped, and the error of the first stopped run.
+
+        These runs are missing, not failed: they have no times and no error. If no run that is measured (i.e. without
+        warmup and cooldown) finished, the query failed: it has an error and all its times are 0.
+
+        :param protocol: Protocol of the query, changed
+        :param c: Name of the connection
+        :param query: tools.query of the query
+        :param lists: List of singleRunOutput, one per run, changed
+        """
+        missing = [run for run in lists if run.stopped or run.skipped]
+        if not missing:
+            return
+        stopped = [numRun for numRun, run in enumerate(lists, start=1) if run.stopped]
+        skipped = [numRun for numRun, run in enumerate(lists, start=1) if run.skipped]
+        error = first_not_empty([run.error for run in lists if run.stopped])
+        protocol.setdefault('maxTime', {})[c] = {'maxTime': query.maxTime, 'stopped': stopped, 'skipped': skipped,
+                                                 'error': error}
+        self.logger.info(f"Reached maxTime={query.maxTime:g}s: {len(stopped)} runs stopped, {len(skipped)} runs skipped")
+        for run in missing:
+            run.error = ''
+            run.durationConnect = run.durationExecute = run.durationTransfer = None
+        if any(run not in missing and run.error == '' for run in lists[query.numRunBegin:query.numRunEnd]):
+            return
+        missing[0].error = f'maxTime of {query.maxTime:g} s reached before a measured run finished'
+        if error:
+            missing[0].error += f' ({error})'
+        for run in lists:
+            run.durationConnect = run.durationExecute = run.durationTransfer = 0
+
     def processResultSets(self, numQuery, connectionname, query, l_data, l_columnnames):
         """
         Processes the result sets of the runs (sorting, rounding, storing; singleResult()) one by one, and reports a
@@ -1659,19 +1752,22 @@ class benchmarker():
         numBatches_data = math.ceil(query.numRun/batchsize_data)
         numProcesses_data = min(self.num_cpu, numBatches_data)
         connectiondata = self.dbms[connectionname].connectiondata
+        protocol = self.protocol['query'][str(numQuery)]
+        # the result set of the first run is stored in a file, unless there is none because of maxTime
+        path_data = None if 0 in runs_without_result(protocol, connectionname) else self.path
         if numProcesses_data == 1:
             # single result set
             if self.output.process:
                 self.logger.info(f"Process {query.numRun} runs in {numBatches_data} batches of size {batchsize_data} within this processes")
-            lists = singleResult(connectiondata, inputConfig, runs[0:batchsize_data], connectionname, numQuery, self.path)
+            lists = singleResult(connectiondata, inputConfig, runs[0:batchsize_data], connectionname, numQuery, path_data)
         else:
             # several result sets, processed sequentially
             if self.output.process:
                 self.logger.info(f"Process {query.numRun} runs in {numBatches_data} batches of size {batchsize_data} within this processes sequentially")
             lists = []
             for i in range(numBatches_data):
-                lists.extend(singleResult(connectiondata, inputConfig, runs[i*batchsize_data:(i+1)*batchsize_data], connectionname, numQuery, self.path))
-        errors = self.protocol['query'][str(numQuery)]['errors']
+                lists.extend(singleResult(connectiondata, inputConfig, runs[i*batchsize_data:(i+1)*batchsize_data], connectionname, numQuery, path_data))
+        errors = protocol['errors']
         if len(errors[connectionname]) == 0:
             for result in lists:
                 if len(result.error) > 0:
@@ -1682,7 +1778,8 @@ class benchmarker():
     def compareResultSets(self, protocol, c, l_data, bParametrized):
         """
         Compares the result sets of a connection: between its runs (if the query has no parameters) and with the
-        stored result sets of the query; stores them if there are none yet. A difference is a warning.
+        stored result sets of the query; stores them if there are none yet. A difference is a warning. Runs without a
+        result because of maxTime are left out.
 
         :param protocol: Protocol of the query
         :param c: Name of the connection
@@ -1691,10 +1788,13 @@ class benchmarker():
         :return: Whether the result sets of the connection are kept (they differ), and the result sets to store
         """
         keepResultsets = False
+        missing = runs_without_result(protocol, c)
+        finished = [i for i in range(len(l_data)) if i not in missing]
+        first = finished[0] if finished else 0
         if len(protocol['errors'][c]) == 0 and not bParametrized:
             # shall be constant for all runs
-            for i in range(len(l_data)):
-                if not l_data[i] == l_data[0]:
+            for i in finished:
+                if not l_data[i] == l_data[first]:
                     protocol['warnings'][c] = 'NumRun '+str(i+1)+': Received inconsistent result set'
                     self.logger.debug('Received differing result set')
                     keepResultsets = True
@@ -1706,7 +1806,7 @@ class benchmarker():
         else:
             # all runs have same data store
             dataIndex = 1
-            data = [l_data[0]]
+            data = [l_data[first]]
         # store result set for query only
         # shall be the same for all connections
         if len(protocol['dataStorage']) < dataIndex:
@@ -1718,8 +1818,16 @@ class benchmarker():
         if len(protocol['errors'][c]) == 0:
             if self.output.statistics:
                 logger.info("NumRuns to compare: "+str(dataIndex))
+            missing_before = set().union(*(runs_without_result(protocol, other) for other in protocol.get('maxTime', {})
+                                           if other != c))
             for i in range(dataIndex):
-                if not l_data[i] == protocol['dataStorage'][i]:
+                if bParametrized and i in missing:
+                    continue
+                if len(protocol['dataStorage'][i]) == 0 and i in missing_before:
+                    # the connection that stored the result sets has none of this run
+                    protocol['dataStorage'][i] = data[i]
+                    continue
+                if not data[i] == protocol['dataStorage'][i]:
                     protocol['warnings'][c] = 'NumRun '+str(i+1)+': Received differing result set'
                     self.logger.debug('Received differing result set')
                     keepResultsets = True
@@ -2485,15 +2593,36 @@ def query_template_from_args(args):
 
     :param args: Namespace with num_run, store_data, discard_data
     :return: Dict for benchmarker(query_template=...), None if no option is set
+    :raises SystemExit: If -sd and -dd are both set
     """
+    if args.discard_data and args.store_data is not None:
+        raise SystemExit("-dd (discard result sets) and -sd (store result sets) cannot be used together")
     query_template = {}
     if int(args.num_run) > 0:
         query_template['numRun'] = int(args.num_run)
     if args.store_data is not None:
         query_template['timer'] = {'datatransfer': {'store': args.store_data}}
     if args.discard_data:
-        query_template['timer'] = {'datatransfer': {'active': 'False'}}
+        # store: otherwise compare, sorted or precision of the query file still ask for storing result sets
+        query_template['timer'] = {'datatransfer': {'active': False, 'store': False}}
     return query_template or None
+
+
+def check_subfolder_options(args):
+    """
+    Exits with code 1 if -cs is set without -sf or without -c (the connection is renamed for the subfolder),
+    before anything is created.
+
+    :param args: Command line options
+    """
+    if args.copy_subfolder and not args.subfolder:
+        print("-cs needs a subfolder. Sorry!")
+        print("Hint: add -sf, or remove -cs")
+        exit(1)
+    if args.copy_subfolder and args.connection is None:
+        print("-cs and -sf need a fixed connection, as the connection is renamed for the subfolder. Sorry!")
+        print("Hint: add -c, or remove -cs and -sf")
+        exit(1)
 
 
 def run_cli(parameter):
@@ -2507,6 +2636,8 @@ def run_cli(parameter):
     :return: The benchmarker of the experiment, or None after -pp without evaluation
     """
     args = SimpleNamespace(**parameter)
+    # stops if the options contradict each other, before anything is created
+    query_template = query_template_from_args(args)
     # logging is configured by the entry point (scripts/cli.py, see logging_level_of_command_line()), not here:
     # run_cli() may be called by a program that configured logging itself
     bBatch = True if args.debug else args.batch
@@ -2518,6 +2649,7 @@ def run_cli(parameter):
     rename_connection = ''
     rename_alias = ''
     if args.mode != 'read':
+        check_subfolder_options(args)
         # sleep before going to work
         if int(args.sleep) > 0:
             logger.debug(f"Sleeping {int(args.sleep)} seconds before going to work")
@@ -2550,7 +2682,7 @@ def run_cli(parameter):
         seed=args.seed,
         output=output,
         # settings that override those of every query, for the benchmarker of this call only
-        query_template=query_template_from_args(args),
+        query_template=query_template,
         reconnect_wait=getattr(args, 'reconnect_wait', 300))
     # overwrite parameters of workload header
     if len(args.workload_intro):
@@ -2758,7 +2890,8 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
     dbms_filter = connections_of_first_successful_query(evaluate)
     list_queries = evaluate.get_survey_successful(timername='run', dbms_filter=dbms_filter)
     num_run = experiments.connectionmanagement.get('numRun', 1)
-    num_processes = experiments.connectionmanagement.get('numProcesses', 1)
+    clients = parallel_clients(experiments)
+    num_processes = max([clients[c] for c in dbms_filter if c in clients], default=1)
     num_streams = experiments.connectionmanagement.get('numStreams', 1)
     if len(dbms_filter) > 0:
         print("Limited to:", dbms_filter)
@@ -2794,12 +2927,27 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         print_seconds((df/1000.0).sort_index(), f"\n### {heading} (only successful) [s]", column)
     df = evaluate.get_aggregated_experiment_statistics(type='timer', name='run', query_aggregate='Max', total_aggregate='Sum', dbms_filter=dbms_filter).astype('float')/1000.
     print_seconds(df, "### Sum of Maximum Run Times per Query (only successful) [s]", 'sum of max run times [s]')
-    df = num_processes*float(len(list_queries))*3600./df
-    print_seconds(df, f"### Queries per Hour (only successful) [QpH] - {int(num_processes)}*{int(len(list_queries))}*3600/(sum of max run times)",
+    # each connection with its own number of clients
+    df = (float(len(list_queries))*3600./df).mul(pd.Series({c: clients.get(c, 1) for c in df.index}, dtype='float'), axis=0)
+    factor = num_processes if all(clients.get(c, 1) == num_processes for c in df.index) else 'parallel clients'
+    print_seconds(df, f"### Queries per Hour (only successful) [QpH] - {factor}*{int(len(list_queries))}*3600/(sum of max run times)",
                   'queries per hour [Qph]')
     print_queries_per_hour(evaluate, experiments, df.copy(), num_run, len(list_queries))
     print(f"Experiment {experiments.code} has been finished")
     return evaluate
+
+
+def parallel_clients(experiments):
+    """
+    Number of parallel clients per connection: the maximum over the active queries, as it takes effect
+    (getConnectionManager()), no matter if it is set by -p or in a config file (#365).
+
+    :param experiments: Benchmarker of the experiment
+    :return: Dict, name of the connection to number of clients
+    """
+    active = [i for i, query in enumerate(experiments.queries, start=1) if tools.query(query).active]
+    return {c: max([experiments.getConnectionManager(i, c)['numProcesses'] for i in active], default=1)
+            for c in experiments.dbms}
 
 
 def query_title(query_properties, numQuery, default=None):

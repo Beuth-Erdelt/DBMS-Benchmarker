@@ -137,7 +137,8 @@ def getUnion(df1, df2):
     return pd.concat([df1, df2])
 def getDifference12(df1, df2):
     """
-    Difference of two dataframes.
+    Difference of two dataframes. It ignores how often a row occurs, and a row that is repeated in one of them only
+    can be missing; to compare result sets, use resultsets.rows_missing().
 
     :param df1: First dataframe
     :param df2: Second dataframe

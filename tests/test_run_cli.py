@@ -115,6 +115,17 @@ class ClaimSubfolderTest(FolderTest):
             quietly(benchmarker.claim_subfolder, args)
 
 
+class ContradictingOptionsTest(FolderTest):
+
+    def test_discard_and_store_data(self):
+        """Stops before anything is created."""
+        with self.assertRaises(SystemExit) as stopped:
+            quietly(benchmarker.run_cli, options(result_folder=self.folder + '/new', config_folder=self.config,
+                                                 discard_data=True, store_data='csv'))
+        self.assertIn('-dd', stopped.exception.code)
+        self.assertEqual(os.listdir(self.folder), ['config'])
+
+
 class RunCliTest(FolderTest):
 
     def run_cli(self, **kwargs):
@@ -156,6 +167,16 @@ class RunCliTest(FolderTest):
         self.assertEqual((kwargs['subfolder'], kwargs['rename_connection'], kwargs['rename_alias']), ('pod-2', 'A-2', 'a-2'))
         self.assertEqual(kwargs['numStreams'], 4)
         self.assertIn('Experiment 123 stream 2 for A has been finished', calls.printed)
+
+    def test_subfolder_needs_a_connection_and_a_name(self):
+        for kwargs in [dict(subfolder='pod'), dict(connection='A')]:
+            with self.subTest(kwargs=kwargs):
+                with mock.patch.object(benchmarker, 'benchmarker') as created, self.assertRaises(SystemExit) as raised:
+                    quietly(benchmarker.run_cli, options(result_folder=self.folder, config_folder=self.config,
+                                                         copy_subfolder=True, **kwargs))
+                self.assertEqual(raised.exception.code, 1)
+                created.assert_not_called()
+                self.assertEqual(os.listdir(self.folder), ['config'])
 
     def test_read(self):
         calls = self.run_cli(mode='read', result_folder=self.folder, sleep='5', start_time='x')

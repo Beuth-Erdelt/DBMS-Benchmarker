@@ -298,10 +298,10 @@ SPAWN = multiprocessing.get_context('spawn')
 
 def execute_and_break(original):
     """tools.dbms.executeQuery that closes the JDBC connection first for the query that breaks it."""
-    def executeQuery(self, queryString):
+    def executeQuery(self, queryString, timeout=0):
         if 'broken' in queryString:
             self.connection.jconn.close()
-        return original(self, queryString)
+        return original(self, queryString, timeout)
     return executeQuery
 
 

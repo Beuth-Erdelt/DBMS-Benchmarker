@@ -22,7 +22,7 @@ Benchmarks can be [randomized](#randomized-query-file) (optionally with specifie
 * range of floats
 * range of days
 * range of (first of) months
-* range of years
+* range of (first of) years
 
 This is inspired by [TPC-H](http://www.tpc.org/tpch/) and [TPC-DS](http://www.tpc.org/tpcds/) - Decision Support Benchmarks.
 
@@ -35,13 +35,14 @@ How to configure the benchmarker can be illustrated best by looking at the sourc
 `python benchmark.py -h`
 
 ```
-usage: dbmsbenchmarker [-h] [-d] [-b] [-qf QUERY_FILE] [-cf CONNECTION_FILE] [-q QUERY] [-c CONNECTION] [-ca CONNECTION_ALIAS] [-f CONFIG_FOLDER] [-r RESULT_FOLDER] [-e {no,yes,basic}] [-w {query,connection}]
-                       [-p NUMPROCESSES] [-pp] [-s SEED] [-cs] [-ms MAX_SUBFOLDERS] [-sl SLEEP] [-st START_TIME] [-sf SUBFOLDER] [-sd {None,csv,parquet}] [-dd] [-vq] [-vs] [-vr] [-vp] [-vn] [-pn NUM_RUN]
-                       [-m] [-mps] [-sid STREAM_ID] [-ssh STREAM_SHUFFLE] [-wli WORKLOAD_INTRO] [-wln WORKLOAD_NAME] [-fixdb FIX_DATABASE] [-fixs FIX_SCHEMA]
-                       [-rw RECONNECT_WAIT]
-                       {run,read,continue}
+usage: benchmark.py [-h] [-d] [-b] [-qf QUERY_FILE] [-cf CONNECTION_FILE] [-q QUERY] [-c CONNECTION] [-ca CONNECTION_ALIAS] [-f CONFIG_FOLDER] [-r RESULT_FOLDER]
+                    [-e {no,yes,basic}] [-scm] [-w {query,connection}] [-p NUMPROCESSES] [-pp] [-s SEED] [-rcp RECREATE_PARAMETER] [-cs] [-ms MAX_SUBFOLDERS] [-sl SLEEP]
+                    [-st START_TIME] [-sf SUBFOLDER] [-sd {None,csv,parquet}] [-dd] [-vq] [-vs] [-vr] [-vp] [-vn] [-ve] [-se] [-pn NUM_RUN] [-m] [-mps] [-sid STREAM_ID]
+                    [-ssh STREAM_SHUFFLE] [-wli WORKLOAD_INTRO] [-wln WORKLOAD_NAME] [-fixdb FIX_DATABASE] [-fixs FIX_SCHEMA] [-rw RECONNECT_WAIT]
+                    {run,read,continue}
 
-A benchmark tool for RDBMS. It connects to a given list of RDBMS via JDBC and runs a given list benchmark queries. Optionally some reports are generated.
+DBMS-Benchmarker is a Python-based application-level blackbox benchmark tool for Database Management Systems (DBMS). It connects to a given list of DBMS (via JDBC) and runs a
+given list of parametrized and randomized (SQL) benchmark queries. Evaluations are available via Python interface, in reports and at an interactive multi-dimensional dashboard.
 
 positional arguments:
   {run,read,continue}   run benchmarks and save results, or just read benchmark results from folder, or continue with missing benchmarks only
@@ -50,40 +51,44 @@ options:
   -h, --help            show this help message and exit
   -d, --debug           dump debug informations
   -b, --batch           batch mode (more protocol-like output), automatically on for debug mode
-  -qf QUERY_FILE, --query-file QUERY_FILE
+  -qf, --query-file QUERY_FILE
                         name of query config file
-  -cf CONNECTION_FILE, --connection-file CONNECTION_FILE
+  -cf, --connection-file CONNECTION_FILE
                         name of connection config file
-  -q QUERY, --query QUERY
-                        number of query to benchmark
-  -c CONNECTION, --connection CONNECTION
+  -q, --query QUERY     number of query to benchmark
+  -c, --connection CONNECTION
                         name of connection to benchmark
-  -ca CONNECTION_ALIAS, --connection-alias CONNECTION_ALIAS
+  -ca, --connection-alias CONNECTION_ALIAS
                         alias of connection to benchmark
-  -f CONFIG_FOLDER, --config-folder CONFIG_FOLDER
+  -f, --config-folder CONFIG_FOLDER
                         folder containing query and connection config files. If set, the names connections.config and queries.config are assumed automatically.
-  -r RESULT_FOLDER, --result-folder RESULT_FOLDER
+  -r, --result-folder RESULT_FOLDER
                         folder for storing benchmark result files, default is given by timestamp
-  -e {no,yes,basic}, --generate-evaluation {no,yes,basic}
-                        generate new evaluation file: yes = full evaluation, prints a report; basic = without statistics per timer and without report, the inspector and the dashboard show the same
-  -w {query,connection}, --working {query,connection}
+  -e, --generate-evaluation {no,yes,basic}
+                        generate new evaluation file: yes = full evaluation, prints a report; basic = without statistics per timer and without report, the inspector and the
+                        dashboard show the same
+  -scm, --skip-component-metrics
+                        skip collecting per-component (loading/streaming/loader/benchmarker/datagenerator) hardware metric aggregates when generating the evaluation cube; only
+                        affects the interactive evaluation notebooks, not the core cube
+  -w, --working {query,connection}
                         working per query or connection
-  -p NUMPROCESSES, --numProcesses NUMPROCESSES
+  -p, --numProcesses NUMPROCESSES
                         Number of parallel client processes. Global setting, can be overwritten by connection. Default is 1.
   -pp, --parallel-processes
                         if parallel execution should be organized as independent processes
-  -s SEED, --seed SEED  random seed
+  -s, --seed SEED       random seed
+  -rcp, --recreate-parameter RECREATE_PARAMETER
+                        recreate parameter for randomized queries
   -cs, --copy-subfolder
                         copy subfolder of result folder
-  -ms MAX_SUBFOLDERS, --max-subfolders MAX_SUBFOLDERS
+  -ms, --max-subfolders MAX_SUBFOLDERS
                         maximum number of subfolders of result folder
-  -sl SLEEP, --sleep SLEEP
-                        sleep SLEEP seconds before going to work
-  -st START_TIME, --start-time START_TIME
+  -sl, --sleep SLEEP    sleep SLEEP seconds before going to work
+  -st, --start-time START_TIME
                         sleep until START-TIME before beginning benchmarking
-  -sf SUBFOLDER, --subfolder SUBFOLDER
+  -sf, --subfolder SUBFOLDER
                         stores results in a SUBFOLDER of the result folder
-  -sd {None,csv,parquet}, --store-data {None,csv,parquet}
+  -sd, --store-data {None,csv,parquet}
                         store result of first execution of each query
   -dd, --discard-data   result sets of all queries are discarded (not fetched at all)
   -vq, --verbose-queries
@@ -97,26 +102,25 @@ options:
   -vn, --verbose-none   stay completely silent
   -ve, --verbose-explain
                         run and print configured EXPLAIN statements after each benchmark query
-  -se, --store-explain
-                        run configured EXPLAIN statements after the first run of each benchmark query and store the result in the protocol
-  -pn NUM_RUN, --num-run NUM_RUN
+  -se, --store-explain  run configured EXPLAIN statements after the first run of each benchmark query and store the result in the protocol
+  -pn, --num-run NUM_RUN
                         Parameter: Number of executions per query
   -m, --metrics         collect hardware metrics per query
   -mps, --metrics-per-stream
                         collect hardware metrics per stream
-  -sid STREAM_ID, --stream-id STREAM_ID
+  -sid, --stream-id STREAM_ID
                         id of a stream in parallel execution of streams
-  -ssh STREAM_SHUFFLE, --stream-shuffle STREAM_SHUFFLE
+  -ssh, --stream-shuffle STREAM_SHUFFLE
                         shuffle query execution based on id of stream
-  -wli WORKLOAD_INTRO, --workload-intro WORKLOAD_INTRO
+  -wli, --workload-intro WORKLOAD_INTRO
                         meta data: intro text for workload description
-  -wln WORKLOAD_NAME, --workload-name WORKLOAD_NAME
+  -wln, --workload-name WORKLOAD_NAME
                         meta data: name of workload
-  -fixdb FIX_DATABASE, --fix-database FIX_DATABASE
+  -fixdb, --fix-database FIX_DATABASE
                         replace database template with fixed name
-  -fixs FIX_SCHEMA, --fix-schema FIX_SCHEMA
+  -fixs, --fix-schema FIX_SCHEMA
                         replace schema template with fixed name
-  -rw RECONNECT_WAIT, --reconnect-wait RECONNECT_WAIT
+  -rw, --reconnect-wait RECONNECT_WAIT
                         seconds to wait for the DBMS when a connection is broken after a failed query (e.g. the DBMS restarted), then reconnect; 0 does not reconnect
 ```
 
@@ -128,16 +132,19 @@ If this folder contains results, results saved inside can be read or benchmarks 
 Example: `-r /tmp/dbmsresults/1234/` contains benchmarks of code `1234`.
 
 If this folder does not contain results, a new subfolder is generated.
-It's name is set automatically to some number derived from current timestamp.
+Its name is set automatically to some number derived from current timestamp.
 Results and reports are stored there.
 Input files for connections and queries are copied to this folder.  
 Example: `-r /tmp/dbmsresults/`, and a subfolder, say `1234`, will be generated containing results.
+
+If this folder does not exist, it is created and becomes the result folder itself, without a subfolder.
 
 Files of a result folder:
 
 * `queries.config`, `connections.config`: the configuration as JSON, see [Config Folder](#config-folder)
 * `protocol.json`: per query the errors, warnings, durations, parameters and sizes, per connection the DBMS, the JDBC driver and the version of DBMS-Benchmarker
 * `query_<n>_<timer>.csv`: the times of the runs per connection, for the timers `connection`, `execution` and `datatransfer`
+* `query_<n>_metric_<metric>_<connection>.csv`: the hardware metrics per query, if they are collected, see [Monitoring](#monitoring)
 * `evaluation.json`: the evaluation, see [Evaluations](Evaluations.html)
 * `evaluation_times.parquet`: the times of all `query_<n>_<timer>.csv` in one table, with the columns `timer`, `query`, `connection`, `run` (from 1) and `ms`; written with the evaluation
 * `evaluation_hardware.parquet`: the hardware metrics per query in one table, with the columns `query`, `metric`, `connection`, `second` and `value`; written with the evaluation if there are such metrics
@@ -161,9 +168,9 @@ In the result folder they are always stored as JSON, with the same file names.
 ### Monitoring
 
 The parameter `--metrics` can be used to activate fetching metrics from a Prometheus server.
-In the `connection.config` we may insert a section per connection about where to fetch these metrics from and which metrics we want to obtain.  
+In the `connections.config` we may insert a section per connection about where to fetch these metrics from and which metrics we want to obtain.  
 
-More information about monitoring and metrics can be found here: https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager/blob/master/docs/Monitoring.html
+More information about monitoring and metrics can be found here: https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager/blob/master/docs/Monitoring.md
 
 The parameter `--metrics-per-stream` does the same, but collects the metrics per stream - not per query.
 This is useful when queries are very fast.
@@ -212,12 +219,6 @@ The mode `read` also prints summaries of the benchmarks it reads, no matter how 
 ### Debug
 
 This flag activates output of debug infos.
-
-
-### Sleep
-
-Time in seconds to wait before starting to operate.
-This is handy when we want to wait for other systems (e.g. a DBMS) to startup completely.
 
 
 ### Batch
@@ -269,6 +270,7 @@ This tool simulates parallel queries from several clients.
 The option `-p` can be used to change the global setting for the number of parallel processes.
 Moreover each connection can have a local values for this parameter.
 If nothing is specified, the default value 1 is used.
+The option `-p` also sets `singleConnection` to False. This is required for parallel clients: with `singleConnection`, the runs are sent one after the other, see [Connection Management](#connection-management).
 To circumvent Python's GIL, the module `multiprocessing` is used.
 For each combination connection/query, a pool of asynchronous subprocesses is spawned.
 The subprocesses connect to the DBMS and send the query.
@@ -287,7 +289,7 @@ Ideally, the number of runs should be a multiple of the number of parallel clien
 The option `-pp` can be used to let the client processes run independently and in parallel.
 Example: `dbmsbenchmarker run -e yes -b -f example/tpc-h -p 2 -pp -s 1234`
 
-This runs two streams of the TPC-H workload in parallel agains the same DBMS and with a common random seed of 1234).
+This runs two streams of the TPC-H workload in parallel against the same DBMS and with a common random seed of 1234.
 
 
 ### Random Seed
@@ -304,11 +306,13 @@ The name of the subfolder can be set via `--subfolder`.
 These flags can be used to allow parallel quering of independent dbmsbenchmarker:
 Each will write in an own subfolder.
 These partial results can be merged using the `merge.py` command line tool.
+It compares the result sets of the connections with those of the first one: the titles, and the rows in any order, including how often each row occurs. Numbers are rounded to the `precision` of the query (10 decimals if it has none).
 If a subfolder or a result set cannot be merged, `merge.py` writes the rest, logs an error per problem and exits with code 1; the queries concerned get the warning `Missing`.
 The normal behaviour is: If we run the same connection twice, the results of the first run will be overwritten.
 Since we might query the same connection in these instances, the subfolders will be numbered automatically.
 Using `MAX_SUBFOLDERS` we can limit the number of subfolders that are allowed.  
-Example: `-r /tmp/dbmsresults/1234/ -cs -sf MySQL` will continue the benchmarks of folder `/tmp/dbmsresults/1234/` by creating a folder `/tmp/dbmsresults/1234/MySQL-1`.
+Used together, these flags need a fixed connection (`-c`).
+Example: `-r /tmp/dbmsresults/1234/ -cs -sf MySQL -c MySQL` will continue the benchmarks of folder `/tmp/dbmsresults/1234/` by creating a folder `/tmp/dbmsresults/1234/MySQL-1`.
 If that folder already exists, `/tmp/dbmsresults/1234/MySQL-2` will be used etc.
 
 This is in particular used by https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager for jobs of parallel benchmarker.
@@ -316,6 +320,7 @@ This is in particular used by https://github.com/Beuth-Erdelt/Benchmark-Experime
 ### Delay Start
 
 The parameter `--sleep` makes DBMSBenchmarker wait the given number of seconds before going to work.
+This is handy when we want to wait for other systems (e.g. a DBMS) to startup completely.
 
 The parameter `--start-time` sets a start time in UTC, in the format `YYYY-MM-DD HH:MM:SS` (e.g. `-st "2026-11-30 12:00:00"`).
 DBMSBenchmarker will wait until the given time is reached; a time in the past starts at once.
@@ -327,11 +332,11 @@ This is in particular used by https://github.com/Beuth-Erdelt/Benchmark-Experime
 ### Shuffle Queries
 
 The default behaviour is, all queries are run in the order given by the query config file.
-The parameter `--stream-shuffle` shuffles the ordering randomly.
-In the query config file can be a section that predefines the (changed) ordering based on the number of the current stream (a la TPC).
+The parameter `--stream-shuffle` with a number greater than 0 (`-ssh 1`) shuffles the ordering randomly.
+In the query config file can be a section `stream_ordering` that predefines the (changed) ordering based on the number of the current stream (a la TPC).
 The number of the current stream can be set via `--stream-id`.
-Inside the query templates, there is a query parameter `STREAM`, that has default value of 1.
-If the id of the current stream has been changed via `--stream-id`, this parameter reflects that value.
+Inside the query templates, `{STREAM}` is replaced by that value.
+To run such a query without `--stream-id`, define a default in its `parameter`: `'STREAM': {'type': "list", 'range': [1]}`.
 
 
 ### Tag Results with Metadata
@@ -349,11 +354,12 @@ There is a section, that defines if result sets should be retrieved and what hap
 For convenience, you can overwrite via command line, if result sets should be stored on disk locally.
 The parameter `--store-data` allows the settings `csv` or `parquet` to activate local storage and to set the format.
 The parameter `--discard-data` deactivates all fetching of data.
-Queries are only sent. After receiving a success message, result is discarded and not fetched or stored.
+Queries are only sent. After receiving a success message, result is discarded and not fetched or stored. It cannot be combined with `--store-data`.
 
 ### Fixed Database or Schema
 
-The strings `DBMSBENCHMARKER_SCHEMA` and `DBMSBENCHMARKER_DATABASE` as parts of the connection url can be replace by fixed parameters (`-fixdb` and `-fixs`).
+The strings `DBMSBENCHMARKER_SCHEMA` and `DBMSBENCHMARKER_DATABASE` as parts of the connection file, e.g. of the url, can be replaced by fixed parameters (`-fixdb` and `-fixs`).
+This requires a fixed connection (`-c`) together with `-cs -sf`, or independent processes (`-pp`).
 
 
 
@@ -384,11 +390,14 @@ Example for `QUERY_FILE`:
 * `name`: Name of the list of queries
 * `intro`: Introductional text for reports
 * `info`: Short info about the current experiment
-* `factor`: Determines the measure for comparing performances (optional). Can be set to `mean` or `median` or `relative`. Default is `mean`.
-* `query`: SQL query string
+* `factor`: Determines the measure for comparing performances (optional). Can be set to `mean` or `median`. Default is `mean`.
+* `query`: SQL query string, or a list of them: these are sent one after the other, and the result is that of the last one
 * `title`: Title of the query
-* `delay`: Number of seconds to wait before each execution statement. This is for throtteling. Default is 0.
-* `numRun`: Number of runs of this query for benchmarking
+* `active`: Use this query in benchmarking (optional, default True)
+* `delay`: Number of seconds to wait before each execution statement. This is for throttling. Default is 0.
+* `numRun`: Number of runs of this query for benchmarking, including warmup and cooldown
+* `numWarmup`, `numCooldown`: Number of first and last runs that are left out of the statistics (optional, default 0)
+* `maxTime`: Limit in seconds for all runs of this query together (optional), see [Time Limits](#time-limits). Default is None, i.e. no limit.
 
 Such a query will be executed 10 times and the time of execution will be measured each time.
 
@@ -413,7 +422,7 @@ Extended example for `QUERY_FILE`:
       'query': "SELECT COUNT(*) c FROM test",
       'DBMS': {
         'MySQL': "SELECT COUNT(*) AS c FROM test"
-      }
+      },
       'delay': 1,
       'numRun': 10,
       'connectionmanagement': {
@@ -444,16 +453,45 @@ Extended example for `QUERY_FILE`:
 
 #### SQL Dialects
 
-The `DBMS` key allows to specify SQL dialects. All connections starting with the key in this dict with use the specified alternative query. In the example above, for instance a connection 'MySQL-InnoDB' will use the alternative.
-Optionally at the definition of the connections an attribute `dialect` can be used. For example MemSQL may use the dialect `MySQL`.
+The `DBMS` key allows to specify SQL dialects. All connections whose name starts with the key in this dict (ignoring case) will use the specified alternative query. In the example above, for instance a connection 'MySQL-InnoDB' will use the alternative.
+Optionally at the definition of the connections an attribute `dialect` can be used. For example MemSQL may use the dialect `MySQL`. It must equal the key, and a match by name takes precedence.
 
 #### Connection Management
 
 The first `connectionmanagement` options set global values valid for all DBMS. This can be overwritten by the settings in the [connection config](#connection-file). The second `connectionmanagement` is fixed valid for this particular query and cannot be overwritten.
-  * `timeout`: Maximum lifespan of a connection. Default is None, i.e. no limit.
+  * `timeout`: Limit per run in seconds, see [Time Limits](#time-limits). Default is None, i.e. no limit.
   * `numProcesses`: Number of parallel client processes. Default is 1.
   * `runsPerConnection`: Number of runs performed before connection is closed. Default is None, i.e. no limit.
-  * `singleConnection`: This indicates if the connection should be used for the complete stream of queries. Default is True. Switch this off, if you want to have reconnects during the stream, for example to inspect the effect of reconnection of execution times.
+  * `singleConnection`: This indicates if the connection should be used for the complete stream of queries. Default is True, or False if `-p` is set. Switch this off, if you want to have parallel clients or reconnects during the stream: otherwise `numProcesses` and `runsPerConnection` have no effect.
+
+#### Time Limits
+
+There are two limits, both in seconds. None or 0 means no limit.
+  * `timeout` in `connectionmanagement` limits a single run. It is passed to the JDBC driver (setQueryTimeout) for each statement, rounded up to whole seconds. A run that reaches it is an error; the remaining runs are still executed. So a query can take about `numRun` * `timeout`.
+  * `maxTime` of a query limits all its runs at one connection together, including warmup runs, delays, the time for connecting (without `singleConnection`) and for EXPLAIN (`-ve`, `-se`).
+
+For example, this query has 10 minutes per run, but not more than 15 minutes for all three runs:
+```
+{
+  'title': "Count all rows in test",
+  'query': "SELECT COUNT(*) c FROM test",
+  'numRun': 3,
+  'maxTime': 900,
+  'connectionmanagement': {
+    'timeout': 600
+  }
+},
+```
+
+Each statement gets the smaller one of `timeout` and the rest of `maxTime` as its limit. When `maxTime` is reached, the run in progress is stopped and the following runs are skipped:
+  * The results of the finished runs are kept. The stopped and the skipped runs have no times and are left out of the statistics and of the comparison of result sets.
+  * It is stored in the protocol, at `query`, `<number>`, `maxTime`, `<connection>`: the limit, the numbers of the runs that were `stopped` and `skipped` (starting at 1) and the error of the first stopped run.
+  * If no run finished (apart from `numWarmup` and `numCooldown` runs), the query is an error.
+
+Both limits depend on the DBMS and its driver:
+  * Some DBMS stop a statement late, and `maxTime` is exceeded by this time. This was observed for TiDB, CedarDB, MonetDB and PgDuckDB.
+  * Most drivers do not limit fetching the result set.
+  * A statement that took longer than its limit counts as timed out, even if the DBMS reports no error, since the result can be incomplete. This was observed for MariaDB ColumnStore.
 
 #### Broken Connections
 
@@ -468,7 +506,7 @@ A connection can break during a stream, for example when the DBMS is killed for 
 
 
 #### Connection Latency
-The `connection` timer will also measure the time for establishing a connection.
+The `connection` timer will also measure the time for establishing a connection. This requires `singleConnection` to be False.
 It is possible to force sleeping before each establishment by using `delay` (in seconds).
 Default is 0.
 
@@ -481,7 +519,7 @@ For example the query above should always return the same number of rows in tabl
 
 `compare` can be used to compare result sets obtained from different runs and dbms.
 `compare` is optional and can be 
-* `result`: Compare complete result set. Every cell is trimmed. Floats can be rounded to a given `precision` (decimal places). This is important for example for comparing CPU and GPU based DBMS.
+* `result`: Compare complete result set. Every cell is trimmed. Floats can be rounded to a given `precision` (decimal places), if `sorted` is set. This is important for example for comparing CPU and GPU based DBMS.
 * `hash`: Compare hash value of result set.
 * `size`: Compare size of result set.
 
@@ -490,7 +528,7 @@ If comparison detects any difference in result sets, a warning is generated.
 The result set can optionally be sorted by each column before comparison by using `sorted`.
 This helps avoid mismatch due to different orderings in the received sets.
 
-Note that comparing result sets necessarily means they have to be stored, so `result` should only be used for small data sets. The parameter `store` commands the tool to keep the result set and is automatically set to `True` if any of the above is used. It can be set to `False` to command the tool to fetch the result set and immediately forget it. This helps measuring the time for data transfer without having to store all result sets, which in particular for large result sets and numbers of runs can exhauste the RAM.
+Note that comparing result sets necessarily means they have to be stored, so `result` should only be used for small data sets. The parameter `store` commands the tool to keep the result set and is automatically set to `True` if any of the above is used. It can be set to `False` to command the tool to fetch the result set and immediately forget it. This helps measuring the time for data transfer without having to store all result sets, which in particular for large result sets and numbers of runs can exhaust the RAM.
 Setting `store` can also yield the result set of the first run to be stored in extra files. Possible values are: `'store': ['parquet', 'csv']`. `'dataframe'` and `'pandas'` (pickled DataFrames in earlier versions) are stored as `'parquet'`.
 
 
@@ -506,7 +544,7 @@ Example for `QUERY_FILE` with randomized parameters:
   [
     {
       'title': "Count rows in test",
-      'query': "SELECT COUNT(*) FROM test WHERE name = {NAME}",
+      'query': "SELECT COUNT(*) FROM test WHERE name = '{NAME}' AND size < {SF}",
       'parameter': {
         'NAME': {
           'type': "list",
@@ -520,13 +558,14 @@ Example for `QUERY_FILE` with randomized parameters:
   ]
 }
 ```
-A `parameter` contain of a name `NAME`, a `range` (list), a `size`(optional, default 1) and a `type`, which can be
+A `parameter` consists of a name `NAME`, a `range` (list), a `size`(optional, default 1) and a `type`, which can be
 * `list`: list of values - random element
+* `dict`: dict of lists - random key `{NAME1}` and random element `{NAME2}` of its list
 * `integer`: 2 integers - random value in between
 * `float`: 2 floats - random value in between
 * `date`: 2 dates in format 'YYYY-mm-dd' - random date in between
 * `firstofmonth`: 2 dates in format 'YYYY-mm-dd' - first of random month in between
-* `year`: 2 years as integers - random year in between
+* `firstofyear`: 2 years as integers - first of January of random year in between, in format 'YYYY-mm-dd'
 * `hexcode`: 2 integers - random value in between as hexcode
 
 For each benchmark run, `{NAME}` is replaced by a (uniformly) randomly chosen value in the range and type given above.
@@ -558,7 +597,7 @@ These pairs will replace `{NAME1}` and `{NAME2}` in the query.
 Both elements of each pair will be different from eachother.
 Each time the benchmark for this query is done, the same 10 pairs are used.
 
-`defaultParameters` can be used to set parameters that hold for the complete workload.
+`defaultParameters` can be used to set parameters that hold for the complete workload. They are filled in only for queries that have a `parameter` of their own.
 A Python program can also assign a dict to `dbmsbenchmarker.parameter.defaultParameters` before it loads an experiment; its values win over those of the file and are stored in the result folder.
 
 ### Query List
@@ -607,7 +646,7 @@ Example for `CONNECTION_FILE`:
     'docker': "MySQL",
     'docker_alias': "DBMS A",
     'dialect': "MySQL",
-    'timeload': 100,
+    'timeLoad': 100,
     'priceperhourdollar': 1.0,
     'JDBC': {
       'driver': "com.mysql.cj.jdbc.Driver",
@@ -621,7 +660,8 @@ Example for `CONNECTION_FILE`:
     'connectionmanagement': {
       'timeout': 600,
       'numProcesses': 4,
-      'runsPerConnection': 5
+      'runsPerConnection': 5,
+      'singleConnection': False
     },
     'hostsystem': {
       'RAM': 61.0,
@@ -650,22 +690,21 @@ Example for `CONNECTION_FILE`:
 * `name`: References the connection
 * `version` and `info`: Just info texts for implementation in reports
 * `active`: Use this connection in benchmarking and reporting (optional, default True)
-* `alias`: Alias for anonymized reports (optional, default is a random name)
+* `alias`: Alias for anonymized reports (optional, default is `DBMS A`, `DBMS B`, ...)
 * `docker`: Name of the docker image. This helps aggregating connections using the same docker image.
 * `docker_alias`: Anonymized name of the docker image. This helps aggregating connections using the same docker image in anonymized reports.
-* `alias`: Alias for anonymized reports (optional default is a random name)
 * `dialect`: Key for (optional) alternative SQL statements in the query file
 * `driver`, `url`, `auth`, `jar`: JDBC data (`options` contains optional parameter for the JVM)
 * `explain`: Optional list of query templates (or a single template string), each containing the placeholder `{query}`. Has no effect unless CLI flag `-ve`/`--verbose-explain` or `-se`/`--store-explain` is set. When set, right after a benchmark query has run, `{query}` is substituted with the literal query text just executed and the resulting statement is sent to the same connection. `-ve` prints the result to stdout for every run; `-se` additionally (and independently) stores the result of the first run in the protocol, under `query[n]['explain'][connection]` - it is not re-run for subsequent repetitions of the same query, since the plan is assumed constant.
 * `init_SQL`: Optional command (or list of commands), that is sent once, when the connection has been established. If it fails, the connection fails, and the error appears in the protocol of each query of the connection.
 * Additional information useful for reporting and also used for computations
-  * `timeload`: Time for ingest (in milliseconds), because not part of the benchmark
-  * `priceperhourdollar`: Used to compute total cost based on total time (optional)
+  * `timeLoad`: Time for ingest (in seconds), because not part of the benchmark
+  * `priceperhourdollar`: Used to compute total cost based on the time for benchmarking and `timeLoad` (optional)
 * `connectionmanagement`: Parameter for connection management. This overwrites general settings made in the [query config](#extended-query-file) and can be overwritten by query-wise settings made there.
-  * `timeout`: Maximum lifespan of a connection. Default is None, i.e. no limit.
+  * `timeout`: Limit per run in seconds, see [Time Limits](#time-limits). Default is None, i.e. no limit.
   * `numProcesses`: Number of parallel client processes. Default is 1.
   * `runsPerConnection`: Number of runs performed before connection is closed. Default is None, i.e. no limit.
-  * `singleConnection`: This indicates if the connection should be used for the complete stream of queries. Default is True. Switch this off, if you want to have reconnects during the stream, for example to inspect the effect of reconnection of execution times.
+  * `singleConnection`: This indicates if the connection should be used for the complete stream of queries. Default is True, or False if `-p` is set. Switch this off, if you want to have parallel clients or reconnects during the stream: otherwise `numProcesses` and `runsPerConnection` have no effect.
 * `hostsystem`: Describing information for report in particular about the host system.
   This can be written automatically by https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager
 * `monitoring`: We might also add information about fetching [monitoring](#monitoring) metrics.

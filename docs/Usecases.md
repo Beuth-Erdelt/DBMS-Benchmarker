@@ -218,7 +218,7 @@ The result (the number of rows in table test) is stored and should be the same f
   {
     'name': "PostgreSQL",
     'version': "v11",
-    'info': "This uses standard config"
+    'info': "This uses standard config",
     'active': True,
     'JDBC': {
       'driver': "org.postgresql.Driver",
@@ -261,14 +261,14 @@ That is we allow 20 (`-p`) parallel clients, which connect to the DBMS host to r
 Note the host of the benchmarking tool must be capable of 20 parallel processes.
 Also note this synchs all clients after each query (c.f. [Options](Options.html))
 
-Excerpt from `example/tpch/queries.config`:
+Excerpt from `example/tpc-h/queries.config`:
 ```
 {
   'title': "Pricing Summary Report (TPC-H Q1)",
   'query': """select
     l_returnflag,
     l_linestatus,
-    cast(sum(l_quantity) as int) as sum_qty,
+    cast(sum(l_quantity) as bigint) as sum_qty,
     sum(l_extendedprice) as sum_base_price,
     sum(l_extendedprice*(1-l_discount)) as sum_disc_price,
     sum(l_extendedprice*(1-l_discount)*(1+l_tax)) as sum_charge,
@@ -285,24 +285,23 @@ Excerpt from `example/tpch/queries.config`:
     l_linestatus
     order by
     l_returnflag,
-    l_linestatus
-    limit 10000000""",
+    l_linestatus""",
   'parameter': {
     'DELTA': {
       'type': "integer",
-      'range': [60,99]
+      'range': [60,120]
     },
   },
   'active': True,
-  'numRun': 20,
+  'numRun': 1,
   'timer':
   {
     'datatransfer':
     {
       'active': True,
       'sorted': True,
-      'compare': 'hash',
-      'store': 'parquet',
+      'compare': 'result',
+      'store': [],
       'precision': 0,
     },
     'connection':
@@ -313,19 +312,18 @@ Excerpt from `example/tpch/queries.config`:
 },
 ```
 That is each simulated user runs the (randomized) TPC-H query number 1.
-The result sets will be truncated to no decimals, sorted and compared by their hash values.
-The result set of the first run will be stored to disk as a Parquet file.
+The result sets will be rounded to no decimals, sorted and compared.
 The time for connection, execution and data transfer will be measured.
 
 
 ## Reconnect after each Query
 
-The parameter `--numProcesses`  can also be used to enforce a reconnect after each query.
-The follwing is the same as the common TPC-H power test, but it works query-wise, that is it makes a reconnect after each query.
+The parameter `--numProcesses` can also be used to enforce a reconnect after each query.
+The following is the same as the common TPC-H power test, but it works query-wise, that is it makes a reconnect after each query.
 
-`dbmsbenchmarker run -f tpc-h -e yes -b -pn 1`
+`dbmsbenchmarker run -f example/tpc-h -e yes -b -p 1 -pn 1`
 
-This behaviour might cahnge in future.
+This behaviour might change in future.
 
 
 ## Simulate Few Users and Several Simple Queries
@@ -338,6 +336,10 @@ Excerpt from `example/demo/queries.config`:
 ```
 {
   'name': 'Demo query',
+  'connectionmanagement': {
+    'timeout': 600,
+    'runsPerConnection': 5
+  },
   'queries':
   [
     {
@@ -364,8 +366,8 @@ Excerpt from `example/demo/queries.config`:
   ]
 }
 ```
-That is each simulated user counts the number of rows in table nations (five times per connection).
-The result sets will be truncated to 4 decimals, sorted and compared.
+That is each simulated user counts the number of rows in table nation (five times per connection).
+The result sets will be rounded to 4 decimals, sorted and compared.
 The result set of the first run will be stored to disk as a Parquet file.
 The time for connection, execution and data transfer will be measured.
 
@@ -398,9 +400,10 @@ Excerpt from `queries.config`:
       'range': [1,1000]
     },
   },
+},
 {
   'title': "Sequence of compute/update/compute",
-  'queryList': [1,2,1]
+  'queryList': [1,2,1],
   'active': True,
   'numRun': 30,
   'connectionmanagement': {
@@ -425,21 +428,21 @@ queries.config
 protocol.json
 query_1_connection.csv
 query_1_execution.csv
-query_1_transfer.csv
+query_1_datatransfer.csv
 query_2_connection.csv
 query_2_execution.csv
-query_2_transfer.csv
+query_2_datatransfer.csv
 query_3_connection.csv
 query_3_execution.csv
-query_3_transfer.csv
+query_3_datatransfer.csv
 ```
 where
 - `connections.config` is a copy of the input file
 - `queries.config` is a copy of the input file
-- `protocol.json`: JSON file containing error messages (up to one per query and connection), durations (per query) and retried data (per query)
-- `query_n_connection.csv`: CSV containing times (columns) for each dbms (rows) for query n - duration of establishing JDBC connection
-- `query_n_execution.csv`: CSV containing times (columns) for each dbms (rows) for query n - duration of execution
-- `query_n_transfer.csv`: CSV containing times (columns) for each dbms (rows) for query n - duration of data transfer
+- `protocol.json`: JSON file containing error messages (up to one per query and connection), durations (per query) and retrieved data (per query)
+- `query_n_connection.csv`: CSV containing times per run (rows) for each dbms (columns) for query n - duration of establishing JDBC connection
+- `query_n_execution.csv`: CSV containing times per run (rows) for each dbms (columns) for query n - duration of execution
+- `query_n_datatransfer.csv`: CSV containing times per run (rows) for each dbms (columns) for query n - duration of data transfer
 
 ## Run benchmarks and generate evaluations
 
@@ -455,7 +458,7 @@ These can be inspected comfortably using the dashboard or the Python API.
 
 ## Read stored benchmarks
 
-`dbmsbenchmarker read  -r 12345` reads files from folder `12345`containing result files and shows summaries of the results.       
+`dbmsbenchmarker read  -r 12345` reads files from folder `12345` containing result files and shows summaries of the results.       
 
 ## Generate evaluation of stored benchmarks
 
@@ -466,18 +469,18 @@ The example uses `12345/connections.config` and `12345/queries.config` as config
 
 `dbmsbenchmarker continue -r 12345 -e yes` reads files from folder `12345` containing result files, continues to perform possibly missing benchmarks and generates evaluation cubes.
 This is useful if a run had to be stopped. It continues automatically at the first missing query.
-It can be restricted to specific queries or connections using `-q` and `c` resp.
+It can be restricted to specific queries or connections using `-q` and `-c` resp.
 The example uses `12345/connections.config` and `12345/queries.config` as config files.
 
 ### Continue benchmarks for more queries
 You would go to a result folder, say `12345`, and add queries to the query file.
-`dbmsbenchmarker continue -r 12345 -g yes` then reads files from folder `12345` and continue benchmarking the new (missing) queries.
+`dbmsbenchmarker continue -r 12345 -e yes` then reads files from folder `12345` and continue benchmarking the new (missing) queries.
 
 **Do not remove existing queries, since results are mapped to queries via their number (position). Use `active` instead.**
 
 ### Continue benchmarks for more connections
 You would go to a result folder, say `12345`, and add connections to the connection file.
-`dbmsbenchmarker continue -r 12345 -g yes` then reads files from folder `12345` and continue benchmarking the new (missing) connections.
+`dbmsbenchmarker continue -r 12345 -e yes` then reads files from folder `12345` and continue benchmarking the new (missing) connections.
 
 **Do not remove existing connections, since their results would not make any sense anymore. Use `active` instead.**
 
@@ -485,18 +488,18 @@ You would go to a result folder, say `12345`, and add connections to the connect
 
 `dbmsbenchmarker run -r 12345 -e yes` reads files from folder `12345` containing result files, performs benchmarks again and generates evaluation cubes.
 It also performs benchmarks of missing queries.
-It can be restricted to specific queries or connections using `-q` and `c` resp.
+It can be restricted to specific queries or connections using `-q` and `-c` resp.
 The example uses `12345/connections.config` and `12345/queries.config` as config files.
 
 ### Rerun benchmarks for one query
 
-`dbmsbenchmarker run -r 12345 -e yes -q 5` reads files from folder `12345`containing result files, performs benchmarks again and generates evaluation cubes.
+`dbmsbenchmarker run -r 12345 -e yes -q 5` reads files from folder `12345` containing result files, performs benchmarks again and generates evaluation cubes.
 The example uses `12345/connections.config` and `12345/queries.config` as config files.
 In this example, query number 5 is benchmarked (again) in any case.
 
 ### Rerun benchmarks for one connection
 
-`dbmsbenchmarker run -r 12345 -g yes -c MySQL` reads files from folder `12345`containing result files, performs benchmarks again and generates evaluation cubes.
+`dbmsbenchmarker run -r 12345 -e yes -c MySQL` reads files from folder `12345` containing result files, performs benchmarks again and generates evaluation cubes.
 The example uses `12345/connections.config` and `12345/queries.config` as config files.
 In this example, the connection named MySQL is benchmarked (again) in any case.
 
