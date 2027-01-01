@@ -2608,6 +2608,23 @@ def query_template_from_args(args):
     return query_template or None
 
 
+def check_subfolder_options(args):
+    """
+    Exits with code 1 if -cs is set without -sf or without -c (the connection is renamed for the subfolder),
+    before anything is created.
+
+    :param args: Command line options
+    """
+    if args.copy_subfolder and not args.subfolder:
+        print("-cs needs a subfolder. Sorry!")
+        print("Hint: add -sf, or remove -cs")
+        exit(1)
+    if args.copy_subfolder and args.connection is None:
+        print("-cs and -sf need a fixed connection, as the connection is renamed for the subfolder. Sorry!")
+        print("Hint: add -c, or remove -cs and -sf")
+        exit(1)
+
+
 def run_cli(parameter):
     """
     Runs, continues or reads an experiment as the command line asks for (scripts/cli.py parses the options).
@@ -2632,6 +2649,7 @@ def run_cli(parameter):
     rename_connection = ''
     rename_alias = ''
     if args.mode != 'read':
+        check_subfolder_options(args)
         # sleep before going to work
         if int(args.sleep) > 0:
             logger.debug(f"Sleeping {int(args.sleep)} seconds before going to work")

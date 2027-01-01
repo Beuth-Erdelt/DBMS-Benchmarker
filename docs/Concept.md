@@ -34,7 +34,7 @@ A basic parameter of a query is the **number of runs** (units of send, execute, 
 To configure sessions it is also possible to adjust
 
 * the **number of runs per connection** (session length, to have several sequential connections) and
-* the **number of parallel connections** (to simulate several simultanious clients)
+* the **number of parallel connections** (to simulate several simultaneous clients)
 * a **timeout** (limit per run)
 * a **maximum time** (limit for all runs of the query together)
 * a **delay** for throttling (waiting time before each connection or execution)
@@ -75,7 +75,7 @@ That is the sum of *timerConnection*, *timerExecution* and *timerTransfer*.
 **Note** that connection time is 0, if we reuse an established session, and transfer time is 0, if we do not transfer any result set.
 * **timerSession**  
 This timer gives the time in ms and per session.  
-It aggregates all runs of a session and sums up their *timerRun*s.  
+It aggregates all runs of a session and sums up their *timerRun* values.  
 A session starts with establishing a connection and ends when the connection is disconnected.  
 
 The benchmark times of a query are stored in csv files: For connection, execution and transfer.
@@ -117,18 +117,7 @@ This also respects randomization, i.e. every DBMS receives exactly the same vers
 We assume all DBMS will give us the same result sets.
 Without randomization, each run should yield the same result set.
 This tool can check these assumptions automatically by **comparison**.
-The resulting data table is handled as a list of lists and treated by this:
-```
-# restrict precision
-data = [[round(float(item), int(query.restrict_precision)) if tools.convertToFloat(item) == float else item for item in sublist] for sublist in data]
-# sort by all columns
-data = sorted(data, key=itemgetter(*list(range(0,len(data[0])))))
-# size of result
-size = int(df.memory_usage(index=True).sum())
-# hash of result
-columnnames = [[i[0].upper() for i in connection.cursor.description]]
-hashed = columnnames + [[hashlib.sha224(pickle.dumps(data)).hexdigest()]]
-```
+The resulting data table is handled as a list of lists. Optionally it is sorted by all columns, with floats rounded to a given precision, and replaced by its hash value or size, see [Results and Comparison](Options.html#results-and-comparison).  
 Result sets of different runs (not randomized) and different DBMS can be compared by their sorted table (small data sets) or their hash value or size (bigger data sets).
 In order to do so, result sets (or their hash value or size) are stored as lists of lists and additionally can be saved as csv or Parquet files.
 
@@ -165,10 +154,10 @@ Example:
 'query': 'sum(irate(container_cpu_usage_seconds_total{id!="/"}[1m]))'
 
 'title': 'Net Rx [b]'
-'query': 'sum(container_network_receive_bytes_total{)'
+'query': 'sum(container_network_receive_bytes_total)'
 
 'title': 'Net Tx [b]'
-'query': 'sum(container_network_transmit_bytes_total{)'
+'query': 'sum(container_network_transmit_bytes_total)'
 
 'title': 'FS Read [b]'
 'query': 'sum(container_fs_reads_bytes_total)'
