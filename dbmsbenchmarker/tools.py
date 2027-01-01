@@ -29,7 +29,7 @@ from os import path
 from types import SimpleNamespace
 import warnings
 
-from dbmsbenchmarker import inspector, benchmarker, resultsets
+from dbmsbenchmarker import benchmarker, resultsets
 
 logger = logging.getLogger(__name__)
 
@@ -1979,7 +1979,6 @@ import json  # noqa: E402
 from os.path import isdir, isfile, join  # noqa: E402
 from os import listdir  # noqa: E402
 from shutil import copyfile  # noqa: E402
-from operator import itemgetter  # noqa: E402
 
 
 def join_dicts(d1, d2):
@@ -2034,8 +2033,9 @@ def merge_partial_results(result_path, code, quiet=False):
     resultsets.write_protocol(protocol, folder, files)
     if not quiet:
         logger.info("Merge result sets")
+    precisions = precisions_of_queries(folder)
     for numQuery, query in protocol['query'].items():
-        compare_result_sets_of_query(folder, list_connections, numQuery, query, problems)
+        compare_result_sets_of_query(folder, list_connections, numQuery, query, problems, precisions.get(numQuery))
     resultsets.write_protocol(protocol, folder, files)
     if not quiet:
         logger.info("Merge timers")
@@ -2117,31 +2117,22 @@ def merge_protocols(list_connections, protocols):
     return protocol
 
 
-def _rounded_sorted_frame(run):
-    """The rows of a result set of a run without its titles, rounded to 2 digits, and as a sorted DataFrame."""
-    titles = run[0]
-    rows = run.copy()
-    rows.pop(0)
-    rows = [[convert_to_rounded_float(item, 2) for item in row] for row in rows]
-    if len(rows) > 0:
-        return rows, pd.DataFrame(sorted(rows, key=itemgetter(*list(range(0, len(rows[0]))))), columns=titles)
-    return rows, pd.DataFrame([], columns=titles)
-
-
-def _first_run_as_frame(data):
+def precisions_of_queries(folder):
     """
-    Titles and rows of the result set of a first run; the rows as a DataFrame with the columns by position, so
-    titles may repeat.
+    Decimals the result sets of the queries are compared with: ``precision`` of each query in queries.config.
 
-    :param data: Result sets as read from a file, the first run only
-    :return: (titles, DataFrame)
+    :param folder: Result folder
+    :return: Dict, number of the query (str) to ``precision``, None for a query without; empty without queries.config
     """
-    run = data[0] if len(data) > 0 else []
-    titles = run[0] if len(run) > 0 else []
-    return titles, pd.DataFrame(run[1:], columns=range(len(titles)))
+    filename = folder+'/queries.config'
+    if not isfile(filename):
+        return {}
+    with open(filename) as inf:
+        queries = parse_config(inf.read())['queries']
+    return {str(i): query(q).restrict_precision for i, q in enumerate(queries, start=1)}
 
 
-def compare_result_sets_of_query(folder, list_connections, numQuery, query, problems):
+def compare_result_sets_of_query(folder, list_connections, numQuery, query, problems, precision=None):
     """
     Compares the result sets of the connections at a query with those of the first connection that has some.
 
@@ -2149,14 +2140,16 @@ def compare_result_sets_of_query(folder, list_connections, numQuery, query, prob
     the first run only (query_<n>_resultset_<connection>.parquet). The first stays as dataStorage of the query; a
     connection that differs gets a warning, and its result sets and those of the first are kept in resultSets.
     A result set that cannot be compared gives the warning 'Missing' and a problem.
+    The order of the rows does not matter, but how often each occurs does, see resultsets.same_result_set().
 
     :param folder: Result folder
     :param list_connections: Names of the subfolders
     :param numQuery: Number of the query (str)
     :param query: Protocol of the query, changed
     :param problems: List the problems are appended to
+    :param precision: Decimals numbers are rounded to, ``precision`` of the query; None for the default
     """
-    first = SimpleNamespace(data=None, df=None, titles=None, connection=None)
+    first = SimpleNamespace(data=None, run=None, connection=None)
     for connection in list_connections:
         try:
             filename = f'{folder}/{connection}/query_{numQuery}_resultset_complete_{connection}.parquet'
@@ -2169,7 +2162,7 @@ def compare_result_sets_of_query(folder, list_connections, numQuery, query, prob
                     query['warnings'][connection] = ''
                     first.data = data.copy()
                     first.connection = connection
-                elif not _compare_complete_result_sets(numQuery, query, connection, data, first):
+                elif not _compare_complete_result_sets(numQuery, query, connection, data, first, precision):
                     query['resultSets'][connection] = []
                     query['warnings'][connection] = ""
                 continue
@@ -2178,14 +2171,12 @@ def compare_result_sets_of_query(folder, list_connections, numQuery, query, prob
             if not isfile(filename):
                 continue
             data = resultsets.read_result_sets(filename)[:1]
-            titles, df = _first_run_as_frame(data)
-            if first.df is None:
-                first.df = df
-                first.titles = titles
+            run = data[0] if len(data) > 0 else []
+            if first.run is None:
+                first.run = run
                 query['dataStorage'] = data
                 query['warnings'][connection] = ""
-            elif (titles != first.titles or not inspector.getDifference12(first.df, df).empty
-                  or not inspector.getDifference12(df, first.df).empty):
+            elif not resultsets.same_result_set(first.run, run, precision):
                 query['warnings'][connection] = 'Different'
                 query['resultSets'][connection] = data
             else:
@@ -2199,7 +2190,7 @@ def compare_result_sets_of_query(folder, list_connections, numQuery, query, prob
             query['warnings'][connection] = 'Missing'
 
 
-def _compare_complete_result_sets(numQuery, query, connection, data, first):
+def _compare_complete_result_sets(numQuery, query, connection, data, first, precision):
     """
     Compares the complete result sets of a connection run by run with those of the first connection.
 
@@ -2210,12 +2201,11 @@ def _compare_complete_result_sets(numQuery, query, connection, data, first):
     for numRun in range(len(data)):
         if len(data[numRun]) == 0 or numRun in missing_first:
             continue
-        _, df = _rounded_sorted_frame(data[numRun])
-        _, first.df = _rounded_sorted_frame(first.data[numRun])
-        if not df.columns[df.columns.duplicated()].empty or not first.df.columns[first.df.columns.duplicated()].empty:
+        run, run_first = data[numRun], first.data[numRun]
+        if len(set(run[0])) < len(run[0]) or len(set(run_first[0])) < len(run_first[0]):
             logger.debug(f"Duplicate column names found in Q{numQuery} (cannot compare results uniquely)")
             warning = 'Not sortable at run #'+str(numRun+1)
-        elif not inspector.getDifference12(first.df, df).empty or not inspector.getDifference12(df, first.df).empty:
+        elif not resultsets.same_result_set(run_first, run, precision):
             logger.debug("different")
             warning = 'Different at run #'+str(numRun+1)
         else:
