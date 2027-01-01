@@ -157,6 +157,16 @@ class RunCliTest(FolderTest):
         self.assertEqual(kwargs['numStreams'], 4)
         self.assertIn('Experiment 123 stream 2 for A has been finished', calls.printed)
 
+    def test_subfolder_needs_a_connection_and_a_name(self):
+        for kwargs in [dict(subfolder='pod'), dict(connection='A')]:
+            with self.subTest(kwargs=kwargs):
+                with mock.patch.object(benchmarker, 'benchmarker') as created, self.assertRaises(SystemExit) as raised:
+                    quietly(benchmarker.run_cli, options(result_folder=self.folder, config_folder=self.config,
+                                                         copy_subfolder=True, **kwargs))
+                self.assertEqual(raised.exception.code, 1)
+                created.assert_not_called()
+                self.assertEqual(os.listdir(self.folder), ['config'])
+
     def test_read(self):
         calls = self.run_cli(mode='read', result_folder=self.folder, sleep='5', start_time='x')
         calls.sleep.assert_not_called()
