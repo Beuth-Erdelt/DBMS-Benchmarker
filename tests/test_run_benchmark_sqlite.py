@@ -21,6 +21,7 @@ import sys
 import tempfile
 import unittest
 from pprint import pformat
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -94,6 +95,9 @@ class RunBenchmarkTest(unittest.TestCase):
         cls.first_durations = {c: dict(d['durations']) for c, d in [('1', cls.single.protocol['query']['1'])]}
         # rerun of Q1 at SQLite-A in the same result folder; the other benchmarks are kept or not wanted
         cls.rerun = run(cls.single.path, fixedQuery=1, fixedConnection='SQLite-A')
+        # -dd, although the query file asks for comparing and storing result sets
+        template = benchmarker.query_template_from_args(SimpleNamespace(num_run=0, store_data=None, discard_data=True))
+        cls.discarded = run(cls.results, cls.folder + '/single', code=1700000003, query_template=template)
         # spawned: this process runs a JVM now, a fork of it can hang (#315)
         with mock.patch.object(benchmarker.mp, 'Pool', multiprocessing.get_context('spawn').Pool):
             cls.pool = run(cls.results, cls.folder + '/pool', code=1700000002, subfolder='client-1')
@@ -192,6 +196,32 @@ class RunBenchmarkTest(unittest.TestCase):
         self.assertIn('### Queries per Hour (only successful) [QpH] - (max end - min start)', summary)
         self.assertIn('Q1: Count customers\n', summary)
         self.assertTrue(summary.rstrip().endswith('Experiment 1700000001 has been finished'))
+
+    def test_discard_data(self):
+        protocol = self.query(self.discarded, 1)
+        self.assertEqual((protocol['errors']['SQLite-A'], protocol['warnings']['SQLite-B']), ('', ''))
+        self.assertEqual(protocol['sizes']['SQLite-A'], 0)
+        self.assertTrue(self.discarded.timerExecution.checkForSuccessfulBenchmarks(1, 'SQLite-A'))
+        self.assertEqual([t for t in self.discarded.timerTransfer.times[0].get('SQLite-A', []) if t], [])
+        self.assertEqual([f for f in os.listdir(self.discarded.path) if '_resultset_' in f], [])
+
+    def test_clients_of_the_connection_file(self):
+        """Throughput and queries per hour use the clients that send queries (#365)."""
+        for single_connection, clients in [(True, 1), (False, 4)]:
+            with self.subTest(single_connection=single_connection):
+                experiment = benchmarker.benchmarker(result_path=self.single.path, batch=True,
+                                                     output=benchmarker.OutputOptions(none=True))
+                printed = io.StringIO()
+                with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+                    experiment.getConfig()
+                    experiment.readBenchmarks()
+                    for dbms in experiment.dbms.values():
+                        dbms.connectiondata['connectionmanagement'] = {'numProcesses': 4, 'singleConnection': single_connection}
+                    evaluate = benchmarker.run_evaluation(experiment, skip_component_metrics=True)
+                self.assertIn(f'Number of max. parallel clients per stream: {clients}\n', printed.getvalue())
+                self.assertIn(f'[QpH] - {clients}*', printed.getvalue())
+                metrics = evaluate.e.evaluation['query']['1']['dbms']['SQLite-A']['metrics']
+                self.assertAlmostEqual(metrics['throughput_run_mean_ps'] * metrics['latency_run_mean_ms'] / 1000, clients)
 
     def test_sizes_and_storage(self):
         for experiment in [self.single, self.pool]:

@@ -24,6 +24,7 @@ def fake_benchmarker(query, queryconfig=None, connection=None, seed=None):
         seed=seed,
         logger=logging.getLogger('test'),
     )
+    fake.configuredConnectionManagement = lambda *args: Benchmarker.configuredConnectionManagement(fake, *args)
     fake.init_random_seed = lambda offset=0: Benchmarker.init_random_seed(fake, offset)
     return fake
 
@@ -40,7 +41,7 @@ class ConnectionManagerTest(unittest.TestCase):
 
     def test_workload_then_connection_then_query(self):
         result = self.manager(query={'numRun': 10, 'connectionmanagement': {'timeout': 5}},
-                              queryconfig={'connectionmanagement': {'numProcesses': 4, 'timeout': 60}},
+                              queryconfig={'connectionmanagement': {'numProcesses': 4, 'timeout': 60, 'singleConnection': False}},
                               connection={'connectionmanagement': {'numProcesses': 2, 'runsPerConnection': 3}})
         self.assertEqual(result['numProcesses'], 2)
         self.assertEqual(result['runsPerConnection'], 3)
@@ -51,8 +52,27 @@ class ConnectionManagerTest(unittest.TestCase):
         self.assertEqual((result['numProcesses'], result['timeout'], result['runsPerConnection']), (1, None, 9))
 
     def test_runs_split_over_clients_rounded_up(self):
-        result = self.manager(query={'numRun': 10, 'connectionmanagement': {'numProcesses': 4}})
+        result = self.manager(query={'numRun': 10, 'connectionmanagement': {'numProcesses': 4, 'singleConnection': False}})
         self.assertEqual(result['runsPerConnection'], 3)
+
+    def test_single_connection_is_one_client(self):
+        """The runs are sent one after the other over one connection, whatever is configured (#365)."""
+        management = {'numProcesses': 4, 'runsPerConnection': 5}
+        for place in [dict(query={'numRun': 20, 'connectionmanagement': management}),
+                      dict(query={'numRun': 20}, queryconfig={'connectionmanagement': management}),
+                      dict(query={'numRun': 20}, connection={'connectionmanagement': management})]:
+            with self.subTest(place=list(place)):
+                result = self.manager(**place)
+                self.assertEqual((result['numProcesses'], result['runsPerConnection']), (1, 20))
+                fake = fake_benchmarker(**place)
+                self.assertEqual(Benchmarker.configuredConnectionManagement(fake, 1, 'A')['numProcesses'], 4)
+
+    def test_parallel_clients_per_connection(self):
+        fake = fake_benchmarker({'numRun': 4}, connection={'connectionmanagement': {'numProcesses': 4, 'singleConnection': False}})
+        fake.dbms['B'] = SimpleNamespace(connectiondata={'connectionmanagement': {'numProcesses': 4}})
+        fake.queries.append({'numRun': 4, 'active': False, 'connectionmanagement': {'numProcesses': 9}})
+        fake.getConnectionManager = lambda *args: Benchmarker.getConnectionManager(fake, *args)
+        self.assertEqual(benchmarker.parallel_clients(fake), {'A': 4, 'B': 1})
 
 
 class ParametersTest(unittest.TestCase):

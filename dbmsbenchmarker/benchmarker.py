@@ -1268,74 +1268,46 @@ class benchmarker():
         query = tools.query(q)
         numRun = math.floor(random.uniform(0,query.numRun))
         return numRun
-    def getConnectionManager(self, numQuery, connectionname):  # noqa: C901
+    def configuredConnectionManagement(self, numQuery, connectionname):
         """
-        Connection management of a query at a connection.
+        Connection management of a query at a connection as it is configured.
 
         The settings of the benchmarker are overwritten by ``connectionmanagement`` of queries.config, then of the
-        connection, then of the query. numProcesses 0 means 1, timeout 0 means no limit, runsPerConnection 0 means all
-        runs of a client in one connection (numRun / numProcesses, rounded up).
+        connection, then of the query.
+
+        :param numQuery: Number of the query, starting at 1
+        :param connectionname: Name of the connection
+        :return: Dict with ``numProcesses``, ``runsPerConnection``, ``timeout``, ``singleConnection``
+        """
+        keys = ['numProcesses', 'runsPerConnection', 'timeout', 'singleConnection']
+        configured = {key: self.connectionmanagement[key] for key in keys}
+        for config in [self.queryconfig, self.dbms[connectionname].connectiondata, self.queries[numQuery-1]]:
+            connectionmanagement = config.get('connectionmanagement', {})
+            configured.update({key: connectionmanagement[key] for key in keys if key in connectionmanagement})
+        return configured
+    def getConnectionManager(self, numQuery, connectionname):
+        """
+        Connection management of a query at a connection as it takes effect, see configuredConnectionManagement().
+
+        numProcesses 0 means 1, timeout 0 means no limit, runsPerConnection 0 means all runs of a client in one
+        connection (numRun / numProcesses, rounded up). With singleConnection there is one client, and all runs use
+        its connection, no matter what is configured (#365).
 
         :param numQuery: Number of the query, starting at 1
         :param connectionname: Name of the connection
         :return: Dict with ``numProcesses``, ``runsPerConnection``, ``timeout`` (None for no limit), ``singleConnection``
         """
-        # connection management for parallel connections
-        q = self.queries[numQuery-1]
-        # prepare query object
-        query = tools.query(q)
-        numProcesses = self.connectionmanagement['numProcesses']#self.numProcesses
-        batchsize = self.connectionmanagement['runsPerConnection']#self.runsPerConnection
-        timeout = self.connectionmanagement['timeout']#self.timeout
-        singleConnection = self.connectionmanagement['singleConnection']#self.timeout
-        # overwrite by benchmark (query file)
-        if 'connectionmanagement' in self.queryconfig:
-            connectionmanagement = self.queryconfig['connectionmanagement']
-            if('numProcesses' in connectionmanagement):# and connectionmanagement['numProcesses'] != 0):
-                numProcesses = connectionmanagement['numProcesses']
-            if('runsPerConnection' in connectionmanagement):# and connectionmanagement['runsPerConnection'] != 0):
-                # 0=unlimited
-                batchsize = connectionmanagement['runsPerConnection']
-            if('timeout' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                # 0=unlimited
-                timeout = connectionmanagement['timeout']
-            if('singleConnection' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                singleConnection = connectionmanagement['singleConnection']
-        # overwrite by connection
-        if 'connectionmanagement' in self.dbms[connectionname].connectiondata:
-            connectionmanagement = self.dbms[connectionname].connectiondata['connectionmanagement']
-            if('numProcesses' in connectionmanagement):# and connectionmanagement['numProcesses'] != 0):
-                numProcesses = connectionmanagement['numProcesses']
-            if('runsPerConnection' in connectionmanagement):# and connectionmanagement['runsPerConnection'] != 0):
-                # 0=unlimited
-                batchsize = connectionmanagement['runsPerConnection']
-            if('timeout' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                # 0=unlimited
-                timeout = connectionmanagement['timeout']
-            if('singleConnection' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                singleConnection = connectionmanagement['singleConnection']
-        # overwrite by query
-        if 'connectionmanagement' in q:
-            connectionmanagement = q['connectionmanagement']
-            if('numProcesses' in connectionmanagement):# and connectionmanagement['numProcesses'] != 0):
-                numProcesses = connectionmanagement['numProcesses']
-            if('runsPerConnection' in connectionmanagement):# and connectionmanagement['runsPerConnection'] != 0):
-                # 0=unlimited
-                batchsize = connectionmanagement['runsPerConnection']
-            if('timeout' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                # 0=unlimited
-                timeout = connectionmanagement['timeout']
-            if('singleConnection' in connectionmanagement):# and connectionmanagement['timeout'] != 0):
-                singleConnection = connectionmanagement['singleConnection']
-        if numProcesses == 0 or numProcesses is None:
+        query = tools.query(self.queries[numQuery-1])
+        configured = self.configuredConnectionManagement(numQuery, connectionname)
+        numProcesses = configured['numProcesses'] or 1
+        batchsize = configured['runsPerConnection']
+        if configured['singleConnection']:
             numProcesses = 1
-        if timeout == 0:
-            timeout = None
-        if batchsize == 0 or batchsize is None:
-            batchsize = math.ceil(query.numRun/numProcesses)
+            batchsize = None
         # unless pickling of java objects is possible
         # we cannot have global connections
-        return {'numProcesses': numProcesses, 'runsPerConnection': batchsize, 'timeout': timeout, 'singleConnection': singleConnection}
+        return {'numProcesses': numProcesses, 'runsPerConnection': batchsize or math.ceil(query.numRun/numProcesses),
+                'timeout': configured['timeout'] or None, 'singleConnection': configured['singleConnection']}
     def runSingleBenchmarkRun(self, numQuery, connectionname, numRun=0):
         """
         Runs a single benchmark run.
@@ -1445,9 +1417,10 @@ class benchmarker():
             self.logger.info("timeout: "+str(settings.timeout))
             self.logger.info("maxTime: "+str(query.maxTime))
             self.logger.info("singleConnection: "+str(settings.singleConnection))
-        # Patch: if singleConnection only with single process
         if settings.singleConnection:
-            settings.numProcesses = 1
+            configured = self.configuredConnectionManagement(numQuery, c)['numProcesses'] or 1
+            if configured > 1:
+                self.logger.warning(f"numProcesses {configured} has no effect at {connectionname}, the runs are sent one after the other: set singleConnection to False for parallel clients")
             self.openGlobalConnections(connectionname, settings.numProcesses)
         # do we want to keep result sets? (because of mismatch)
         keepResultsets = False
@@ -2620,14 +2593,18 @@ def query_template_from_args(args):
 
     :param args: Namespace with num_run, store_data, discard_data
     :return: Dict for benchmarker(query_template=...), None if no option is set
+    :raises SystemExit: If -sd and -dd are both set
     """
+    if args.discard_data and args.store_data is not None:
+        raise SystemExit("-dd (discard result sets) and -sd (store result sets) cannot be used together")
     query_template = {}
     if int(args.num_run) > 0:
         query_template['numRun'] = int(args.num_run)
     if args.store_data is not None:
         query_template['timer'] = {'datatransfer': {'store': args.store_data}}
     if args.discard_data:
-        query_template['timer'] = {'datatransfer': {'active': 'False'}}
+        # store: otherwise compare, sorted or precision of the query file still ask for storing result sets
+        query_template['timer'] = {'datatransfer': {'active': False, 'store': False}}
     return query_template or None
 
 
@@ -2642,6 +2619,8 @@ def run_cli(parameter):
     :return: The benchmarker of the experiment, or None after -pp without evaluation
     """
     args = SimpleNamespace(**parameter)
+    # stops if the options contradict each other, before anything is created
+    query_template = query_template_from_args(args)
     # logging is configured by the entry point (scripts/cli.py, see logging_level_of_command_line()), not here:
     # run_cli() may be called by a program that configured logging itself
     bBatch = True if args.debug else args.batch
@@ -2685,7 +2664,7 @@ def run_cli(parameter):
         seed=args.seed,
         output=output,
         # settings that override those of every query, for the benchmarker of this call only
-        query_template=query_template_from_args(args),
+        query_template=query_template,
         reconnect_wait=getattr(args, 'reconnect_wait', 300))
     # overwrite parameters of workload header
     if len(args.workload_intro):
@@ -2893,7 +2872,8 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
     dbms_filter = connections_of_first_successful_query(evaluate)
     list_queries = evaluate.get_survey_successful(timername='run', dbms_filter=dbms_filter)
     num_run = experiments.connectionmanagement.get('numRun', 1)
-    num_processes = experiments.connectionmanagement.get('numProcesses', 1)
+    clients = parallel_clients(experiments)
+    num_processes = max([clients[c] for c in dbms_filter if c in clients], default=1)
     num_streams = experiments.connectionmanagement.get('numStreams', 1)
     if len(dbms_filter) > 0:
         print("Limited to:", dbms_filter)
@@ -2929,12 +2909,27 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
         print_seconds((df/1000.0).sort_index(), f"\n### {heading} (only successful) [s]", column)
     df = evaluate.get_aggregated_experiment_statistics(type='timer', name='run', query_aggregate='Max', total_aggregate='Sum', dbms_filter=dbms_filter).astype('float')/1000.
     print_seconds(df, "### Sum of Maximum Run Times per Query (only successful) [s]", 'sum of max run times [s]')
-    df = num_processes*float(len(list_queries))*3600./df
-    print_seconds(df, f"### Queries per Hour (only successful) [QpH] - {int(num_processes)}*{int(len(list_queries))}*3600/(sum of max run times)",
+    # each connection with its own number of clients
+    df = (float(len(list_queries))*3600./df).mul(pd.Series({c: clients.get(c, 1) for c in df.index}, dtype='float'), axis=0)
+    factor = num_processes if all(clients.get(c, 1) == num_processes for c in df.index) else 'parallel clients'
+    print_seconds(df, f"### Queries per Hour (only successful) [QpH] - {factor}*{int(len(list_queries))}*3600/(sum of max run times)",
                   'queries per hour [Qph]')
     print_queries_per_hour(evaluate, experiments, df.copy(), num_run, len(list_queries))
     print(f"Experiment {experiments.code} has been finished")
     return evaluate
+
+
+def parallel_clients(experiments):
+    """
+    Number of parallel clients per connection: the maximum over the active queries, as it takes effect
+    (getConnectionManager()), no matter if it is set by -p or in a config file (#365).
+
+    :param experiments: Benchmarker of the experiment
+    :return: Dict, name of the connection to number of clients
+    """
+    active = [i for i, query in enumerate(experiments.queries, start=1) if tools.query(query).active]
+    return {c: max([experiments.getConnectionManager(i, c)['numProcesses'] for i in active], default=1)
+            for c in experiments.dbms}
 
 
 def query_title(query_properties, numQuery, default=None):
