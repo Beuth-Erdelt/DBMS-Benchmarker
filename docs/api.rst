@@ -21,6 +21,25 @@ Benchmarker
 
 .. autoclass:: dbmsbenchmarker.benchmarker.OutputOptions
 
+Functions for files
+-------------------
+
+These functions read and write files of a result folder. They are imported from ``dbmsbenchmarker``.
+
+.. autofunction:: dbmsbenchmarker.tools.parse_config
+   :no-index:
+
+.. autofunction:: dbmsbenchmarker.tools.config_to_text
+   :no-index:
+
+.. autofunction:: dbmsbenchmarker.monitor.read_metrics
+   :no-index:
+
+.. autofunction:: dbmsbenchmarker.monitor.write_metrics
+   :no-index:
+
+.. autofunction:: dbmsbenchmarker.resultsets.read_result_sets
+
 Former inspector
 ----------------
 

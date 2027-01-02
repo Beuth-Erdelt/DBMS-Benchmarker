@@ -27,6 +27,30 @@ from dbmsbenchmarker import benchmarker, tools  # noqa: F401
 logger = logging.getLogger(__name__)
 # https://www.robustperception.io/productive-prometheus-python-parsing
 
+
+def read_metrics(filename):
+    """
+    Reads a file with monitoring metrics, such as ``query_loading_metric_total_cpu_util.csv``.
+
+    :param filename: Path of the CSV file
+    :return: DataFrame, one row per second, one column per connection. NaN is a second without a value
+    :raises FileNotFoundError: If the file does not exist
+    """
+    # an empty line is a second without a value
+    return pd.read_csv(filename, skip_blank_lines=False)
+
+
+def write_metrics(filename, dataframe):
+    """
+    Writes a file with monitoring metrics, in one step: a program that reads it sees the old or the new content.
+
+    :param filename: Path of the CSV file
+    :param dataframe: DataFrame as returned by :func:`read_metrics`; its index is not stored
+    """
+    # without it, pandas takes the line end of the system
+    benchmarker.write_file_atomic(filename, dataframe.to_csv(index_label=False, index=False, lineterminator='\n'))
+
+
 class metrics():
     """
     Fetches monitoring metrics from Prometheus and evaluates them per query and component.
@@ -265,10 +289,7 @@ class metrics():
         """
         if df is not None:
             logger.debug("saveMetricsDataframe "+filename)
-            # without it, pandas takes the line end of the system
-            csv = df.to_csv(index_label=False, index=False, lineterminator='\n')
-            # replaced in one step, the dashboard may read the file at the same time
-            benchmarker.write_file_atomic(filename, csv)
+            write_metrics(filename, df)
     @staticmethod
     def loadMetricsDataframe(filename):
         """
@@ -279,8 +300,7 @@ class metrics():
         """
         if os.path.isfile(filename):
             logger.debug("loadMetricsDataframe "+filename)
-            df = pd.read_csv(filename)
-            return df
+            return read_metrics(filename)
         return None
     def generateLatexForQuery(self, parameter):
         """

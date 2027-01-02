@@ -232,6 +232,18 @@ The parameters of a workload, such as the scale factor, belong to an experiment 
 
 If a program still assigns `parameter.defaultParameters`, `load_config()` of the new class raises a `ConfigurationError`. Otherwise the queries would run with other values, and nobody would notice.
 
+## Functions for Files
+
+These functions are imported from `dbmsbenchmarker`:
+
+| Old | New |
+|---|---|
+| `tools.parse_config` | `parse_config(text)` |
+| `tools.config_to_text` | `config_to_text(config)` |
+| `monitor.metrics.loadMetricsDataframe` | `read_metrics(filename)`. A missing file raises a `FileNotFoundError`, the old function returned `None` |
+| `monitor.metrics.saveMetricsDataframe` | `write_metrics(filename, dataframe)`. It needs a DataFrame, the old function ignored `None` |
+| `resultsets.read_result_sets` | `read_result_sets(filename)` |
+
 ## Exceptions
 
 The package raises exceptions and does not end the process. All of them are in `dbmsbenchmarker.exceptions` and derive from `BenchmarkerError`:
