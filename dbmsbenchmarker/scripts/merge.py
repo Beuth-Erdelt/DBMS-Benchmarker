@@ -20,8 +20,10 @@ import logging
 import sys
 
 from dbmsbenchmarker import tools
+from dbmsbenchmarker.scripts.errors import exit_with_message
 
 
+@exit_with_message()
 def merge(argv=None):
     """
     Merges the partial results in the subfolders of a result folder.

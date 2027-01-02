@@ -47,6 +47,13 @@ Tools
    :members:
    :member-order: bysource
 
+Format of the result folder
+---------------------------
+
+.. automodule:: dbmsbenchmarker.formats
+   :members:
+   :member-order: bysource
+
 Exceptions
 ----------
 

@@ -151,21 +151,7 @@ Example: `-r /tmp/dbmsresults/`, and a subfolder, say `1234`, will be generated 
 
 If this folder does not exist, it is created and becomes the result folder itself, without a subfolder.
 
-Files of a result folder:
-
-* `queries.config`, `connections.config`: the configuration as JSON, see [Config Folder](#config-folder)
-* `protocol.json`: per query the errors, warnings, durations, parameters and sizes, per connection the DBMS, the JDBC driver and the version of DBMS-Benchmarker
-* `query_<n>_<timer>.csv`: the times of the runs per connection, for the timers `connection`, `execution` and `datatransfer`
-* `query_<n>_metric_<metric>_<connection>.csv`: the hardware metrics per query, if they are collected, see [Monitoring](#monitoring)
-* `evaluation.json`: the evaluation, see [Evaluations](Evaluations.html)
-* `evaluation_times.parquet`: the times of all `query_<n>_<timer>.csv` in one table, with the columns `timer`, `query`, `connection`, `run` (from 1) and `ms`; written with the evaluation
-* `evaluation_hardware.parquet`: the hardware metrics per query in one table, with the columns `query`, `metric`, `connection`, `second` and `value`; written with the evaluation if there are such metrics
-* `query_<n>_datastorage.parquet`, `query_<n>_resultsets_<connection>.parquet`: the result sets the connections are compared with, and those of a connection that differ; `protocol.json` names them (`dataStorage`, `resultSets`)
-* `query_<n>_resultset_<connection>.parquet`, `.csv`: the result set of the first run, if `store` asks for it (see [Results and Comparison](#results-and-comparison))
-
-A Parquet file of result sets holds one row per row of a result set: the column `run` (number of the run, from 0) and the values in the columns `c0`, `c1`, ... by position.
-Its schema metadata `dbmsbenchmarker` (JSON) has the titles per run (`null` for a run without result set) and the numbers of the columns stored as text: a column of mixed or nested types is stored as text, the others keep their type.
-`dbmsbenchmarker.resultsets.read_result_sets()` reads such a file as a list per run, the titles first.
+The files of a result folder are described in [Format of the Result Folder](Format-Protocol-1.html) and [Format of the Evaluation](Format-Evaluation-1.html).
 
 Reading does not change a result folder: the inspector, the dashboard and the mode `read` write no files.
 The mode `read` writes the evaluation if `-e yes` or `-e basic` asks for it.

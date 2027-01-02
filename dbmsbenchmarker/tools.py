@@ -2011,6 +2011,8 @@ def merge_partial_results(result_path, code, quiet=False):
     :param code: Code of the experiment, the name of its result folder
     :param quiet: Print nothing (option -vn)
     :return: List of problems (str): subfolders or result sets that could not be merged; empty if all merged
+    :raises ResultFormatError: If this version cannot read the protocol of a subfolder; then nothing is written.
+        Protocols of earlier formats are merged, the result has the current one
     """
     problems = []
     # result folder
@@ -2018,6 +2020,9 @@ def merge_partial_results(result_path, code, quiet=False):
     # connection subfolders, in a fixed order: listdir() has none on Linux, and the
     # merged connections and protocol depend on the order
     list_connections = natural_sort([f for f in listdir(folder) if isdir(join(folder, f))])
+    protocols = []
+    for connection in list_connections:
+        protocols.append(resultsets.read_protocol(f'{folder}/{connection}'))
     connection_config = merge_connection_configs(folder, list_connections, problems)
     if not quiet:
         for connection in connection_config:
@@ -2025,9 +2030,6 @@ def merge_partial_results(result_path, code, quiet=False):
     benchmarker.write_file_atomic(folder+'/connections.config', config_to_text(connection_config))
     if not quiet:
         logger.info("Merge protocols")
-    protocols = []
-    for connection in list_connections:
-        protocols.append(resultsets.read_protocol(f'{folder}/{connection}'))
     protocol = merge_protocols(list_connections, protocols)
     files = resultsets.ProtocolFiles()
     resultsets.write_protocol(protocol, folder, files)
