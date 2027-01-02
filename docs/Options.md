@@ -134,7 +134,7 @@ options:
 | 1 | any other exception, with its traceback |
 | 2 | an option is unknown or has an invalid value |
 
-In Python, `run_cli()` and the classes raise exceptions instead, see the [API reference](api.html).
+In Python, the classes raise exceptions instead, see the [API reference](api.html#exceptions).
 
 ### Result Folder
 
@@ -183,6 +183,8 @@ More information about monitoring and metrics can be found here: https://github.
 
 The parameter `--metrics-per-stream` does the same, but collects the metrics per stream - not per query.
 This is useful when queries are very fast.
+
+Metrics that Prometheus has no values for, or that could not be fetched, are listed in the file [`monitoring_gaps.jsonl`](Format-Protocol-1.html#monitoring-gaps-jsonl) of the result folder.
 
 
 ### Query

@@ -29,7 +29,7 @@ from os import path
 from types import SimpleNamespace
 import warnings
 
-from dbmsbenchmarker import benchmarker, resultsets
+from dbmsbenchmarker import benchmarker, monitor, resultsets
 
 logger = logging.getLogger(__name__)
 
@@ -2042,7 +2042,8 @@ def merge_partial_results(result_path, code, quiet=False):
     if not quiet:
         logger.info("Merge timers")
     merge_timers(folder, list_connections, protocols[0]['query'])
-    # copy partial metrics
+    # copy partial metrics and the gaps in them
+    gaps = monitor.read_gaps(folder)
     for connection in list_connections:
         folder_connection = folder+'/'+connection
         files_metrics = [f for f in listdir(folder_connection) if isfile(join(folder_connection, f)) and 'metric' in f]
@@ -2050,6 +2051,10 @@ def merge_partial_results(result_path, code, quiet=False):
             logger.info(f"Copy Metrics {folder_connection}")
         for file in files_metrics:
             copyfile(folder_connection+'/'+file, folder+'/'+file)
+        for key, gap in monitor.read_gaps(folder_connection).items():
+            # a metric that was fetched into the result folder since the last merge stays complete
+            if gaps.get(key, gap)['status'] != 'complete':
+                monitor.record_gap(folder, gap)
     return problems
 
 

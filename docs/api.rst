@@ -1,115 +1,74 @@
 API reference
 =============
 
-The Python interface of DBMS-Benchmarker. ``Inspector`` lists the experiments of a result
-folder, ``Experiment`` returns the measures, statistics and result sets of one of them as
-pandas DataFrames. ``Benchmarker`` runs a workload.
+This page describes the public Python interface of DBMS-Benchmarker. All names are imported from ``dbmsbenchmarker``:
+
+.. code-block:: python
+
+   from dbmsbenchmarker import Inspector, Benchmarker
+
+``Inspector`` lists the experiments of a result folder, ``Experiment`` returns the measures, statistics and result sets
+of one of them as pandas DataFrames. ``Benchmarker`` runs a workload.
+
+What Is Public
+--------------
+
+Only the following is public:
+
+* the classes, functions and exceptions on this page
+* the commands and their `options <Options.html>`__
+* the format of the `config files <Options.html#connection-file>`__ ``connections.config`` and ``queries.config``
+* the files of the `result folder <Format-Protocol-1.html>`__, including the `evaluation <Format-Evaluation-1.html>`__
+
+Everything else is internal and may change at any time: all other modules, classes and functions, also those with
+a docstring, and all names that begin with an underscore.
+
+From version 1.0, what is public stays compatible in all versions 1.x.
+
+The former classes ``inspector.inspector`` and ``benchmarker.benchmarker`` still work, but they will be removed in
+version 1.0. The `migration guide <Migration.html>`__ lists what replaces them.
 
 Inspector and Experiment
 ------------------------
 
-.. automodule:: dbmsbenchmarker.experiment
-   :members: Inspector, Experiment
+.. autoclass:: dbmsbenchmarker.Inspector
+   :members:
+   :member-order: bysource
+
+.. autoclass:: dbmsbenchmarker.Experiment
+   :members:
    :member-order: bysource
 
 Benchmarker
 -----------
 
-.. automodule:: dbmsbenchmarker.running
-   :members: Benchmarker
+.. autoclass:: dbmsbenchmarker.Benchmarker
+   :members:
    :member-order: bysource
 
-.. autoclass:: dbmsbenchmarker.benchmarker.OutputOptions
+.. autoclass:: dbmsbenchmarker.OutputOptions
 
-Functions for files
+Functions for Files
 -------------------
 
-These functions read and write files of a result folder. They are imported from ``dbmsbenchmarker``.
+These functions read and write files of a result folder.
 
-.. autofunction:: dbmsbenchmarker.tools.parse_config
-   :no-index:
+.. autofunction:: dbmsbenchmarker.parse_config
 
-.. autofunction:: dbmsbenchmarker.tools.config_to_text
-   :no-index:
+.. autofunction:: dbmsbenchmarker.config_to_text
 
-.. autofunction:: dbmsbenchmarker.monitor.read_metrics
-   :no-index:
+.. autofunction:: dbmsbenchmarker.read_metrics
 
-.. autofunction:: dbmsbenchmarker.monitor.write_metrics
-   :no-index:
+.. autofunction:: dbmsbenchmarker.write_metrics
 
-.. autofunction:: dbmsbenchmarker.resultsets.read_result_sets
-
-Former inspector
-----------------
-
-The class ``inspector`` will be removed in version 1.0, use ``Inspector`` and ``Experiment``, see the `migration guide <Migration.html>`_.
-
-.. automodule:: dbmsbenchmarker.inspector
-   :members:
-   :member-order: bysource
-
-Former benchmarker
-------------------
-
-The class ``benchmarker`` will be removed in version 1.0, use ``Benchmarker``, see the
-`migration guide <Migration.html#benchmarker>`__.
-
-.. automodule:: dbmsbenchmarker.benchmarker
-   :members:
-   :member-order: bysource
-
-Evaluation
-----------
-
-.. automodule:: dbmsbenchmarker.evaluator
-   :members:
-   :member-order: bysource
-
-Parameters of queries
----------------------
-
-.. automodule:: dbmsbenchmarker.parameter
-   :members: generateParameters, randomizer
-   :member-order: bysource
-
-Monitoring
-----------
-
-.. automodule:: dbmsbenchmarker.monitor
-   :members:
-   :member-order: bysource
-
-Tools
------
-
-.. automodule:: dbmsbenchmarker.tools
-   :members:
-   :member-order: bysource
-
-Format of the result folder
----------------------------
-
-.. automodule:: dbmsbenchmarker.formats
-   :members:
-   :member-order: bysource
+.. autofunction:: dbmsbenchmarker.read_result_sets
 
 Exceptions
 ----------
+
+The exceptions are imported from ``dbmsbenchmarker.exceptions``.
 
 .. automodule:: dbmsbenchmarker.exceptions
    :members:
    :show-inheritance:
    :member-order: bysource
-
-Commands
---------
-
-The commands the package installs; ``benchmark.py``, ``dashboard.py`` and ``inspect.resultsets.py``
-in the repository call them.
-
-.. autofunction:: dbmsbenchmarker.scripts.cli.run_benchmarker
-
-.. autofunction:: dbmsbenchmarker.scripts.dashboardcli.startup
-
-.. autofunction:: dbmsbenchmarker.scripts.inspect.result

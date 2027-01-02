@@ -52,10 +52,11 @@ ruff check .
 
 Existing findings carry a `# noqa: <rule>` comment so that only new code fails; do not add such comments to new code, fix it instead.
 Older code does not follow all of the rules (line length, f-strings, `__all__`, docstrings); do not reformat code you do not otherwise touch, and put clean-ups in their own pull request.
-When cleaning up existing code, do not change logic or public names (classes, functions, methods, attributes, command line options): notebooks, the dashboard and Bexhoma use them.
+When cleaning up existing code, do not change its logic.
+The [API reference](api.html#what-is-public) says what is public: notebooks, other programs and Bexhoma use it, so a change of it needs an issue. Everything else is internal and can be renamed, if all uses in the repository are changed as well.
 
 **Naming**
-* `snake_case` for new functions, methods and variables; `PascalCase` for new classes; `UPPER_CASE` for constants. Existing camelCase names stay, they are public.
+* `snake_case` for new functions, methods and variables; `PascalCase` for new classes; `UPPER_CASE` for constants. Existing camelCase names are internal; rename them in a pull request of their own. The keys of the config files (`numRun`, ...) are part of their format and stay. The former classes `inspector.inspector` and `benchmarker.benchmarker` stay as they are until they are removed in version 1.0.
 * No single-letter names except `i`/`j` in simple index loops and `_` for discards. Never use `l`, `O` or `I`.
 * No opaque abbreviations; `df_aggregated` is fine, `x` is not.
 * Do not shadow built-ins (`type`, `id`, `list`, `input`).
@@ -76,7 +77,7 @@ When cleaning up existing code, do not change logic or public names (classes, fu
 
 **Docstrings**
 
-The documentation is generated with Sphinx. Every new public module, class and function gets a docstring with Sphinx-style annotations; private helpers (`_name`) at least a one-line docstring. `tests/test_docstrings.py` checks that the number of public names without docstring per module only shrinks. The docstrings of documented modules appear in the [API reference](api.html) (`docs/api.rst`); add a module there once all its public names have docstrings.
+The documentation is generated with Sphinx. Every new public module, class and function gets a docstring with Sphinx-style annotations; private helpers (`_name`) at least a one-line docstring. `tests/test_docstrings.py` checks that the number of public names without docstring per module only shrinks. The [API reference](api.html) (`docs/api.rst`) shows the docstrings of the public interface only; do not add internal modules there.
 
 ```python
 def my_function(param='default'):
@@ -131,6 +132,7 @@ Some tests compare the code with recorded data or with other files. A deliberate
 | `test_migration_guide.py` | `docs/Migration.md` does not name a method of the former inspector, a method of `Experiment` or an exception, or a call it shows is not valid | correct the guide |
 | `test_docstrings.py` | a module of the package has more public functions without docstring than `tests/snapshots/docstrings_missing.json` records, or fewer | more: add the docstrings; fewer: lower the baseline with `DBMSBENCHMARKER_UPDATE_SNAPSHOTS=1 python -m unittest tests.test_docstrings` |
 | `test_cli_options.py` | an option of a command (`benchmark.py`, `dashboard.py`, `inspect.resultsets.py` and the commands `dbmsbenchmarker`, `dbmsdashboard`, `dbmsinspect`) differs from `tests/snapshots/cli_options.json`, or a root script differs from its command | options are the interface Bexhoma and users call: a deliberate change updates the snapshot with `DBMSBENCHMARKER_UPDATE_SNAPSHOTS=1 python -m unittest tests.test_cli_options` and is named in the pull request |
+| `test_public_interface.py` | a public class, function or exception, or its arguments, methods or attributes differ from `tests/snapshots/public_interface.json`, or `docs/api.rst` does not show exactly the public names | a deliberate change updates the snapshot with `DBMSBENCHMARKER_UPDATE_SNAPSHOTS=1 python -m unittest tests.test_public_interface` and is named in the pull request; a new public name is exported in `dbmsbenchmarker/__init__.py` and added to `docs/api.rst` |
 | `test_dependencies.py` | `requirements.txt`, `requirements-dashboard.txt` or `requirements-notebooks.txt` pin an exact or upper version, list a package twice or one that is obsolete, or importing the benchmarker, the inspector or the command line loads dash or plotly | lower bounds only; dashboard packages go into `requirements-dashboard.txt` (extra `dashboard`), and dashboard code imports them only in `layout.py` and `scripts/dashboardcli.py` |
 | `test_config_formats.py` | `queries.config` or `connections.config` is no longer read both as JSON and as a Python literal | keep both formats |
 | `test_formats.py` | the format number in `dbmsbenchmarker/formats.py` has no page in `docs/`, or a field of `protocol.json` or `evaluation.json` is not described there | an added field: describe it on the page of the current format, with the version that adds it; a change earlier versions cannot read: increase the number and add a new page, keep the old one |

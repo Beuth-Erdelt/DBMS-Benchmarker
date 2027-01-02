@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 import requests
+import json
 from math import nan
 import pandas as pd
 from datetime import datetime
@@ -26,6 +27,13 @@ from dbmsbenchmarker import benchmarker, tools  # noqa: F401
 
 logger = logging.getLogger(__name__)
 # https://www.robustperception.io/productive-prometheus-python-parsing
+
+#: file of a result folder with the metrics that could not be fetched, one JSON object per line
+GAPS_FILE = 'monitoring_gaps.jsonl'
+#: characters of an error message that are recorded there
+MAX_ERROR_LENGTH = 500
+#: metrics are fetched in parallel threads
+_gaps_lock = threading.Lock()
 
 
 def read_metrics(filename):
@@ -49,6 +57,56 @@ def write_metrics(filename, dataframe):
     """
     # without it, pandas takes the line end of the system
     benchmarker.write_file_atomic(filename, dataframe.to_csv(index_label=False, index=False, lineterminator='\n'))
+
+
+def _key_of_gap(gap):
+    """What a line of the gaps file is about: query or phase, connection and metric."""
+    return gap['query'], gap['connection'], gap['metric']
+
+
+def read_gaps(path):
+    """
+    Reads the gaps in the monitoring of a result folder.
+
+    :param path: Result folder
+    :return: Dict, (query, connection, metric) to its last line (dict), also if that says the metric is complete by now;
+        empty if nothing is recorded. A line that is not valid (not written completely) is skipped
+    """
+    filename = os.path.join(path, GAPS_FILE)
+    if not os.path.isfile(filename):
+        return {}
+    gaps = {}
+    with open(filename, encoding='utf-8') as file:
+        for line in file:
+            try:
+                gap = json.loads(line)
+                gaps[_key_of_gap(gap)] = gap
+            except (ValueError, KeyError, TypeError) as e:
+                logger.warning(f'{filename}: line skipped: {e}')
+    return gaps
+
+
+def record_gap(path, gap):
+    """
+    Adds a line to the gaps file of a result folder, unless its last line about this metric says the same.
+
+    A fetched metric (status ``complete``) is recorded only if there was a gap before. Several processes may fetch metrics
+    at the same time, so each line is appended by a single write. A file that cannot be written is logged only:
+    the metrics do not depend on it.
+
+    :param path: Result folder
+    :param gap: Dict with the fields of a line, see docs/Format-Protocol-1.md
+    """
+    try:
+        with _gaps_lock:
+            last = read_gaps(path).get(_key_of_gap(gap), {'status': 'complete'})
+            # the text of an error may differ each time, e.g. by an address in memory
+            if {**last, 'error': ''} == {**gap, 'error': ''} or last['status'] == gap['status'] == 'complete':
+                return
+            with open(os.path.join(path, GAPS_FILE), 'ab', buffering=0) as file:
+                file.write((json.dumps(gap) + '\n').encode('utf-8'))
+    except OSError as e:
+        logger.warning(f'Cannot record a gap of the monitoring in {path}: {e}')
 
 
 class metrics():
@@ -157,7 +215,7 @@ class metrics():
         if url and url not in metrics.url_limits:
             metrics.url_limits[url] = threading.BoundedSemaphore(max(1, int(max_parallel)))
     @staticmethod
-    def getMetrics(url, metric, time_start, time_end, step=1, connection=None):
+    def getMetrics(url, metric, time_start, time_end, step=1, connection=None, problems=None):
         """
         Fetches a metric from Prometheus (``query_range``), within the limit of limit_url() for that URL.
 
@@ -167,17 +225,20 @@ class metrics():
         :param time_end: End, Unix time in seconds
         :param step: Seconds between two values
         :param connection: Name of the connection, for log messages
+        :param problems: List to append to, for each request without values (at most 9000 s each): what Prometheus
+            answered or the exception (str)
         :return: List of (time, value) pairs, one per step from time_start to time_end; NaN where Prometheus has no
             value (also for all steps if there is no series); None if a request failed (HTTP error, no valid
             ``query_range`` result, an exception)
         """
         limit = metrics.url_limits.get(url)
         if limit is None:
-            return metrics._getMetrics(url, metric, time_start, time_end, step, connection)
+            return metrics._getMetrics(url, metric, time_start, time_end, step, connection, problems)
         with limit:
-            return metrics._getMetrics(url, metric, time_start, time_end, step, connection)
+            return metrics._getMetrics(url, metric, time_start, time_end, step, connection, problems)
     @staticmethod
-    def _getMetrics(url, metric, time_start, time_end, step=1, connection=None):
+    def _getMetrics(url, metric, time_start, time_end, step=1, connection=None, problems=None):
+        problems = [] if problems is None else problems
         logger.debug("getMetrics from "+url)
         metric_label = "{title} ({code})".format(title=metric.get('title', ''), code=metric.get('query', ''))
         if connection:
@@ -201,6 +262,7 @@ class metrics():
                 body = r.json()
             except Exception as e:
                 logger.exception(f'Caught an error fetching {metric_label}: {str(e)}')
+                problems.append(f'{type(e).__name__}: {e}')
                 return None
             valid = r.status_code == 200 and isinstance(body, dict) and body.get('status') == 'success' \
                 and isinstance(body.get('data'), dict) and isinstance(body['data'].get('result'), list)
@@ -210,6 +272,7 @@ class metrics():
                 return [(t, values.get(t, nan)) for t in steps]
             logger.error(f'Metrics missing for {metric_label}: {url}{query}')
             logger.error(r.text)
+            problems.append(r.text)
             if valid:
                 # no series in the window: no value, which is not a measured 0
                 return [(t, nan) for t in steps]
@@ -229,6 +292,24 @@ class metrics():
                 return None
             list_values = list_values + list_values_interval
         return list_values
+    @staticmethod
+    def _get_and_record(url, metric, time_start, time_end, path, gap):
+        """
+        Fetches a metric, see getMetrics(), and records in the result folder if it is missing or the request failed.
+
+        :param path: Result folder
+        :param gap: Dict, what record_gap() writes, without ``status`` and ``error``
+        :return: List of (time, value) pairs, None if a request failed
+        """
+        problems = []
+        values = metrics.getMetrics(url, metric, time_start, time_end, connection=gap['connection'], problems=problems)
+        status, error = 'complete', ''
+        if values is None:
+            status, error = 'failed', problems[-1][:MAX_ERROR_LENGTH] if problems else ''
+        elif problems:
+            status = 'missing'
+        record_gap(path, {**gap, 'status': status, 'error': error})
+        return values
     @staticmethod
     def metricsToDataframe(metric, values):
         """
@@ -331,7 +412,8 @@ class metrics():
         The span is shifted by ``monitoring.shift`` (or ``grafanashift``) and extended by ``monitoring.extend`` seconds on
         both sides. Fetched values are stored in ``query_<query>_metric_<metric_code>_<connection>.csv``, one row per
         second of the window; a second without a value is empty (NaN), see getMetrics(). If the request failed, no file
-        is written and the metric is fetched again next time.
+        is written and the metric is fetched again next time. If a request failed or returned nothing, this is recorded in
+        ``monitoring_gaps.jsonl``, see record_gap().
 
         :param query: Number of a query, or the name of a phase such as ``loading``
         :param metric_code: Name of the metric
@@ -379,6 +461,9 @@ class metrics():
                     time_shift = connectiondata['monitoring']['shift']
                 else:
                     time_shift = 0
+                gap = {'query': str(query), 'connection': connection, 'metric': str(metric_code),
+                       'title': metric.get('title', ''), 'promql': metric.get('query', ''),
+                       'time_start': time_start, 'time_end': time_end}
                 time_start = time_start + time_shift
                 time_end = time_end + time_shift
                 if 'extend' in connectiondata['monitoring']:
@@ -403,7 +488,7 @@ class metrics():
                             return df
                     else:
                         url_to_query = url
-                    values = metrics.getMetrics(url_to_query, metric, time_start, time_end, connection=connection)
+                    values = metrics._get_and_record(url_to_query, metric, time_start, time_end, path, gap)
                     if values is None:
                         # the request failed: no file, so that a later run fetches the metric again
                         return pd.DataFrame()

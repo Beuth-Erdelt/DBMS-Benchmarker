@@ -41,7 +41,7 @@ class OutputOptionsTest(unittest.TestCase):
     def test_from_args(self):
         args = SimpleNamespace(verbose_queries=True, verbose_statistics=False, verbose_results=None,
                                verbose_process=1, verbose_none=False, verbose_explain=False, store_explain=True)
-        self.assertEqual(benchmarker.OutputOptions.from_args(args),
+        self.assertEqual(benchmarker.OutputOptions._from_args(args),
                          benchmarker.OutputOptions(queries=True, process=True, store_explain=True))
 
     def test_each_benchmarker_has_its_own(self):

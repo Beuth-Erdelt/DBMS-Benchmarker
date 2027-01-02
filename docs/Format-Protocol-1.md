@@ -26,6 +26,7 @@ The evaluation has its own number, see [Format of the Evaluation](Format-Evaluat
 | `query_<n>_metric_<metric>_<connection>.csv` | a hardware metric during a query at a connection, if metrics are collected, see [Monitoring](Options.html#monitoring) |
 | `query_<n>_metric_<metric>.csv` | the same for all connections, one column per connection |
 | `query_<component>_metric_<metric>_<connection>.csv`, `query_<component>_metric_<metric>.csv` | the same for a phase or component, for example `loading` or `stream` |
+| `monitoring_gaps.jsonl` | the metrics that could not be fetched, only if there are any, see [below](#monitoring-gaps-jsonl); since 0.24.0 |
 | `query_<n>_datastorage.parquet` | the result sets the connections are compared with |
 | `query_<n>_resultsets_<connection>.parquet` | the result sets of a connection that differ |
 | `query_<n>_resultset_<connection>.parquet`, `.csv` | the result set of the first run, if `store` asks for it, see [Results and Comparison](Options.html#results-and-comparison) |
@@ -74,3 +75,27 @@ Fields of a connection in `total`:
 A Parquet file of result sets holds one row per row of a result set: the column `run` (number of the run, from 0) and the values in the columns `c0`, `c1`, ... by position.
 Its schema metadata `dbmsbenchmarker` (JSON) has the titles per run (`null` for a run without result set) and the numbers of the columns stored as text: a column of mixed or nested types is stored as text, the others keep their type.
 `dbmsbenchmarker.resultsets.read_result_sets()` reads such a file as a list per run, the titles first.
+
+## monitoring_gaps.jsonl
+
+Each line is a JSON object about a metric of a connection during a query or a phase.
+Lines are only added: for the same `query`, `connection` and `metric`, the last line counts.
+
+| Field | Content |
+|---|---|
+| `query` | the number of the query or the name of the phase, for example `loading`, as in the name of the metric file; a text |
+| `connection` | name of the connection |
+| `metric` | name of the metric, as in the name of the metric file |
+| `title` | title of the metric |
+| `status` | `missing`, `failed` or `complete`, see below |
+| `promql` | the query sent to Prometheus |
+| `time_start`, `time_end` | begin and end of the query or phase, Unix time in seconds, without `shift` and `extend` of the [Monitoring](Options.html#monitoring) |
+| `error` | for `failed`: the error message or what Prometheus answered, at most 500 characters; otherwise empty |
+
+Values of `status`:
+
+* `missing`: Prometheus answered, but without any value for the whole time or, if it is longer than 9000 seconds, for one of the parts it is fetched in. The metric file exists and is empty at these seconds.
+* `failed`: a request failed. There is no metric file, and the metric is fetched again next time.
+* `complete`: the metric had a gap before and has been fetched since.
+
+If only some seconds have no value, for example because a container restarts, this is not recorded here. They are empty in the metric file.
