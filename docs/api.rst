@@ -3,7 +3,7 @@ API reference
 
 The Python interface of DBMS-Benchmarker. ``Inspector`` lists the experiments of a result
 folder, ``Experiment`` returns the measures, statistics and result sets of one of them as
-pandas DataFrames.
+pandas DataFrames. ``Benchmarker`` runs a workload.
 
 Inspector and Experiment
 ------------------------
@@ -11,6 +11,15 @@ Inspector and Experiment
 .. automodule:: dbmsbenchmarker.experiment
    :members: Inspector, Experiment
    :member-order: bysource
+
+Benchmarker
+-----------
+
+.. automodule:: dbmsbenchmarker.running
+   :members: Benchmarker
+   :member-order: bysource
+
+.. autoclass:: dbmsbenchmarker.benchmarker.OutputOptions
 
 Former inspector
 ----------------
@@ -21,8 +30,10 @@ The class ``inspector`` will be removed in version 1.0, use ``Inspector`` and ``
    :members:
    :member-order: bysource
 
-Benchmarker
------------
+Former benchmarker
+------------------
+
+The class ``benchmarker`` will be removed in version 1.0, use ``Benchmarker``.
 
 .. automodule:: dbmsbenchmarker.benchmarker
    :members:

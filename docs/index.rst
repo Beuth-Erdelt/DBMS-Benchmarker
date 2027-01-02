@@ -20,6 +20,7 @@
     ./Evaluations.md
     ./Dashboard.md
     ./Inspection.md
+    ./Running-from-Python.md
     ./api.rst
     ./CONTRIBUTING.md
     ./FAIR4RS.md
