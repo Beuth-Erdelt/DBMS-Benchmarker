@@ -23,11 +23,28 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from dbmsbenchmarker import inspector, resultsets, tools
+from dbmsbenchmarker import Inspector, resultsets, tools
 from dbmsbenchmarker.scripts.errors import exit_with_message
 
 #: name of the result sets the connections are compared with (dataStorage in the protocol)
 REFERENCE = 'the reference'
+
+
+def load_experiment(result_folder, code):
+    """
+    Loads the experiment a command is about. Ends the command if there is none.
+
+    :param result_folder: Folder with one subfolder per experiment
+    :param code: Code of the experiment, '' for the latest one
+    :return: Experiment
+    """
+    folder = Inspector(result_folder)
+    if len(code) == 0:
+        codes = folder.experiments
+        if len(codes) == 0:
+            sys.exit(f"There is no experiment in {result_folder}")
+        code = codes[0]
+    return folder.load(code)
 
 
 def select_connections(list_connections, connection):
@@ -176,37 +193,37 @@ def _without_warning(protocol, connection):
     return 'same (no warning)'
 
 
-def show_differences(evaluate, numQuery, list_connections, compare_with=None, num_run=None, remove_titles=False):
+def show_differences(experiment, number, list_connections, compare_with=None, num_run=None, remove_titles=False):
     """
     Prints for a query one line per connection: same, different or not comparable. The titles and rows of the first
     run that differs follow.
 
-    :param evaluate: inspector with a loaded experiment
-    :param numQuery: Number of the query
+    :param experiment: Experiment
+    :param number: Number of the query
     :param list_connections: Names of the connections to show
     :param compare_with: Name of the connection to compare with, using the stored files; None for the result sets the
         connections were compared with in the benchmark, which needs the connections with a warning only
     :param num_run: Number of the only run to compare, starting at 0, None for all
     :param remove_titles: Ignore the titles
     """
-    query = tools.query(evaluate.benchmarks.queries[numQuery-1])
-    protocol = evaluate.benchmarks.protocol['query'][str(numQuery)]
+    query = tools.query(experiment.queries[number])
+    protocol = experiment.protocol['query'][str(number)]
     randomized = len(protocol.get('parameter', [])) > 0 or len(protocol.get('runs', [])) > 0
     num_run = None if num_run is None else int(num_run)
-    print(f"===Q{numQuery}: {query.title}===")
+    print(f"===Q{number}: {query.title}===")
     if compare_with is None:
         name_reference = REFERENCE
         reference = protocol['dataStorage']
     else:
         name_reference = compare_with
-        reference = read_stored_result_sets(evaluate.benchmarks.path, numQuery, compare_with)
+        reference = read_stored_result_sets(experiment.path, number, compare_with)
     for c in list_connections:
         if c == compare_with:
             continue
         warning = protocol['warnings'].get(c, '')
         suffix = f" (warning: {warning})" if len(warning) > 0 else ''
         if compare_with is not None:
-            received = read_stored_result_sets(evaluate.benchmarks.path, numQuery, c)
+            received = read_stored_result_sets(experiment.path, number, c)
             without = [name for name, data in [(compare_with, reference), (c, received)] if data is None]
             if without:
                 print(f"{c}: not comparable: no file with the result set of {' and '.join(without)}{suffix}")
@@ -245,18 +262,14 @@ def result():
     args = parser.parse_args()
     # messages of the library (reading the result folder) are logged
     logging.basicConfig(level=logging.INFO)
-    evaluate = inspector.inspector(args.result_folder)
-    evaluate.get_experiments_preview()
-    # default: the last experiment
-    code = args.code if len(args.code) > 0 else evaluate.list_experiments[-1]
-    evaluate.load_experiment(code)
-    connections = evaluate.get_experiment_list_connections()
+    experiment = load_experiment(args.result_folder, args.code)
+    connections = list(experiment.connections)
     list_connections = select_connections(connections, args.connection)
     if args.compare_with is not None:
         select_connections(connections, args.compare_with)
         if list_connections == [args.compare_with]:
             sys.exit('-cn and -cw name the same connection')
-    for numQuery in evaluate.get_experiment_list_queries():
-        if args.query is None or int(args.query) == numQuery:
-            show_differences(evaluate, numQuery, list_connections, args.compare_with, args.num_run,
+    for number in experiment.queries:
+        if args.query is None or int(args.query) == number:
+            show_differences(experiment, number, list_connections, args.compare_with, args.num_run,
                              args.remove_titles)

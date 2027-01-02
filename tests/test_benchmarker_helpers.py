@@ -8,6 +8,8 @@ import logging
 import unittest
 from types import SimpleNamespace
 
+import pandas as pd
+
 from dbmsbenchmarker import benchmarker
 
 Benchmarker = benchmarker.benchmarker
@@ -99,6 +101,30 @@ class ParametersTest(unittest.TestCase):
     def test_random_run(self):
         runs = {Benchmarker.getRandomRun(fake_benchmarker({'numRun': 3}), 1) for _ in range(200)}
         self.assertEqual(runs, {0, 1, 2})
+
+
+class SummaryTest(unittest.TestCase):
+    """The parts of the summary that are more than a method of the experiment."""
+
+    def test_pods_of_a_connection_are_merged(self):
+        measures = pd.DataFrame({1: [10., 30., 5.], 2: [20., 40., 5.]}, index=['B-1', 'B-2', 'A'])
+        experiment = SimpleNamespace(
+            measures=lambda query: measures,
+            connection_config=lambda: {'A': {'name': 'A'}, 'B-1': {'name': 'B-1', 'orig_name': 'B'},
+                                       'B-2': {'name': 'B-2', 'orig_name': 'B'}})
+        df = benchmarker.statistics_of_original_connections(experiment, 1)
+        self.assertEqual(list(df.index), ['A', 'B'])
+        self.assertEqual(df.loc['B', ['factor', 'n', 'Mean', 'Min', 'Max', '1st', 'Last']].to_list(),
+                         [5, 4, 25, 10, 40, 10, 40])
+        measures = measures.iloc[:0]
+        self.assertTrue(benchmarker.statistics_of_original_connections(experiment, 1).empty)
+
+    def test_message_flags(self):
+        experiment = SimpleNamespace(queries={2: {}, 5: {}}, connections={'B': {}, 'A': {}})
+        messages = pd.DataFrame([[5, 'B', 'x']], columns=['query', 'connection', 'message'])
+        flags = benchmarker.message_flags(experiment, messages)
+        self.assertEqual(flags.to_dict('index'), {'Q2': {'A': False, 'B': False}, 'Q5': {'A': False, 'B': True}})
+        self.assertEqual(list(benchmarker.message_flags(experiment, messages, ['A']).columns), ['A'])
 
 
 if __name__ == '__main__':

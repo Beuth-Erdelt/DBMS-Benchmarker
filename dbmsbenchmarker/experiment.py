@@ -601,17 +601,17 @@ class Experiment:
         """
         return self._messages('explain', 'plan')
 
-    def query_text(self, query, connection, run=1):
+    def query_text(self, query, connection=None, run=1):
         """
         Query as a connection sent it, with the parameters of the run.
 
         :param query: Number of the query
-        :param connection: Name of the connection
+        :param connection: Name of the connection; None for the text that holds for all DBMS without one of their own
         :param run: Number of the run
         :return: Text of the query, or a list of texts if it consists of several statements
         """
         self._check_run(query, run)
-        return self._benchmarks.getQueryString(query, self._real_name(connection), run-1)
+        return self._benchmarks.getQueryString(query, None if connection is None else self._real_name(connection), run-1)
 
     def parameters(self, query):
         """

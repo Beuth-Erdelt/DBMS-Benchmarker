@@ -32,7 +32,7 @@ from collections import Counter
 import multiprocessing as mp
 from timeit import default_timer
 import random
-from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, formats, inspector, resultsets
+from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, formats, resultsets
 from dbmsbenchmarker.exceptions import ConfigFileNotFoundError, ConfigurationError, NoFreeSubfolderError
 import dbmsbenchmarker
 import copy
@@ -2571,7 +2571,7 @@ class benchmarker():
 
 
 
-class inspector(benchmarker):  # noqa: F811
+class inspector(benchmarker):
     """
     Class for inspecting done benchmarks. It writes nothing to the result folder.
 
@@ -2972,72 +2972,72 @@ def run_evaluation(experiments, show_query_statistics=False, skip_component_metr
     :param experiments: Benchmarker of the experiment
     :param show_query_statistics: Also print the statistics of each query
     :param skip_component_metrics: Do not collect the monitoring metrics of the components, see evaluator
+    :return: Experiment
     """
+    # imported here, as it imports this module
+    from dbmsbenchmarker.experiment import Experiment
     # generate evaluation cube
     experiments.overwrite = True
     evaluator.evaluator(experiments, load=False, force=True, skip_component_metrics=skip_component_metrics)
-    evaluate = dbmsbenchmarker.inspector.inspector(experiments.path)
-    evaluate.load_experiment("")
+    folder, name = path.split(path.abspath(experiments.path))
+    experiment = Experiment(folder.replace('\\', '/'), name)
     print("Show Evaluation")
     print("===============")
-    query_properties = evaluate.get_experiment_query_properties()
+    titles = {f'Q{number}': config.get('title', str(number)) for number, config in experiment.queries.items()}
     if show_query_statistics:
         # aggregated statistics per query
-        for numQuery in evaluate.get_experiment_list_queries():
-            df1, df2 = evaluate.get_measures_and_statistics_merged(numQuery)
-            if not df2.empty:
-                print(f"Q{numQuery}: {query_title(query_properties, str(numQuery))}")
-                print(tabulate(df2, headers=df2.columns, tablefmt="grid", floatfmt=".2f"))
-    workload_properties = evaluate.get_experiment_workload_properties()
-    print(workload_properties['name'], ":", workload_properties['intro'])
-    dbms_filter = connections_of_first_successful_query(evaluate)
-    list_queries = evaluate.get_survey_successful(timername='run', dbms_filter=dbms_filter)
+        for query in experiment.queries:
+            df = statistics_of_original_connections(experiment, query)
+            if not df.empty:
+                print(f"Q{query}: {titles[f'Q{query}']}")
+                print(tabulate(df, headers=df.columns, tablefmt="grid", floatfmt=".2f"))
+    print(experiment.workload['name'], ":", experiment.workload['intro'])
+    connections = connections_of_first_successful_query(experiment)
+    num_queries = len(experiment.successful_queries(connections=connections))
     num_run = experiments.connectionmanagement.get('numRun', 1)
     clients = parallel_clients(experiments)
-    num_processes = max([clients[c] for c in dbms_filter if c in clients], default=1)
+    num_processes = max([clients[c] for c in connections or [] if c in clients], default=1)
     num_streams = experiments.connectionmanagement.get('numStreams', 1)
-    if len(dbms_filter) > 0:
-        print("Limited to:", dbms_filter)
-    print("Number of successful queries:", len(list_queries))
+    if connections is not None:
+        print("Limited to:", connections)
+    print("Number of successful queries:", num_queries)
     print("Number of runs per query:", num_run)
     print("Number of max. parallel clients per stream:", int(num_processes))
     print("Number of parallel independent streams:", int(num_streams))
-    if 'ordering' in evaluate.benchmarks.protocol:
+    if 'ordering' in experiment.protocol:
         print("Ordering of queries:")
-        if isinstance(evaluate.benchmarks.protocol['ordering'], list):
-            print(evaluate.benchmarks.protocol['ordering'])
+        if isinstance(experiment.protocol['ordering'], list):
+            print(experiment.protocol['ordering'])
         else:
-            for k, v in evaluate.benchmarks.protocol['ordering'].items():
+            for k, v in experiment.protocol['ordering'].items():
                 print(f"Stream {k}: {v}")
     pd.set_option("display.max_rows", None)
     pd.set_option('display.max_colwidth', None)
     pd.set_option('display.max_rows', 500)
     pd.set_option('display.max_columns', 500)
     pd.set_option('display.width', 1000)
-    title_of_label = lambda label: query_title(query_properties, label[1:], default=label)  # noqa: E731
-    print_messages(evaluate.get_total_errors(dbms_filter=dbms_filter).T, "\n### Errors (failed queries)", "No errors",
-                   title_of_label)
-    print_messages(evaluate.get_total_warnings(dbms_filter=dbms_filter).T, "\n### Warnings (result mismatch)",
-                   "No warnings", title_of_label)
-    print_reconnects(experiments.protocol, dbms_filter)
-    for name, query_aggregate, heading, column in [
+    print_messages(message_flags(experiment, experiment.errors(), connections), "\n### Errors (failed queries)",
+                   "No errors", titles)
+    print_messages(message_flags(experiment, experiment.warnings(), connections), "\n### Warnings (result mismatch)",
+                   "No warnings", titles)
+    print_reconnects(experiment.protocol, connections)
+    for name, statistic, heading, column in [
             ('connection', 'Median', "Geometric Mean of Medians of Connection Times", 'average connection time [s]'),
             ('connection', 'Max', "Max of Connection Times", 'max connection time [s]'),
             ('run', 'Median', "Geometric Mean of Medians of Run Times", 'average run time [s]')]:
-        total_aggregate = 'Geo' if query_aggregate == 'Median' else 'Max'
-        df = evaluate.get_aggregated_experiment_statistics(type='timer', name=name, query_aggregate=query_aggregate,
-                                                           total_aggregate=total_aggregate, dbms_filter=dbms_filter)
+        df = experiment.experiment_statistics(statistic, 'Geo' if statistic == 'Median' else 'Max', name=name,
+                                              connections=connections)
         print_seconds((df/1000.0).sort_index(), f"\n### {heading} (only successful) [s]", column)
-    df = evaluate.get_aggregated_experiment_statistics(type='timer', name='run', query_aggregate='Max', total_aggregate='Sum', dbms_filter=dbms_filter).astype('float')/1000.
+    df = experiment.experiment_statistics('Max', 'Sum', connections=connections)/1000.
     print_seconds(df, "### Sum of Maximum Run Times per Query (only successful) [s]", 'sum of max run times [s]')
     # each connection with its own number of clients
-    df = (float(len(list_queries))*3600./df).mul(pd.Series({c: clients.get(c, 1) for c in df.index}, dtype='float'), axis=0)
+    df = (float(num_queries)*3600./df).mul(pd.Series({c: clients.get(c, 1) for c in df.index}, dtype='float'), axis=0)
     factor = num_processes if all(clients.get(c, 1) == num_processes for c in df.index) else 'parallel clients'
-    print_seconds(df, f"### Queries per Hour (only successful) [QpH] - {factor}*{int(len(list_queries))}*3600/(sum of max run times)",
+    print_seconds(df, f"### Queries per Hour (only successful) [QpH] - {factor}*{num_queries}*3600/(sum of max run times)",
                   'queries per hour [Qph]')
-    print_queries_per_hour(evaluate, experiments, df.copy(), num_run, len(list_queries))
+    print_queries_per_hour(experiment, df.copy(), num_run, num_queries)
     print(f"Experiment {experiments.code} has been finished")
-    return evaluate
+    return experiment
 
 
 def parallel_clients(experiments):
@@ -3053,67 +3053,87 @@ def parallel_clients(experiments):
             for c in experiments.dbms}
 
 
-def query_title(query_properties, numQuery, default=None):
+def statistics_of_original_connections(experiment, query):
     """
-    Title of a query.
+    Statistics of the run times of a query, with the connections of the same origin merged: a connection that Bexhoma
+    ran in several pods (named ``<orig_name>-<n>``) becomes one row for the runs of all its pods.
 
-    :param query_properties: Properties of the queries, by number as a string
-    :param numQuery: Number of the query, as a string
-    :param default: Returned if the query has no title; the number if None
-    :return: The title
+    :param experiment: Experiment
+    :param query: Number of the query
+    :return: DataFrame as of Experiment.statistics(), one row per original connection; empty without a result
     """
-    if numQuery in query_properties and 'config' in query_properties[numQuery] and 'title' in query_properties[numQuery]['config']:
-        return query_properties[numQuery]['config']['title']
-    return numQuery if default is None else default
+    measures = experiment.measures(query)
+    if measures.empty:
+        return measures
+    origins = {name: config.get('orig_name', name) for name, config in experiment.connection_config().items()}
+    rows = []
+    for origin, df in measures.groupby(measures.index.map(origins)):
+        # the first run of all pods, then the second, ...
+        rows.append(evaluator.addStatistics(pd.DataFrame([df.to_numpy().flatten('F')], index=[origin]), drop_measures=True))
+    df = pd.concat(rows)
+    return df if df.empty else evaluator.addFactor(df, 'Mean')
 
 
-def connections_of_first_successful_query(evaluate):
+def connections_of_first_successful_query(experiment):
     """
     The connections that have execution times for the first query that has some; prints its number.
 
-    :param evaluate: Inspector of the experiment
-    :return: List of connection names; empty if no query has execution times
+    :param experiment: Experiment
+    :return: List of connection names; None (no restriction) if no query has execution times
     """
-    for q in evaluate.get_experiment_list_queries():
-        df = evaluate.get_timer(q, "execution")
-        if len(list(df.index)) > 0:
-            print(f"First successful query: Q{q}")
-            return list(df.index)
-    return []
+    for query in experiment.queries:
+        connections = list(experiment.measures(query, name='execution').index)
+        if len(connections) > 0:
+            print(f"First successful query: Q{query}")
+            return connections
+    return None
 
 
-def print_messages(df, heading, none, title_of_label):
+def message_flags(experiment, messages, connections=None):
     """
-    Prints a table of errors or warnings (queries x connections, True where there is one), only queries that have one.
+    Which connection has a message at which query.
+
+    :param experiment: Experiment
+    :param messages: DataFrame of its errors or warnings, one row per message
+    :param connections: Names of the connections to show; None for all
+    :return: DataFrame of booleans, one row per query (``Q1``, ...), one column per connection
+    """
+    present = set(zip(messages['query'], messages['connection']))
+    names = sorted(experiment.connections if connections is None else connections)
+    return pd.DataFrame({name: [(query, name) in present for query in experiment.queries] for name in names},
+                        index=[f'Q{query}' for query in experiment.queries])
+
+
+def print_messages(df, heading, none, titles):
+    """
+    Prints a table of errors or warnings (see message_flags()), only queries that have one.
 
     :param df: DataFrame, one row per query label (Q1, ...), one column per connection
     :param heading: Heading, followed by the number of messages
     :param none: Text if there are none
-    :param title_of_label: Title of a query by its label
+    :param titles: Dict, label of each query to its title
     """
     num_messages = df.sum().sum()
     print(f"{heading}: {num_messages}")
     if num_messages > 0:
-        df.index = df.index.map(title_of_label)
-        all_false_rows = df.apply(lambda row: all(row == False), axis=1)  # noqa: E712
-        print(df[~all_false_rows])
+        print(df[df.any(axis=1)].rename(index=titles))
     else:
         print(none)
 
 
-def print_reconnects(protocol, dbms_filter):
+def print_reconnects(protocol, connections):
     """
     Prints the reconnects after broken connections (#311), if there are any: connection, the query before which it
     reconnected, seconds waited for the DBMS, and why it failed. The waits are in no time of a query, but in the
     time span of the stream.
 
     :param protocol: Protocol of the experiment
-    :param dbms_filter: Names of the connections to show; all if empty
+    :param connections: Names of the connections to show; None for all
     """
     rows = [[c, f"Q{r['query']}", r['waited_s'], r.get('error', '')]
             for c, total in sorted(protocol.get('total', {}).items())
             for r in total.get('reconnects', [])
-            if not dbms_filter or c in dbms_filter]
+            if connections is None or c in connections]
     if not rows:
         return
     print(f"\n### Reconnects (broken connections): {len(rows)}")
@@ -3132,17 +3152,16 @@ def print_seconds(df, heading, column):
         return
     print(heading)
     df.columns = [column]
-    df = df.reindex(index=tools.natural_sort(df.index))
+    df = df.reindex(index=tools.natural_sort(df.index)).rename_axis(index='DBMS')
     print(df.round(2))
 
 
-def print_queries_per_hour(evaluate, experiments, df_tpx, num_run, num_queries):
+def print_queries_per_hour(experiment, df_tpx, num_run, num_queries):
     """
     Prints the queries per hour of the successful queries per DBMS: the sum over its connections (streams), and
     over the time span from the first start to the last end.
 
-    :param evaluate: Inspector of the experiment
-    :param experiments: Benchmarker of the experiment
+    :param experiment: Experiment
     :param df_tpx: Queries per hour per connection (column 'queries per hour [Qph]')
     :param num_run: Number of runs per query
     :param num_queries: Number of successful queries
@@ -3151,13 +3170,8 @@ def print_queries_per_hour(evaluate, experiments, df_tpx, num_run, num_queries):
     times_end = dict()
     times_numbers = dict()
     tpx_sum = dict()
-    for connection in evaluate.benchmarks.dbms.values():
-        c = connection.connectiondata
+    for c in experiment.connection_config().values():
         orig_name = c.get('orig_name', c['name'])
-        benchmarker_times_dict = evaluate.get_experiment_connection_properties(c['name'])
-        if len(benchmarker_times_dict) > 0:
-            # raises KeyError if the connection has no times
-            benchmarker_times_dict['times']['total']
         if len(orig_name) > 0:
             tpx_sum.setdefault(orig_name, 0)
             if orig_name not in times_start:
@@ -3167,7 +3181,7 @@ def print_queries_per_hour(evaluate, experiments, df_tpx, num_run, num_queries):
             if c['name'] in df_tpx.index:
                 tpx_sum[orig_name] = tpx_sum[orig_name] + df_tpx.loc[c['name']]['queries per hour [Qph]']
                 times_numbers[orig_name] = times_numbers[orig_name] + 1
-            for times in experiments.protocol['query'].values():
+            for times in experiment.protocol['query'].values():
                 if "ends" in times and c['name'] in times["ends"]:
                     times_start[orig_name].append(int(datetime.datetime.timestamp(datetime.datetime.strptime(times["starts"][c['name']], '%Y-%m-%d %H:%M:%S.%f'))))
                     times_end[orig_name].append(int(datetime.datetime.timestamp(datetime.datetime.strptime(times["ends"][c['name']], '%Y-%m-%d %H:%M:%S.%f'))))

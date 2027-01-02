@@ -262,25 +262,25 @@ class WaitForDBMSProbeTest(unittest.TestCase):
 
 class PrintReconnectsTest(unittest.TestCase):
 
-    def printed(self, protocol, dbms_filter):
+    def printed(self, protocol, connections=None):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            benchmarker.print_reconnects(protocol, dbms_filter)
+            benchmarker.print_reconnects(protocol, connections)
         return out.getvalue()
 
     def test_table(self):
         protocol = {'total': {'B': {'reconnects': [{'query': 4, 'waited_s': 1.5, 'error': 'B: no connection'}]},
                               'A': {'reconnects': [{'query': 19, 'waited_s': 182.0, 'error': ''}]},
                               'C': {'time_start': 1}}}
-        lines = self.printed(protocol, []).splitlines()
+        lines = self.printed(protocol).splitlines()
         self.assertEqual(lines[1], '### Reconnects (broken connections): 2')
         self.assertRegex(lines[3], r'^\s*A\s+Q19\s+182.0\s*$')
         self.assertRegex(lines[4], r'^\s*B\s+Q4\s+1.5\s+B: no connection$')
         self.assertNotIn(' B ', self.printed(protocol, ['A']))
 
     def test_nothing_without_reconnects(self):
-        self.assertEqual(self.printed({'total': {'A': {'time_start': 1}}}, []), '')
-        self.assertEqual(self.printed({}, []), '')
+        self.assertEqual(self.printed({'total': {'A': {'time_start': 1}}}), '')
+        self.assertEqual(self.printed({}), '')
 
 
 QUERIES = [

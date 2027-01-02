@@ -91,71 +91,86 @@ def args(**kwargs):
 STORED = [['id', 'value'], ['1', '1.001'], ['2', '2.0']]
 
 
-class FakeInspector:
-    """The parts of an inspector the modes of evaluate.py use: query 1, connections A (warning) and B."""
+class FakeExperiment:
+    """The parts of an experiment the modes of evaluate.py use: query 1, connections A (warning) and B."""
+    queries = {1: {'title': 'Title', 'query': 'SELECT 1'}}
+    connections = {'A': {}, 'B': {}}
 
     def __init__(self, received_a):
-        self.benchmarks = SimpleNamespace(
-            queries=[{'title': 'Q1', 'query': 'SELECT 1'}],
-            protocol={'query': {'1': {'dataStorage': [STORED, STORED], 'warnings': self.get_warning(1), 'errors': {},
-                                      'parameter': [{'P': 1}, {'P': 2}],
-                                      'resultSets': {'A': [received_a, received_a], 'B': [STORED, STORED]}}}})
+        self.protocol = {'query': {'1': {'dataStorage': [STORED, STORED], 'warnings': {'A': 'Different', 'B': ''},
+                                         'errors': {}, 'parameter': [{'P': 1}, {'P': 2}],
+                                         'resultSets': {'A': [received_a, received_a], 'B': [STORED, STORED]}}}}
 
-    def get_warning(self, numQuery):
-        return {'A': 'Different', 'B': ''}
+    def warnings(self):
+        return pd.DataFrame([[1, 'A', 'Different']], columns=['query', 'connection', 'message'])
 
-    def get_error(self, numQuery):
-        return {'A': 'Error', 'B': ''}
+    def errors(self):
+        return pd.DataFrame([[1, 'B', 'Failed']], columns=['query', 'connection', 'message'])
 
-    def get_total_errors(self):
-        return 'total'
-
-    def get_datastorage_df(self, numQuery, numRun):
+    def reference_result_set(self, query, run=1):
         return pd.DataFrame(STORED[1:], columns=STORED[0])
 
-    def get_resultset_df(self, numQuery, connection, numRun):
-        return f'<result set {connection} run {numRun}>'
+    def result_set(self, query, connection, run=1):
+        return f'<result set {connection} run {run}>'
 
 
 class ModesTest(unittest.TestCase):
 
+    def resultsets(self, experiment, **kwargs):
+        return quietly(evaluate.show_resultsets, experiment, args(**kwargs))[1]
+
     def test_resultsets_of_connections_with_warnings(self):
-        _, printed = quietly(evaluate.show_resultsets, FakeInspector(STORED), args(diff=False), ['A', 'B'], [1])
-        self.assertIn('===Q1: Q1===', printed)
+        printed = self.resultsets(FakeExperiment(STORED), diff=False)
+        self.assertIn('===Q1: Title===', printed)
         self.assertIn('Storage:', printed)
-        self.assertIn('A <result set A run 0>', printed)
         self.assertIn('A <result set A run 1>', printed)
+        self.assertIn('A <result set A run 2>', printed)
         self.assertNotIn('result set B', printed)
 
+    def test_the_first_run_is_0(self):
+        printed = self.resultsets(FakeExperiment(STORED), diff=False, num_run='0')
+        self.assertIn('A <result set A run 1>', printed)
+        self.assertNotIn('run 2', printed)
+
     def test_result_set_that_is_not_kept(self):
-        experiment = FakeInspector(STORED)
-        experiment.benchmarks.protocol['query']['1']['resultSets'] = {}
-        _, printed = quietly(evaluate.show_resultsets, experiment, args(diff=False), ['A', 'B'], [1])
-        self.assertIn('A no result set of run 1 is kept', printed)
+        experiment = FakeExperiment(STORED)
+        experiment.protocol['query']['1']['resultSets'] = {}
+        self.assertIn('A no result set of run 1 is kept', self.resultsets(experiment, diff=False))
+
+    def test_query_without_stored_result_set(self):
+        experiment = FakeExperiment(STORED)
+        with mock.patch.object(experiment, 'reference_result_set', return_value=pd.DataFrame(), create=True):
+            self.assertEqual(self.resultsets(experiment, diff=False), 'no data\n')
 
     def test_differences(self):
-        received = [['id', 'value'], ['3', '3.0']]
-        _, printed = quietly(evaluate.show_resultsets, FakeInspector(received), args(), ['A', 'B'], [1])
+        printed = self.resultsets(FakeExperiment([['id', 'value'], ['3', '3.0']]))
         self.assertIn('A: different at runs 1, 2; run 1: 2 rows only in the reference, 1 row only in A', printed)
         self.assertIn('B: same (no warning)', printed)
 
     def test_filters(self):
-        _, printed = quietly(evaluate.show_resultsets, FakeInspector([['id', 'value']]), args(num_run='1'), ['A'], [1])
+        printed = self.resultsets(FakeExperiment([['id', 'value']]), num_run='1', connection='A')
         self.assertIn('A: different at run 2;', printed)
-        _, printed = quietly(evaluate.show_resultsets, FakeInspector(STORED), args(query='2'), ['A'], [1])
-        self.assertEqual(printed, '')
+        self.assertEqual(self.resultsets(FakeExperiment(STORED), query='2'), '')
         for diff in [True, False]:
-            _, printed = quietly(evaluate.show_resultsets, FakeInspector(STORED), args(connection='B', diff=diff),
-                                 ['A', 'B'], [1])
+            printed = self.resultsets(FakeExperiment(STORED), connection='B', diff=diff)
             self.assertNotIn('A: ', printed)
             self.assertNotIn('result set A', printed)
 
     def test_messages(self):
-        for kind, index in [('errors', 'ERROR'), ('warnings', 'WARNINGS')]:
+        """Each mode shows its own messages: which connection has one, and the texts."""
+        for kind, flags, text in [('errors', r'A +False\nB +True', r'ERROR\nB +Failed'),
+                                  ('warnings', r'A +True\nB +False', r'WARNINGS\nA +Different')]:
             with self.subTest(kind=kind):
-                _, printed = quietly(evaluate.show_messages, FakeInspector(STORED), args(), [1], kind)
-                self.assertIn(index, printed)
-                self.assertIn('===Q1: Q1===', printed)
+                _, printed = quietly(evaluate.show_messages, FakeExperiment(STORED), args(), kind)
+                self.assertRegex(printed, flags)
+                self.assertRegex(printed, text)
+                self.assertIn('===Q1: Title===', printed)
+                _, printed = quietly(evaluate.show_messages, FakeExperiment(STORED), args(query='2'), kind)
+                self.assertNotIn('===', printed)
+
+    def test_query_needs_a_number(self):
+        with self.assertRaisesRegex(SystemExit, 'add -q'):
+            evaluate.evaluate(['query'])
 
 
 class MetricFilesTest(unittest.TestCase):

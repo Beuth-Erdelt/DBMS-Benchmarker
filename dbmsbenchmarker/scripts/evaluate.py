@@ -18,74 +18,75 @@
 """
 import argparse
 import logging
+import sys
 
 import pandas as pd
 
-from dbmsbenchmarker import inspector, tools
+from dbmsbenchmarker import tools
+from dbmsbenchmarker.benchmarker import message_flags
 from dbmsbenchmarker.scripts.errors import exit_with_message
-from dbmsbenchmarker.scripts.inspect import select_connections, show_differences
+from dbmsbenchmarker.scripts.inspect import load_experiment, select_connections, show_differences
 
 
-def _selected_queries(list_queries, query):
+def _selected_queries(experiment, query):
     """The numbers of the queries to show: all, or the one given by -q."""
-    return [numQuery for numQuery in list_queries if query is None or int(query) == numQuery]
+    return [number for number in experiment.queries if query is None or int(query) == number]
 
 
-def _show_runs(evaluate, args, numQuery, connection):
+def _heading(experiment, number):
+    """The line above what is shown for a query."""
+    return f"===Q{number}: {tools.query(experiment.queries[number]).title}==="
+
+
+def _show_runs(experiment, args, number, connection):
     """Prints the kept result sets of a connection per run."""
-    protocol = evaluate.benchmarks.protocol['query'][str(numQuery)]
+    protocol = experiment.protocol['query'][str(number)]
     kept = protocol['resultSets'].get(connection, [])
-    for numRun in range(len(protocol['dataStorage'])):
-        if args.num_run is not None and int(args.num_run) != numRun:
+    for run in range(1, len(protocol['dataStorage'])+1):
+        # the option counts from 0
+        if args.num_run is not None and int(args.num_run)+1 != run:
             continue
-        if numRun < len(kept) and len(kept[numRun]) > 0:
-            print(connection, evaluate.get_resultset_df(numQuery, connection, numRun))
+        if run <= len(kept) and len(kept[run-1]) > 0:
+            print(connection, experiment.result_set(number, connection, run))
         else:
-            print(connection, f'no result set of run {numRun+1} is kept')
+            print(connection, f'no result set of run {run} is kept')
 
 
-def show_resultsets(evaluate, args, list_connections, list_queries):
+def show_resultsets(experiment, args):
     """
     Mode resultsets: the stored result sets, and those of the connections with warnings.
     With -d only the differences, the same as the command dbmsinspect shows.
     """
-    list_connections = select_connections(list_connections, args.connection)
-    for numQuery in _selected_queries(list_queries, args.query):
+    connections = select_connections(list(experiment.connections), args.connection)
+    for number in _selected_queries(experiment, args.query):
         if args.diff:
-            show_differences(evaluate, numQuery, list_connections, num_run=args.num_run,
-                             remove_titles=args.remove_titles)
+            show_differences(experiment, number, connections, num_run=args.num_run, remove_titles=args.remove_titles)
             continue
-        query = tools.query(evaluate.benchmarks.queries[numQuery-1])
-        list_warnings = evaluate.get_warning(numQuery)
-        df = evaluate.get_datastorage_df(numQuery, 0)
-        if len(df) == 0:
+        df = experiment.reference_result_set(number)
+        if df.empty:
             print("no data")
             continue
-        print(f"\n===Q{numQuery}: {query.title}===")
-        print(list_warnings)
+        warnings = experiment.protocol['query'][str(number)]['warnings']
+        print(f"\n{_heading(experiment, number)}")
+        print(warnings)
         pd.set_option('display.max_colwidth', None)
         pd.set_option('display.max_rows', None)
         print("Storage:", df)
-        for c in list_connections:
-            if c in list_warnings and len(list_warnings[c]) > 0:
-                _show_runs(evaluate, args, numQuery, c)
+        for connection in connections:
+            if len(warnings.get(connection, '')) > 0:
+                _show_runs(experiment, args, number, connection)
 
 
-def show_messages(evaluate, args, list_queries, kind):
-    """Modes errors and warnings: the messages per query and connection."""
-    print(evaluate.get_total_errors())
-    for numQuery in _selected_queries(list_queries, args.query):
-        query = tools.query(evaluate.benchmarks.queries[numQuery-1])
-        if kind == 'errors':
-            messages, index = evaluate.get_error(numQuery), 'ERROR'
-        else:
-            messages, index = evaluate.get_warning(numQuery), 'WARNINGS'
-        messages = {k: v for k, v in messages.items() if len(v) > 0}
-        df = pd.DataFrame(messages, index=[index]).T.sort_index()
-        pd.set_option('display.max_colwidth', None)
+def show_messages(experiment, args, kind):
+    """Modes errors and warnings: which connection has one at which query, then the messages per query."""
+    messages, column = (experiment.errors(), 'ERROR') if kind == 'errors' else (experiment.warnings(), 'WARNINGS')
+    print(message_flags(experiment, messages).T)
+    pd.set_option('display.max_colwidth', None)
+    for number in _selected_queries(experiment, args.query):
+        df = messages[messages['query'] == number]
         if not df.empty:
-            print(f"===Q{numQuery}: {query.title}===")
-            print(df)
+            print(_heading(experiment, number))
+            print(pd.DataFrame({column: df['message'].to_list()}, index=df['connection'].to_list()).sort_index())
 
 
 @exit_with_message()
@@ -110,16 +111,13 @@ def evaluate(argv=None):
     args = parser.parse_args(argv)
     # messages of the library (reading the result folder) are logged
     logging.basicConfig(level=logging.INFO)
-    evaluate = inspector.inspector(args.result_folder)
-    evaluate.get_experiments_preview()
-    # default: the last experiment
-    code = args.experiment if len(args.experiment) > 0 else evaluate.list_experiments[-1]
-    evaluate.load_experiment(code)
-    list_connections = evaluate.get_experiment_list_connections()
-    list_queries = evaluate.get_experiment_list_queries()
+    if args.mode == 'query' and args.query is None:
+        sys.exit('The mode query needs the number of a query. Hint: add -q')
+    experiment = load_experiment(args.result_folder, args.experiment)
     if args.mode == 'resultsets':
-        show_resultsets(evaluate, args, list_connections, list_queries)
+        show_resultsets(experiment, args)
     elif args.mode in ('errors', 'warnings'):
-        show_messages(evaluate, args, list_queries, args.mode)
+        show_messages(experiment, args, args.mode)
     elif args.mode == 'query':
-        print(evaluate.get_querystring(int(args.query), args.connection, int(args.num_run)))
+        # the option counts from 0
+        print(experiment.query_text(int(args.query), args.connection, int(args.num_run or 0)+1))

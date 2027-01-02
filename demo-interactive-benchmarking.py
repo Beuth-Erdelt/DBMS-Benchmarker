@@ -6,17 +6,21 @@
 Small demo for manual configuration and usage of DBMS Benchmarker in an interactive python shell.
 
 """
-from dbmsbenchmarker import benchmarker
 import logging
+import os
+
+from dbmsbenchmarker import Benchmarker
 
 resultfolder = "tmp/results"
 configfolder = "tmp"
-logging.basicConfig(level=logging.DEBUG)
 
-dbms = benchmarker.benchmarker(result_path=resultfolder, numProcesses=8)
-dbms.getConfig(configfolder)
-dbms.reporter.append(benchmarker.reporter.parqueter(dbms))
-dbms.runBenchmarks()
-#dbms.continueBenchmarks(overwrite = False)
-#dbms.readBenchmarks()
+# a run starts processes of its own, which import this script again
+if __name__ == '__main__':
+    logging.basicConfig(level=logging.DEBUG)
+    os.makedirs(resultfolder, exist_ok=True)
 
+    benchmarker = Benchmarker(resultfolder, num_processes=8)
+    benchmarker.load_config(configfolder)
+    # benchmarker.run(resume=True) runs only what is missing in an existing result folder
+    experiment = benchmarker.run()
+    print(experiment.experiment_statistics('Median', 'Geo'))

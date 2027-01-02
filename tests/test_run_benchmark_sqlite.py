@@ -27,7 +27,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_benchmark_sqlite import create_database, find_jar, find_java  # noqa: E402
 
-from dbmsbenchmarker import benchmarker  # noqa: E402
+from dbmsbenchmarker import benchmarker, tools  # noqa: E402
 
 TIMER = {'connection': {'active': True}, 'datatransfer': {'active': True, 'sorted': True, 'compare': 'result',
                                                            'store': 'parquet', 'precision': 0}}
@@ -197,6 +197,27 @@ class RunBenchmarkTest(unittest.TestCase):
         self.assertIn('Q1: Count customers\n', summary)
         self.assertTrue(summary.rstrip().endswith('Experiment 1700000001 has been finished'))
 
+    def test_summary_without_a_successful_query(self):
+        with tempfile.TemporaryDirectory() as results:
+            folder = shutil.copytree(self.single.path, results + '/1700000001').replace('\\', '/')
+            with open(folder + '/queries.config') as file:
+                workload = tools.parse_config(file.read())
+            for number, query in enumerate(workload['queries'], start=1):
+                query['active'] = number == 3
+            with open(folder + '/queries.config', 'w') as file:
+                file.write(tools.config_to_text(workload))
+            experiment = benchmarker.benchmarker(result_path=folder, batch=True, output=benchmarker.OutputOptions(none=True))
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+                experiment.getConfig()
+                experiment.readBenchmarks()
+                benchmarker.run_evaluation(experiment, show_query_statistics=True, skip_component_metrics=True)
+        summary = printed.getvalue()
+        self.assertNotIn('Limited to', summary)
+        self.assertIn('Number of successful queries: 0\n', summary)
+        self.assertRegex(summary, r'Missing table +True +True')
+        self.assertTrue(summary.rstrip().endswith('Experiment 1700000001 has been finished'))
+
     def test_discard_data(self):
         protocol = self.query(self.discarded, 1)
         self.assertEqual((protocol['errors']['SQLite-A'], protocol['warnings']['SQLite-B']), ('', ''))
@@ -217,10 +238,11 @@ class RunBenchmarkTest(unittest.TestCase):
                     experiment.readBenchmarks()
                     for dbms in experiment.dbms.values():
                         dbms.connectiondata['connectionmanagement'] = {'numProcesses': 4, 'singleConnection': single_connection}
-                    evaluate = benchmarker.run_evaluation(experiment, skip_component_metrics=True)
+                    benchmarker.run_evaluation(experiment, skip_component_metrics=True)
                 self.assertIn(f'Number of max. parallel clients per stream: {clients}\n', printed.getvalue())
                 self.assertIn(f'[QpH] - {clients}*', printed.getvalue())
-                metrics = evaluate.e.evaluation['query']['1']['dbms']['SQLite-A']['metrics']
+                with open(self.single.path + '/evaluation.json') as file:
+                    metrics = json.load(file)['query']['1']['dbms']['SQLite-A']['metrics']
                 self.assertAlmostEqual(metrics['throughput_run_mean_ps'] * metrics['latency_run_mean_ms'] / 1000, clients)
 
     def test_sizes_and_storage(self):

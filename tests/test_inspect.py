@@ -6,17 +6,20 @@ Run from the repository root: python -m unittest tests.test_inspect
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+from importlib.util import find_spec
 from types import SimpleNamespace
+from unittest import mock
 
 from dbmsbenchmarker import resultsets
 from dbmsbenchmarker.scripts import inspect
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_pipeline_sqlite import CODE, PODS, evaluate_result_folder, run
+from test_pipeline_sqlite import CODE, PODS, REPO, evaluate_result_folder, run
 
 TITLES = ['ID', 'VALUE']
 ROW = ['1', '2.0']
@@ -24,21 +27,20 @@ ZIP = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'validations', 's
 
 
 def experiment(stored, received, warning='Different', precision=None, randomized=False, path=''):
-    """The parts of an inspector show_differences() uses: query 1, connection A (the reference) and B."""
+    """The parts of an experiment show_differences() uses: query 1, connection A (the reference) and B."""
     transfer = {'active': True, 'compare': 'result', 'sorted': True}
     if precision is not None:
         transfer['precision'] = precision
     protocol = {'dataStorage': stored, 'resultSets': {'A': [], 'B': received}, 'warnings': {'A': '', 'B': warning},
                 'errors': {'A': '', 'B': ''}, 'parameter': [{'P': i} for i in range(len(stored))] if randomized else []}
-    return SimpleNamespace(benchmarks=SimpleNamespace(
-        queries=[{'title': 'Title', 'query': 'q', 'timer': {'datatransfer': transfer}}],
-        protocol={'query': {'1': protocol}}, path=path))
+    return SimpleNamespace(queries={1: {'title': 'Title', 'query': 'q', 'timer': {'datatransfer': transfer}}},
+                           protocol={'query': {'1': protocol}}, path=path)
 
 
-def show(evaluate, connections=('A', 'B'), **kwargs):
+def show(loaded, connections=('A', 'B'), **kwargs):
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
-        inspect.show_differences(evaluate, 1, list(connections), **kwargs)
+        inspect.show_differences(loaded, 1, list(connections), **kwargs)
     return output.getvalue()
 
 
@@ -133,12 +135,25 @@ class ShowDifferencesTest(unittest.TestCase):
                       show(experiment([[TITLES, ROW]], [], warning='Missing')))
 
     def test_without_warning(self):
-        evaluate = experiment([[]], [], warning='')
-        self.assertIn('B: not comparable: no result sets are stored', show(evaluate))
-        evaluate.benchmarks.protocol['query']['1']['errors']['B'] = 'failed'
-        self.assertIn('B: not comparable: the query has an error', show(evaluate))
-        del evaluate.benchmarks.protocol['query']['1']['warnings']['B']
-        self.assertIn('B: not comparable: no result of this query', show(evaluate))
+        loaded = experiment([[]], [], warning='')
+        self.assertIn('B: not comparable: no result sets are stored', show(loaded))
+        loaded.protocol['query']['1']['errors']['B'] = 'failed'
+        self.assertIn('B: not comparable: the query has an error', show(loaded))
+        del loaded.protocol['query']['1']['warnings']['B']
+        self.assertIn('B: not comparable: no result of this query', show(loaded))
+
+
+class LoadExperimentTest(unittest.TestCase):
+
+    def test_default_is_the_latest(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(inspect.Inspector, 'load') as load:
+            with self.assertRaisesRegex(SystemExit, 'There is no experiment in'):
+                inspect.load_experiment(folder, '')
+            for code in ['1700000001', '1700000003', '1700000002', 'other']:
+                os.mkdir(f'{folder}/{code}')
+            inspect.load_experiment(folder, '')
+            inspect.load_experiment(folder, '1700000001')
+        self.assertEqual([call.args for call in load.call_args_list], [('1700000003',), ('1700000001',)])
 
 
 class CompareWithTest(unittest.TestCase):
@@ -148,7 +163,7 @@ class CompareWithTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
-        self.evaluate = experiment([[TITLES, ROW]], [], warning='', path=self.folder)
+        self.loaded = experiment([[TITLES, ROW]], [], warning='', path=self.folder)
 
     def write(self, name, data, connection=None):
         folder = self.folder if connection is None else os.path.join(self.folder, connection)
@@ -158,19 +173,19 @@ class CompareWithTest(unittest.TestCase):
     def test_subfolders(self):
         self.write('query_1_resultset_complete_A', [[TITLES, ROW]], 'A')
         self.write('query_1_resultset_complete_B', [[TITLES, ROW, ROW]], 'B')
-        printed = show(self.evaluate, compare_with='A')
+        printed = show(self.loaded, compare_with='A')
         self.assertIn('B: different at run 1; run 1: 0 rows only in A, 1 row only in B', printed)
         self.assertNotIn('A: ', printed)
 
     def test_first_run(self):
         self.write('query_1_resultset_A', [[TITLES, ROW]])
         self.write('query_1_resultset_B', [[TITLES, ROW]])
-        self.assertIn('B: same\n', show(self.evaluate, compare_with='A'))
+        self.assertIn('B: same\n', show(self.loaded, compare_with='A'))
 
     def test_missing_file(self):
         self.write('query_1_resultset_A', [[TITLES, ROW]])
-        self.assertIn('B: not comparable: no file with the result set of B', show(self.evaluate, compare_with='A'))
-        self.assertIn('A: not comparable: no file with the result set of B', show(self.evaluate, compare_with='B'))
+        self.assertIn('B: not comparable: no file with the result set of B', show(self.loaded, compare_with='A'))
+        self.assertIn('A: not comparable: no file with the result set of B', show(self.loaded, compare_with='B'))
 
 
 class CommandTest(unittest.TestCase):
@@ -224,6 +239,26 @@ class CommandTest(unittest.TestCase):
         printed = self.command('inspect.resultsets.py', '-r', self.results, '-c', CODE, '-q', '3', '-cn', a, '-cw', b)
         self.assertIn(f'{a}: different at run 2; run 2: 1 row only in {b}, 0 rows only in {a}', printed)
         self.assertNotIn('===Q1', printed)
+
+    def test_query_text(self):
+        """Without a connection, the text that holds for all DBMS."""
+        texts = [self.command('evaluate.py', '-r', self.results, '-e', CODE, '-q', '3', *more, 'query')
+                 for more in [[], ['-n', '0'], ['-n', '0', '-c', PODS[0]], ['-n', '1']]]
+        self.assertEqual(texts[1:3], [texts[0], texts[0]])
+        self.assertNotEqual(texts[3], texts[0])
+        self.assertIn('SELECT', texts[0].upper())
+
+    @unittest.skipUnless(find_spec('plotly'), 'plotly is not installed')
+    def test_demo(self):
+        """demo-interactive-inspection.py runs through; it uses the latest experiment of the working directory."""
+        # the figures are built, but not opened in a browser
+        program = ('import runpy, sys; from plotly.graph_objects import Figure; '
+                   'Figure.show = lambda self: self.to_json(); runpy.run_path(sys.argv[1])')
+        process = subprocess.run([sys.executable, '-c', program, REPO + '/demo-interactive-inspection.py'],
+                                 cwd=self.results, text=True, capture_output=True, timeout=600,
+                                 env={**os.environ, 'PYTHONPATH': REPO})
+        self.assertEqual(process.returncode, 0, msg=process.stderr[-3000:])
+        self.assertIn('stream total_cpu_util CPU', process.stdout)
 
     def test_unknown_connection(self):
         process = run('inspect.resultsets.py', '-r', self.results, '-c', CODE, '-cn', 'X')
