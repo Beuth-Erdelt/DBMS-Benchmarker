@@ -55,8 +55,7 @@ class CommandSQLiteTest(unittest.TestCase):
 
     def check(self, code, connections):
         experiment = Inspector(self.results).load(code)
-        # those that have results
-        self.assertEqual(sorted(experiment.measures(1).index), sorted(connections))
+        self.assertEqual(sorted(experiment.connections), sorted(connections))
         self.assertTrue(experiment.errors().empty, experiment.errors())
         self.assertTrue(experiment.warnings().empty, experiment.warnings())
         for query, num_run in NUM_RUN.items():
@@ -92,8 +91,15 @@ class CommandSQLiteTest(unittest.TestCase):
         self.assertIn("Error: Unknown connection 'X'", process.stderr)
 
     def test_parallel_processes(self):
-        # the streams are daemonic processes, they cannot start processes of their own for reconnects
+        """The workload reconnects for each query, so each stream starts processes of its own."""
+        self.assertIs(QUERIES['connectionmanagement']['singleConnection'], False)
+        self.parallel_processes()
+
+    def test_parallel_processes_with_a_single_connection(self):
         self.write('queries.config', {**QUERIES, 'connectionmanagement': {'timeout': 60}})
+        self.parallel_processes()
+
+    def parallel_processes(self):
         self.command('run', '-f', self.config, '-b', '-e', '77', '-p', '2', '--parallel-processes', '-s', '1234',
                      '--evaluation', 'yes')
         self.assertEqual(os.listdir(self.results), ['77'])

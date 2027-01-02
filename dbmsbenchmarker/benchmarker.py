@@ -30,6 +30,7 @@ import sys
 import math
 from collections import Counter
 import multiprocessing as mp
+from concurrent.futures import ProcessPoolExecutor
 from timeit import default_timer
 import random
 from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, formats, resultsets
@@ -2910,6 +2911,15 @@ def claim_subfolder(args):
     return args.subfolder+'-'+str(client), rename_connection, rename_alias
 
 
+def run_stream(options):
+    """
+    Runs one of several streams in a process of its own.
+
+    :param options: Dict of the command line options
+    """
+    run_cli(options)
+
+
 def run_parallel_processes(args, bBatch, output):
     """
     Runs every connection by -p independent processes (streams) at the same time, in subfolders of a new result
@@ -2953,12 +2963,13 @@ def run_parallel_processes(args, bBatch, output):
         # the streams start together, a few seconds from now
         start_time = utc_now() + datetime.timedelta(seconds=max(5, numProcesses))
         command_args['start_time'] = start_time.strftime('%Y-%m-%d %H:%M:%S')
-        pool_args = [(dict(command_args, stream_id=i+1),) for i in range(numProcesses)]
-        with mp.Pool(processes=numProcesses, initializer=init_worker_logging, initargs=(worker_logging_level(),)) as pool:
-            multiple_results = pool.starmap_async(run_cli, pool_args)
-            multiple_results.get()
-            pool.close()
-            pool.join()
+        stream_args = [dict(command_args, stream_id=i+1) for i in range(numProcesses)]
+        # not mp.Pool: its processes are daemonic, so a stream could not start the processes that run its queries
+        # without a single connection
+        with ProcessPoolExecutor(max_workers=numProcesses, initializer=init_worker_logging,
+                                 initargs=(worker_logging_level(),)) as pool:
+            # list() raises the exception of a stream, if there is one
+            list(pool.map(run_stream, stream_args))
     problems = tools.merge_partial_results(result_folder+"/", code, quiet=output.none)
     if problems:
         logger.error(f"{len(problems)} problem(s) when merging the result folder {code}")
