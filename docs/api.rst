@@ -23,7 +23,8 @@ Only the following is public:
 Everything else is internal and may change at any time: all other modules, classes and functions, also those with
 a docstring, and all names that begin with an underscore.
 
-From version 1.0, what is public stays compatible in all versions 1.x.
+From version 1.0, what is public stays compatible in all versions 1.x. Changed numbers are named in the release notes, see
+`Versions and releases <CONTRIBUTING.html#versions-and-releases>`__.
 
 The former classes ``inspector.inspector`` and ``benchmarker.benchmarker`` still work, but they will be removed in
 version 1.0. The `migration guide <Migration.html>`__ lists what replaces them.
