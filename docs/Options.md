@@ -155,6 +155,9 @@ A Parquet file of result sets holds one row per row of a result set: the column 
 Its schema metadata `dbmsbenchmarker` (JSON) has the titles per run (`null` for a run without result set) and the numbers of the columns stored as text: a column of mixed or nested types is stored as text, the others keep their type.
 `dbmsbenchmarker.resultsets.read_result_sets()` reads such a file as a list per run, the titles first.
 
+Reading does not change a result folder: the inspector, the dashboard and the mode `read` write no files.
+The mode `read` writes the evaluation if `-e yes` or `-e basic` asks for it, and uses the config files of the result folder, unless `-f` or `-cf` names others.
+
 
 ### Config Folder
 
@@ -598,7 +601,7 @@ Both elements of each pair will be different from eachother.
 Each time the benchmark for this query is done, the same 10 pairs are used.
 
 `defaultParameters` can be used to set parameters that hold for the complete workload. They are filled in only for queries that have a `parameter` of their own.
-A Python program can also assign a dict to `dbmsbenchmarker.parameter.defaultParameters` before it loads an experiment; its values win over those of the file and are stored in the result folder.
+A Python program can also assign a dict to `dbmsbenchmarker.parameter.defaultParameters` before it loads an experiment; its values win over those of the file. They are stored in the result folder if the program runs the benchmark, not if it only reads the experiment.
 
 ### Query List
 

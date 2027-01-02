@@ -229,17 +229,20 @@ class inspector():
                 finally:
                     pass
         return pd.DataFrame(workload_preview).T
-    def load_experiment(self, code, anonymize=None, load=True, silent=True):
+    def load_experiment(self, code, anonymize=None, load=True, silent=True, store=False):
         """
         Loads an experiment; the other methods refer to it.
 
         Computes the timers ``run`` and ``session`` and reads (or, with ``load=False``, computes) the evaluation. The
         measured times are read from the Parquet file of the evaluation, or if it has none, from the CSV files.
+        Nothing is written to the result folder, unless ``store`` asks for it.
 
         :param code: Code of the experiment, the name of its result folder
         :param anonymize: Show anonymized names of the connections; None keeps the setting of the constructor
         :param load: Read evaluation.json instead of computing the evaluation
         :param silent: Print no progress
+        :param store: With ``load=False``, also write the evaluation to the result folder (evaluation.json and the
+            Parquet files), instead of only keeping it in memory
         """
         if anonymize is not None:
             self.anonymize = anonymize
@@ -253,7 +256,7 @@ class inspector():
         self.benchmarks.computeTimerRun()
         self.benchmarks.computeTimerSession()
         if not load:
-            self.e = evaluator.evaluator(self.benchmarks, load=False, force=True, silent=silent)
+            self.e = evaluator.evaluator(self.benchmarks, load=False, force=True, silent=silent, store=store)
         self.workload = copy.deepcopy(self.e.evaluation['general'])
         # remove metrics
         if 'loadingmetrics' in self.workload:

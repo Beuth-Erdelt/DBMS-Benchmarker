@@ -266,6 +266,8 @@ class ParallelProcessesTest(FolderTest):
         self.assertEqual([args[0][0]['connection'] for _, _, args in FakePool.calls], ['B'])
         self.assertIs(result, experiments)
         self.assertEqual(created.call_args.kwargs['code'], '1700000000')
+        # the merged connections, not a connections.config of the working directory
+        experiments.getConfig.assert_called_once_with(experiments.path)
         experiments.readBenchmarks.assert_called_once_with()
         evaluation.assert_called_once_with(experiments, show_query_statistics=True)
 

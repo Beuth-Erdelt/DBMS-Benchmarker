@@ -84,7 +84,7 @@ class FakeMetrics:
     """monitor.metrics with two hardware metrics and a frame per component."""
     calls = []
 
-    def __init__(self, benchmarker):
+    def __init__(self, benchmarker, store):
         pass
 
     def computeAverages(self):
@@ -106,6 +106,7 @@ def make_evaluator(connectiondata, hardware=False, skip=False):
     e = object.__new__(evaluator.evaluator)
     e.benchmarker = benchmarker
     e.skip_component_metrics = skip
+    e.store = True
     return e
 
 

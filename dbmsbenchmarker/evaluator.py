@@ -183,9 +183,10 @@ class evaluator():
         loader, benchmarker, data generator); only the evaluation notebooks use them
     :param basic: Leave out what can be computed from the rest: the statistics per timer. Hardware metrics
         per query are only in evaluation_hardware.parquet then
+    :param store: Write the computed evaluation to the result folder; False only keeps it in the object
     """
     evaluation = {}
-    def __init__(self, benchmarker, load=False, force=False, silent=False, skip_component_metrics=False, basic=False):
+    def __init__(self, benchmarker, load=False, force=False, silent=False, skip_component_metrics=False, basic=False, store=True):
         """
         Construct a new 'evaluator' object.
 
@@ -197,11 +198,13 @@ class evaluator():
             skipping them avoids the per-connection recomputation (and its "We already have the metrics..."
             output) for callers that don't need them.
         :param basic: Reduced evaluation (``-e basic``), see generate()
+        :param store: Write evaluation.json and the Parquet files
         :return: returns nothing
         """
         self.benchmarker = benchmarker
         self.skip_component_metrics = skip_component_metrics
         self.basic = basic
+        self.store = store
         if force:
             evaluator.evaluation = {}
         # force: another thread may have loaded its evaluation meanwhile
@@ -209,9 +212,13 @@ class evaluator():
             if load:
                 self.load(silent)
             else:
-                evaluator.evaluation = self.generate()
+                evaluation = self.generate()
                 # force to use stored format
-                self.load(silent)
+                if self.store:
+                    self.load(silent)
+                else:
+                    self.evaluation = json.loads(evaluation_to_json(evaluation))
+                    evaluator.evaluation = self.evaluation
         else:
             self.evaluation = evaluator.evaluation
     def get_evaluation(self):
@@ -225,7 +232,7 @@ class evaluator():
         """
         Computes the evaluation of the experiment and writes it to evaluation.json. The measured times, and the hardware
         metrics per query if there are any, are also written to Parquet files, see evaluationfiles. The inspector reads
-        them; ``general.files`` names them.
+        them; ``general.files`` names them. Without ``store``, nothing is written and ``general.files`` is empty.
 
         The evaluation holds ``general`` (workload, connection management, monitoring metrics of the components),
         ``dbms`` (per connection: properties, host system, times, prices, hardware averages, metrics over all
@@ -257,14 +264,13 @@ class evaluator():
             if c in evaluation['dbms']:
                 evaluation['dbms'][c]['metrics'] = metrics
         evaluation['general']['results'] = {}
-        evaluation['general']['files'] = self.write_parquet_files(evaluation['query'])
+        evaluation['general']['files'] = self.write_parquet_files(evaluation['query']) if self.store else []
         list_nonserializable = find_non_serializable(evaluation)
         if len(list_nonserializable) > 0:
             logger.error(f"Non serializable evaluation: {list_nonserializable}")
-        filename = self.benchmarker.path+'/evaluation.json'
-        with open(filename, 'w') as f:
-            # NaN is not valid JSON (JSON.parse, jq): a missing value is written as null
-            json.dump(finite_or_none(evaluation), f, allow_nan=False)
+        if self.store:
+            with open(self.benchmarker.path+'/evaluation.json', 'w') as f:
+                f.write(evaluation_to_json(evaluation))
         return evaluation
     def write_parquet_files(self, queries):
         """
@@ -387,7 +393,7 @@ class evaluator():
         hardwaremetrics = {}
         for part in COMPONENT_METRICS:
             general[part] = {}
-        metricsReporter = monitor.metrics(self.benchmarker)
+        metricsReporter = monitor.metrics(self.benchmarker, store=self.store)
         hardwareAverages = metricsReporter.computeAverages()
         if c not in hardwareAverages:
             return hardwaremetrics
@@ -479,7 +485,7 @@ class evaluator():
         :param i: Number of the query, starting at 1
         :return: Dict, metric to dict of connections; a metric without files is empty
         """
-        metricsReporter = monitor.metrics(self.benchmarker)
+        metricsReporter = monitor.metrics(self.benchmarker, store=self.store)
         return {m: metricsReporter.dfHardwareMetrics(i, m).to_dict(orient='index') for m in monitor.metrics.metrics}
     def timer_section(self, i, timer):
         """
@@ -565,6 +571,14 @@ class evaluator():
                 print('  ' * indent + str(key))
                 self.structure(value, indent+1)
 
+def evaluation_to_json(evaluation):
+    """
+    The text of evaluation.json. NaN is not valid JSON (JSON.parse, jq): a missing value is written as null.
+
+    :param evaluation: Dict of the evaluation
+    :return: JSON
+    """
+    return json.dumps(finite_or_none(evaluation), allow_nan=False)
 def finite_or_none(obj):
     """
     A copy of obj in which every float that is NaN or infinite is None, in dicts, lists and tuples (as lists).
