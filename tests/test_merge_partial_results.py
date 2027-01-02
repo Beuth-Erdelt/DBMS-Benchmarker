@@ -122,6 +122,35 @@ class MergePartialResultsTest(unittest.TestCase):
         self.assertEqual(self.protocol['ordering'], {c: [1, 2] for c in CONNECTIONS})
 
 
+class RenamedConnectionsTest(unittest.TestCase):
+    """Clients with a fixed connection A, renamed to A-1 and A-2, keep all connections in their config (issue #403)."""
+
+    def merged(self, with_results):
+        with tempfile.TemporaryDirectory() as base:
+            base = base.replace('\\', '/') + '/'
+            for name in with_results:
+                sub = f'{base}{CODE}/{name}'
+                os.makedirs(sub)
+                connections = [{'name': name, 'orig_name': 'A'} if name != 'A' else {'name': 'A'}, {'name': 'B'}]
+                write(f'{sub}/connections.config', json.dumps(connections))
+                write(f'{sub}/queries.config', json.dumps({'queries': [{'query': 'q1'}]}))
+                query = {**query_protocol(), 'errors': {name: ''}}
+                write(f'{sub}/protocol.json', json.dumps({'query': {'1': query},
+                                                                 'total': {c: {} for c in ('A', 'B', name)}}))
+            tools.merge_partial_results(base, CODE, quiet=True)
+            with open(f'{base}{CODE}/connections.config') as file:
+                names = [c['name'] for c in tools.parse_config(file.read())]
+            self.assertEqual(sorted(resultsets.read_protocol(base + CODE)['total']), sorted(names))
+            return names
+
+    def test_original_connection(self):
+        # B was never run, as in an experiment that is limited to A
+        self.assertEqual(self.merged(['A-1', 'A-2']), ['A-1', 'B', 'A-2'])
+
+    def test_original_connection_with_results(self):
+        self.assertEqual(self.merged(['A', 'A-1']), ['A', 'B', 'A-1'])
+
+
 class MergeGapsTest(unittest.TestCase):
     """The gaps in the monitoring of the subfolders are recorded in the result folder."""
 

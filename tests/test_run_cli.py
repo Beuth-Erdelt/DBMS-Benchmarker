@@ -202,11 +202,11 @@ class SimpleCalls:
 
 
 class FakePool:
-    """mp.Pool that runs nothing and records the arguments of the processes."""
+    """ProcessPoolExecutor that runs nothing and records the arguments of the processes."""
     calls = []
 
-    def __init__(self, processes, initializer=None, initargs=()):
-        self.processes = processes
+    def __init__(self, max_workers, initializer=None, initargs=()):
+        self.max_workers = max_workers
 
     def __enter__(self):
         return self
@@ -214,15 +214,9 @@ class FakePool:
     def __exit__(self, *exc):
         return False
 
-    def starmap_async(self, function, args):
-        FakePool.calls.append((self.processes, function, args))
-        return mock.Mock(get=mock.Mock(return_value=[]))
-
-    def close(self):
-        pass
-
-    def join(self):
-        pass
+    def map(self, function, options_of_streams):
+        FakePool.calls.append((self.max_workers, function, options_of_streams))
+        return []
 
 
 class ParallelProcessesTest(FolderTest):
@@ -230,7 +224,7 @@ class ParallelProcessesTest(FolderTest):
     def run_parallel(self, **kwargs):
         FakePool.calls = []
         experiments = mock.Mock()
-        with mock.patch.object(benchmarker.mp, 'Pool', FakePool), \
+        with mock.patch.object(benchmarker, 'ProcessPoolExecutor', FakePool), \
                 mock.patch.object(benchmarker.tools, 'merge_partial_results', return_value=['broken']) as merge, \
                 mock.patch.object(benchmarker, 'benchmarker', return_value=experiments) as created, \
                 mock.patch.object(benchmarker, 'run_evaluation') as evaluation, \
@@ -247,10 +241,9 @@ class ParallelProcessesTest(FolderTest):
         self.assertIn('Start 3 independent processes', printed)
         self.assertTrue(os.path.isfile(self.folder + '/1700000000/queries.config'))
         # one pool per connection, its processes are the streams
-        self.assertEqual([args[0][0]['connection'] for _, _, args in FakePool.calls], ['A', 'B'])
-        processes, function, args = FakePool.calls[0]
-        self.assertEqual((processes, function), (3, benchmarker.run_cli))
-        streams = [a[0] for a in args]
+        self.assertEqual([streams[0]['connection'] for _, _, streams in FakePool.calls], ['A', 'B'])
+        processes, function, streams = FakePool.calls[0]
+        self.assertEqual((processes, function), (3, benchmarker.run_stream))
         self.assertEqual([s['stream_id'] for s in streams], [1, 2, 3])
         first = streams[0]
         self.assertEqual((first['parallel_processes'], first['numProcesses'], first['numStreams'], first['subfolder'],
@@ -264,7 +257,7 @@ class ParallelProcessesTest(FolderTest):
 
     def test_one_connection_and_evaluation(self):
         result, _, _, created, evaluation, _, experiments = self.run_parallel(connection='B', generate_evaluation='yes')
-        self.assertEqual([args[0][0]['connection'] for _, _, args in FakePool.calls], ['B'])
+        self.assertEqual([streams[0]['connection'] for _, _, streams in FakePool.calls], ['B'])
         self.assertIs(result, experiments)
         self.assertEqual(created.call_args.kwargs['code'], '1700000000')
         # the merged connections, not a connections.config of the working directory

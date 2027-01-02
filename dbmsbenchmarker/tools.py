@@ -2002,7 +2002,8 @@ def merge_partial_results(result_path, code, quiet=False):
     """
     Merges the subfolders of a result folder, one per connection (as Bexhoma's benchmarker pods write them).
 
-    Writes into the result folder: ``connections.config`` (each connection once), ``queries.config`` (only if missing),
+    Writes into the result folder: ``connections.config`` (each connection once, without :func:`unused_originals`),
+    ``queries.config`` (only if missing),
     ``protocol.json`` (the protocols of the subfolders, in natural order of their names; for plain values the last
     subfolder wins), the timer files and the monitoring metrics. The result sets of the connections are compared
     with those of the first one; a difference becomes a warning of the query, and the differing result sets are kept.
@@ -2024,6 +2025,8 @@ def merge_partial_results(result_path, code, quiet=False):
     for connection in list_connections:
         protocols.append(resultsets.read_protocol(f'{folder}/{connection}'))
     connection_config = merge_connection_configs(folder, list_connections, problems)
+    unused = unused_originals(connection_config, protocols)
+    connection_config = [c for c in connection_config if c['name'] not in unused]
     if not quiet:
         for connection in connection_config:
             logger.info(f"Merged connection: {connection['name']}")
@@ -2031,6 +2034,7 @@ def merge_partial_results(result_path, code, quiet=False):
     if not quiet:
         logger.info("Merge protocols")
     protocol = merge_protocols(list_connections, protocols)
+    protocol['total'] = {name: total for name, total in protocol['total'].items() if name not in unused}
     files = resultsets.ProtocolFiles()
     resultsets.write_protocol(protocol, folder, files)
     if not quiet:
@@ -2096,6 +2100,20 @@ def merge_connection_configs(folder, list_connections, problems):
                 connection_config.append(c)
                 connection_names.append(c['name'])
     return connection_config
+
+
+def unused_originals(connection_config, protocols):
+    """
+    Connections that were renamed in the subfolders (``orig_name``) and have no results under their original name.
+    They are only there because a client with a fixed connection keeps the other connections as they are.
+
+    :param connection_config: Connection data of all subfolders
+    :param protocols: Protocols of the subfolders
+    :return: Set of names
+    """
+    renamed = {c['orig_name'] for c in connection_config if c.get('orig_name', c['name']) != c['name']}
+    with_results = {name for protocol in protocols for query in protocol['query'].values() for name in query['errors']}
+    return renamed-with_results
 
 
 def merge_protocols(list_connections, protocols):
