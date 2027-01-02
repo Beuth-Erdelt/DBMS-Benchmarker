@@ -30,7 +30,8 @@ from test_pipeline_sqlite import CODE, evaluate_result_folder  # noqa: E402
 from dash.exceptions import PreventUpdate  # noqa: E402
 from plotly.utils import PlotlyJSONEncoder  # noqa: E402
 
-from dbmsbenchmarker import inspector  # noqa: E402
+from dbmsbenchmarker import Inspector  # noqa: E402
+from dbmsbenchmarker.exceptions import ArgumentError  # noqa: E402
 from dbmsbenchmarker.scripts import dashboardcli as d  # noqa: E402
 
 ZIP = os.path.join(REPO, 'tests', 'validations', 'sqlite_pipeline.zip')
@@ -63,16 +64,16 @@ class DashboardTestCase(unittest.TestCase):
         if failed:
             raise AssertionError(f'evaluating the result folder failed: {failed}')
         with contextlib.redirect_stdout(io.StringIO()):
-            cls.evaluate = inspector.inspector(cls.results)
-            cls.preview = cls.evaluate.get_experiments_preview()
+            cls.evaluate = Inspector(cls.results)
+            cls.preview = cls.evaluate.overview()
         cls.patches = [mock.patch.object(d, 'evaluate', cls.evaluate, create=True),
                        mock.patch.object(d, 'preview', cls.preview, create=True)]
         for patch in cls.patches:
             patch.start()
         d.loaded_experiments.clear()
         cls.e = d.load_experiment(CODE)
-        cls.connections = cls.e.get_experiment_list_connections()
-        cls.queries = cls.e.get_experiment_list_queries()
+        cls.connections = sorted(cls.e.connections)
+        cls.queries = list(cls.e.queries)
 
     @classmethod
     def tearDownClass(cls):
@@ -89,7 +90,7 @@ class DashboardTestCase(unittest.TestCase):
 class HelpersTest(DashboardTestCase):
 
     def test_load_experiment_keeps_the_loaded_one(self):
-        with mock.patch.object(inspector.inspector, 'load_experiment') as load:
+        with mock.patch.object(Inspector, 'load') as load:
             self.assertIs(d.load_experiment(CODE), self.e)
         load.assert_not_called()
         for code in [None, -1]:  # nothing selected yet
@@ -114,6 +115,13 @@ class HelpersTest(DashboardTestCase):
         colors, legend, by_connection = d.get_connection_colors(None, [], self.e, inc_lists=True)
         self.assertIsNone(legend)
         self.assertIsNone(by_connection)
+
+    def test_connections_without_the_property(self):
+        """A connection without the property has a color, too."""
+        with mock.patch.dict(self.e.connections[self.connections[1]], hostsystem={'node': 'worker'}):
+            self.assertEqual(d.get_connections_by_filter('Node', self.e)['worker'], self.connections[1:2])
+            self.assertEqual(d.get_connections_by_filter('Node', self.e)[''], self.connections[:1] + self.connections[2:])
+            self.assertEqual(sorted(d.get_connection_colors('Node', [], self.e)), self.connections)
 
     def test_sort_df_by_list(self):
         df = pd.DataFrame({'v': [1, 2, 3]}, index=['b', 'c', 'a'])
@@ -161,10 +169,10 @@ class SeveralExperimentsTest(TwoExperimentsTestCase):
     def test_experiments_are_independent(self):
         self.copy_experiment(2)
         first = d.load_experiment(CODE)
-        expected = first.get_timer(1, 'run')
+        expected = first.measures(1)
         other = d.load_experiment(self.OTHER)
-        pd.testing.assert_frame_equal(first.get_timer(1, 'run'), expected)
-        pd.testing.assert_frame_equal(other.get_timer(1, 'run'), expected * 2)
+        pd.testing.assert_frame_equal(first.measures(1), expected)
+        pd.testing.assert_frame_equal(other.measures(1), expected * 2)
         self.assertIs(d.load_experiment(CODE), first)
 
     def test_evaluated_again(self):
@@ -173,7 +181,7 @@ class SeveralExperimentsTest(TwoExperimentsTestCase):
         self.copy_experiment(1000)
         after = d.load_experiment(self.OTHER)
         self.assertIsNot(after, before)
-        self.assertGreater(after.get_timer(1, 'run').iloc[0, 0], before.get_timer(1, 'run').iloc[0, 0])
+        self.assertGreater(after.measures(1).iloc[0, 0], before.measures(1).iloc[0, 0])
 
     def test_limit_of_loaded_experiments(self):
         self.copy_experiment(2)
@@ -220,16 +228,29 @@ class AnonymizedTest(TwoExperimentsTestCase):
 
     def test_names_do_not_depend_on_other_experiments(self):
         first = d.load_experiment(CODE)
-        before = first.anonymize_dbms(list(self.connections))
+        before = d.names_to_show(first, self.connections)
         self.assertEqual(sorted(before), self.names)
         other = d.load_experiment(self.OTHER)
-        self.assertEqual(sorted(other.anonymize_dbms(list(self.connections))), self.names)
+        self.assertEqual(sorted(d.names_to_show(other, self.connections)), self.names)
         # another experiment of the process gives the same connections other names
         with mock.patch.object(d.tools.dbms, 'anonymizer', dict.fromkeys(self.connections, 'wrong')):
-            self.assertEqual(first.anonymize_dbms(list(self.connections)), before)
-            for table in [first.get_total_times(), first.get_total_errors(), first.get_total_lat()]:
-                self.assertEqual(sorted(table.index), self.names)
-            self.assertEqual(list(first.get_total_errors(dbms_filter=self.connections[:1]).index), before[:1])
+            self.assertEqual(d.names_to_show(first, self.connections), before)
+            for preset in ['heatmap_errors', 'heatmap_total_time']:
+                _, df = self.graph(graph_type='Preset', preset=preset).render(CODE, 'session', 0)
+                self.assertEqual(list(df.index), self.names)
+
+    def test_browser_gets_no_real_names(self):
+        _, data = d.render_connection_table(CODE, 'session')
+        self.assertEqual(data, [{'connection': name, 'id': name} for name in self.names])
+        _, df = self.graph(graph_type='Preset', preset='heatmap_total_time', connection_ids=self.names[1:2]).render(
+            CODE, 'session', 0)
+        self.assertEqual(list(df.index), self.names[1:2])
+
+    def test_favorite_with_real_names(self):
+        """A favorite saved without anonymization, or by an earlier version, still selects its connections."""
+        _, df = self.graph(graph_type='Preset', preset='heatmap_total_time', connection_ids=self.connections[:1]).render(
+            CODE, 'session', 0)
+        self.assertEqual(list(df.index), d.names_to_show(d.load_experiment(CODE), self.connections[:1]))
 
     def test_alias_ignores_case_and_is_unique(self):
         path = f'{self.results}/{self.OTHER}/connections.config'
@@ -238,17 +259,17 @@ class AnonymizedTest(TwoExperimentsTestCase):
         for connection in connections:
             connection.update(alias='DBMS X', docker=connection['name'].upper(), docker_alias='Row-Store')
         self.write(path, d.tools.config_to_text(connections))
-        names = d.load_experiment(self.OTHER).anonymize_dbms(list(self.connections))
+        names = d.names_to_show(d.load_experiment(self.OTHER), self.connections)
         self.assertIn('Row-Store', names)
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue(all(name.startswith('Row-Store') for name in names))
 
     def test_docker_images(self):
         e = d.load_experiment(CODE)
-        images = {f'postgres:{i}': [c] for i, c in enumerate(self.connections)}
-        with mock.patch.object(e, 'get_experiment_list_connections_by_parameter', return_value=images):
+        images = {f'postgres:{i}': [c] for i, c in enumerate(self.names)}
+        with mock.patch.object(e, 'group_connections', return_value=images):
             for alias in ['Row-Store', None]:
-                aliases = [mock.patch.dict(e.benchmarks.dbms[c].connectiondata, docker_alias=alias) for c in self.connections]
+                aliases = [mock.patch.dict(e.connection_config(c), docker_alias=alias) for c in self.names]
                 with self.subTest(alias=alias), contextlib.ExitStack() as stack:
                     for patch in aliases:
                         stack.enter_context(patch)
@@ -260,8 +281,8 @@ class AnonymizedTest(TwoExperimentsTestCase):
 
     def test_info_windows(self):
         e = d.load_experiment(CODE)
-        dockers = {c.connectiondata.get('docker') for c in e.benchmarks.dbms.values()} - {None, ''}
-        cells = [('btn_connection_info.n_clicks', None, {'row_id': c}) for c in self.connections]
+        dockers = {config.get('docker') for config in e.connection_config().values()} - {None, ''}
+        cells = [('btn_connection_info.n_clicks', None, {'row_id': c}) for c in self.names]
         cells += [('btn_query_info.n_clicks', {'row_id': q}, None) for q in self.queries]
         cells += [('btn_experiment_info.n_clicks', None, None)]
         for prop_id, query_cell, connection_cell in cells:
@@ -272,7 +293,7 @@ class AnonymizedTest(TwoExperimentsTestCase):
                     self.assertNotIn(name.lower(), text)
         properties = {'version': '16.3', 'docker': self.connections[0].upper(), 'nested': [{'args': ['-c'], 'number': 3}]}
         self.assertEqual(d.anonymize_info(e, properties),
-                         {'version': d.HIDDEN_TEXT, 'docker': e.anonymize_dbms(self.connections[0]),
+                         {'version': d.HIDDEN_TEXT, 'docker': d.names_to_show(e, self.connections[:1])[0],
                           'nested': [{'args': d.HIDDEN_TEXT, 'number': 3}]})
         d.read_result_folder(self.results)
         self.assertIs(d.anonymize_info(d.load_experiment(CODE), properties), properties)
@@ -393,6 +414,35 @@ class GraphTest(DashboardTestCase):
                                            order='total descending'))
         self.assertEqual(widget.figure.layout.xaxis.categoryorder, 'total descending')
 
+    def test_total_time_of_selected_connections(self):
+        """A query is shown if the selected connections ran it, whatever happened to the others."""
+        everything = list(self.e.total_times().columns)
+        times = next(t for t in self.e._benchmarks.timers if t.name == 'execution').times[0]
+        with mock.patch.dict(times, {self.connections[0]: []}):
+            for ids, expected in [([], everything[1:]), (self.connections[1:], everything)]:
+                with self.subTest(connection_ids=ids):
+                    _, df = self.render(self.graph(graph_type='Preset', preset='heatmap_total_time', connection_ids=ids))
+                    self.assertEqual(list(df.columns), expected)
+
+    def test_runs_are_counted_from_1(self):
+        _, df = self.render(self.graph(graph_type='Bar Chart', type='timer', name='run', query_id=1))
+        self.assertEqual(list(df.columns), list(range(1, len(df.columns) + 1)))
+
+    def test_messages(self):
+        messages = pd.DataFrame([(1, self.connections[0], 'broken')], columns=['query', 'connection', 'message'])
+        for preset, method in [('heatmap_errors', 'errors'), ('heatmap_warnings', 'warnings')]:
+            with self.subTest(preset=preset), mock.patch.object(self.e, method, return_value=messages):
+                for query_id in [None, 1, 2]:
+                    widget, df = self.render(self.graph(graph_type='Preset', preset=preset, xaxis='Query', query_id=query_id))
+                    self.assertEqual(int(df.to_numpy().sum()), 0 if query_id == 2 else 1)
+                    texts = [text for row in widget.figure.data[0].text for text in row if text]
+                    self.assertEqual(texts, [] if query_id == 2 else ['broken'])
+
+    def test_unknown_connection(self):
+        with self.assertRaises(ArgumentError):
+            self.graph(graph_type='Bar Chart', type='timer', name='run', query_aggregate='Mean',
+                       connection_ids=['other']).render(CODE, 'session', 0)
+
     def test_nothing_to_render(self):
         for settings in [dict(), dict(graph_type='Preset'), dict(graph_type='Bar Chart', type='timer'),
                          dict(graph_type='Bar Chart', type='timer', name='run'),
@@ -431,7 +481,7 @@ class MonitoringStreamTest(DashboardTestCase):
         d.read_result_folder(self.results, anonymize=anonymize)
         e = d.load_experiment(CODE)
         for name in self.connections:
-            data = e.benchmarks.dbms[name].connectiondata
+            data = e.connection_config(*d.names_to_show(e, [name]))
             data['monitoring'] = {'prometheus_url': 'x', 'metrics': self.METRICS}
             data.pop('orig_name', None)
             if shared:
@@ -496,7 +546,7 @@ class MonitoringStreamTest(DashboardTestCase):
             with self.subTest(selected=selected):
                 self.assertEqual(list(self.stream(connection_ids=selected)[1].columns), ['origin'])
         e = self.start(anonymize=True, shared=True)
-        first = e.anonymize_dbms(self.connections[0])
+        first = d.list_connections(e)[0]
         fig, df = self.stream()
         self.assertEqual(list(df.columns), [f'{first} (+{len(self.connections) - 1})'])
         self.assertEqual(fig.data[0].name, df.columns[0])
@@ -540,7 +590,7 @@ class MonitoringStreamTest(DashboardTestCase):
         self.assertTrue(self.stream(metric='cache_hits')[1].empty)
         self.assertTrue(self.stream(component='tikvbenchmarking')[1].empty)
         fig, df = self.stream()
-        self.assertEqual(list(df.columns), e.anonymize_dbms(self.connections[:2]))
+        self.assertEqual(list(df.columns), d.names_to_show(e, self.connections[:2]))
         text = json.dumps(fig, cls=PlotlyJSONEncoder)
         for name in self.connections:
             self.assertNotIn(name, text)
@@ -580,7 +630,7 @@ class ExperimentSelectionTest(DashboardTestCase):
 
     def test_workflow_name(self):
         self.assertEqual(d.show_workflow_name(CODE, 'session'),
-                         self.e.get_experiment_workload_properties().get('name', ''))
+                         self.e.workload['name'])
 
 
 class FilterMenuTest(DashboardTestCase):
@@ -884,7 +934,7 @@ class HybridTest(DashboardTestCase):
                 _, content, _ = self.modal('btn_query_info.n_clicks', query_cell={'row_id': num_query})
                 self.assertEqual(len(content), 5)
         _, content, _ = self.modal('btn_experiment_info.n_clicks')
-        self.assertEqual(len(content), 3)
+        self.assertEqual(len(content), 2)
         for prop_id, code in [('btn_connection_info.n_clicks', CODE), ('btn_query_info.n_clicks', CODE),
                               ('btn_experiment_info.n_clicks', None), ('info_modal.n_clicks', CODE)]:
             with self.subTest(prop=prop_id), self.assertRaises(PreventUpdate):

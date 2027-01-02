@@ -203,8 +203,8 @@ class DashboardTest(ReadingTestCase):
                     mock.patch.object(dashboardcli, 'preview', None, create=True):
                 dashboardcli.loaded_experiments.clear()
                 self.assert_writes([], dashboardcli.read_result_folder, self.results)
-                evaluate = self.assert_writes([], dashboardcli.load_experiment, CODE)
-                self.assertEqual(evaluate.get_experiment_list_connections(), PODS)
+                experiment = self.assert_writes([], dashboardcli.load_experiment, CODE)
+                self.assertEqual(sorted(experiment.connections), PODS)
                 dashboardcli.loaded_experiments.clear()
 
 

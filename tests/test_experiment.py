@@ -497,6 +497,7 @@ class ExperimentTest(ExperimentTestCase):
         np.testing.assert_allclose(experiment.total_times('sum').sum(), 1)
         np.testing.assert_allclose(experiment.total_times('mean').mean(), 1)
         np.testing.assert_allclose(experiment.total_times('min').min(), 1)
+        pd.testing.assert_frame_equal(experiment.total_times(connections=PODS[:1]), experiment.total_times().loc[PODS[:1]])
         np.testing.assert_allclose(experiment.result_set_sizes('min').min().dropna(), 1)
 
     def test_statistics_without_factor(self):

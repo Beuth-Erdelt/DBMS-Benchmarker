@@ -30,14 +30,16 @@ except ImportError as e:
     raise SystemExit(f'The dashboard needs the extra "dashboard": pip install "dbmsbenchmarker[dashboard]" ({e})') from e
 import pandas as pd
 
-from dbmsbenchmarker import evaluator, inspector, monitor, tools
+from dbmsbenchmarker import evaluator, monitor, tools
 from dbmsbenchmarker import layout
+from dbmsbenchmarker.benchmarker import message_flags
+from dbmsbenchmarker.experiment import Experiment, Inspector
 
 import argparse
 import json
+import sys
 import threading
 import time
-import copy
 from collections import OrderedDict
 from os import stat
 from os.path import join
@@ -59,7 +61,7 @@ app = dash.Dash(__name__, external_stylesheets=external_stylesheets, suppress_ca
 
 #: number of experiments kept in memory, for all browser sessions together
 MAX_LOADED_EXPERIMENTS = 5
-#: code of an experiment to (state of its files, inspector), the one used last at the end
+#: code of an experiment to (state of its files, experiment), the one used last at the end
 loaded_experiments = OrderedDict()
 #: the callbacks run in threads
 loaded_experiments_lock = threading.RLock()
@@ -74,21 +76,20 @@ def read_result_folder(result_path: str, anonymize: bool = False):
     :param anonymize: Show anonymized names of the connections
     """
     global preview, evaluate  # noqa: PLW0603
-    e = inspector.inspector(result_path, anonymize=anonymize)
-    new_preview = e.get_experiments_preview()
+    inspector = Inspector(result_path, anonymize=anonymize)
+    new_preview = inspector.overview()
     with loaded_experiments_lock:
-        evaluate, preview = e, new_preview
+        evaluate, preview = inspector, new_preview
         loaded_experiments.clear()
 
 
-def load_experiment(code: str) -> inspector.inspector:
+def load_experiment(code: str) -> Experiment:
     """
-    The inspector of the experiment with the given code. Each experiment has its own inspector, so browser sessions
-    can look at different experiments. The last MAX_LOADED_EXPERIMENTS ones are kept; an experiment that was evaluated
-    again since then is read again.
+    The experiment with the given code. Browser sessions can look at different experiments. The last
+    MAX_LOADED_EXPERIMENTS ones are kept; an experiment that was evaluated again since then is read again.
 
     :param code: Code of the experiment; None or -1 if none is selected yet, then the callback stops
-    :return: Inspector with the desired experiment loaded
+    :return: Experiment
     """
     if code in (None, -1):
         raise PreventUpdate
@@ -98,8 +99,7 @@ def load_experiment(code: str) -> inspector.inspector:
         if code in loaded_experiments and loaded_experiments[code][0] == state:
             loaded_experiments.move_to_end(code)
             return loaded_experiments[code][1]
-        e = inspector.inspector(evaluate.result_path, anonymize=evaluate.anonymize)
-        e.load_experiment(code)
+        e = evaluate.load(code)
         loaded_experiments[code] = (state, e)
         loaded_experiments.move_to_end(code)
         while len(loaded_experiments) > MAX_LOADED_EXPERIMENTS:
@@ -107,28 +107,39 @@ def load_experiment(code: str) -> inspector.inspector:
         return e
 
 
+def list_connections(e: Experiment) -> list:
+    """Names of the connections in the order the dashboard shows them."""
+    return sorted(e.connections)
+
+
+def names_to_show(e: Experiment, connections: list) -> list:
+    """
+    Names of connections, as a stored dashboard or favorite holds them, as the experiment shows them: real names are
+    replaced if the experiment is anonymized.
+    """
+    return [c if c in e.connections else e._names.get(c, c) for c in connections]
+
+
 #: entries of connections and queries that tell the DBMS and are not shown in anonymized mode
 HIDDEN_IF_ANONYMIZED = {'version', 'dockerimage', 'args', 'sut_parameters', 'loading_parameters', 'JDBC', 'DBMS'}
 HIDDEN_TEXT = 'not shown in anonymized mode'
 
 
-def anonymize_info(e: inspector.inspector, value):
+def anonymize_info(e: Experiment, value):
     """
     Content of the info windows without the names of the DBMS, if the experiment is anonymized: names of connections
     and docker images are replaced in all texts and keys, entries that tell the DBMS otherwise are hidden.
 
-    :param e: evaluate object
+    :param e: Experiment
     :param value: Dict, list, text or other value, not changed
     :return: The value to show
     """
-    if not e.benchmarks.anonymize:
+    if not e.anonymized:
         return value
-    names = {}
-    for name, connection in e.benchmarks.dbms.items():
-        names[name.lower()] = connection.name
-        docker = connection.connectiondata.get('docker')
-        if docker:
-            names[docker.lower()] = connection.connectiondata.get('docker_alias') or 'DBMS'
+    names = {name.lower(): shown_name for name, shown_name in e._names.items()}
+    for config in e.connection_config().values():
+        if config.get('docker'):
+            names[config['docker'].lower()] = config.get('docker_alias') or 'DBMS'
     # the longest name first: ClickHouseCluster before ClickHouse
     pattern = re.compile('|'.join(re.escape(name) for name in sorted(names, key=len, reverse=True)), re.IGNORECASE)
 
@@ -144,21 +155,21 @@ def anonymize_info(e: inspector.inspector, value):
     return shown(value)
 
 
-def anonymize_images(e: inspector.inspector, connections_by_image: dict) -> dict:
+def anonymize_images(e: Experiment, connections_by_image: dict) -> dict:
     """
     Connections grouped by docker image, with the alias of the DBMS in place of the image, if the experiment is
     anonymized. Different images stay different groups: the second one with the same alias gets a (2).
 
-    :param e: evaluate object
+    :param e: Experiment
     :param connections_by_image: Dict, docker image to list of connection names
     :return: Dict, name to show to list of connection names
     """
-    if not e.benchmarks.anonymize:
+    if not e.anonymized:
         return connections_by_image
     groups = {}
     for image, connections in connections_by_image.items():
-        # '' is the group of all connections if no image is known
-        alias = (e.benchmarks.dbms[connections[0]].connectiondata.get('docker_alias') or 'Image') if image else ''
+        # '' is the group of the connections without a known image
+        alias = (e.connection_config(connections[0]).get('docker_alias') or 'Image') if image else ''
         name, number = alias, 1
         while name in groups:
             number = number + 1
@@ -171,20 +182,32 @@ def anonymize_images(e: inspector.inspector, connections_by_image: dict) -> dict
 COMMON_COMPONENTS = ['benchmarking', 'stream', 'loading', 'benchmarker', 'loader', 'datagenerator']
 
 
-def get_monitoring_components(e: inspector.inspector) -> dict:
+def get_monitoring_components(e: Experiment) -> dict:
     """
     Components (phases) and their metrics over time, the common components first. If the experiment is anonymized,
     without the components and the application metrics, since these belong to a certain DBMS.
 
-    :param e: evaluate object
+    :param e: Experiment
     :return: Dict, component to dict, name of the metric to its definition
     """
-    components = e.get_monitoring_components()
+    components = e.monitoring_components()
     ordered = [c for c in COMMON_COMPONENTS if c in components]
-    if e.benchmarks.anonymize:
+    if e.anonymized:
         return {c: {name: metric for name, metric in components[c].items() if metric.get('type') != 'application'}
                 for c in ordered}
     return {c: components[c] for c in ordered + [c for c in components if c not in ordered]}
+
+
+def reference_result_sets_size(e: Experiment, query: int) -> int:
+    """
+    Size in memory of the result sets that are stored for a query, without their values.
+
+    :param e: Experiment
+    :param query: Number of the query
+    :return: Size in bytes of the list of values (``sys.getsizeof()``)
+    """
+    return sys.getsizeof([value for result_set in e.protocol['query'][str(query)]['dataStorage']
+                          for row in result_set for value in row])
 
 
 def increase_since_start(df: pd.DataFrame) -> pd.DataFrame:
@@ -209,117 +232,61 @@ def get_connection_indices(code: str) -> list:
     return list(range(preview.loc[code]['connections']))
 
 
-def get_connections_by_filter(filter_by: str, e: inspector.inspector) -> dict:
+#: keywords to group connections by, to the grouping and key of Experiment.group_connections()
+CONNECTION_FILTERS = {
+    'DBMS': ('dbms', None),
+    'Node': ('node', None),
+    'Script': ('script', None),
+    'GPU': ('hostsystem', 'GPU'),
+    'Client': ('parameter', 'client'),
+    'CPU': ('hostsystem', 'CPU'),
+    'CPU Limit': ('hostsystem', 'limits_cpu'),
+    'Docker Image': ('parameter', 'dockerimage'),
+    'Experiment Run': ('parameter', 'numExperiment'),
+}
+
+
+def get_connections_by_filter(filter_by: str, e: Experiment) -> dict:
     """
-    Call evaluate.get_experiment_list_connections_by_... method depending on a given filter keyword.
-    If the filter keyword is not supported a KeyError is raised.
+    Groups all connections by a property. If the keyword is not supported a KeyError is raised.
 
-    :param filter_by: filter keyword to filter connections by
-    :param e: evaluate object
-    :return: dict like: {'cl-worker4': ['connection1', 'connection2', ...], ...} containing ALL connections.
+    :param filter_by: One of CONNECTION_FILTERS
+    :param e: Experiment
+    :return: dict like: {'cl-worker4': ['connection1', 'connection2', ...], ...} containing ALL connections, sorted.
+        Connections without the property are in the group ''
     """
-
-    if filter_by == 'DBMS':
-        connections_by_filter = e.get_experiment_list_connections_by_dbms()
-    elif filter_by == 'Node':
-        connections_by_filter = e.get_experiment_list_connections_by_node()
-    elif filter_by == 'Script':
-        connections_by_filter = e.get_experiment_list_connections_by_script()
-    elif filter_by == 'GPU':
-        connections_by_filter = e.get_experiment_list_connections_by_hostsystem('GPU')
-    elif filter_by == 'Client':
-        connections_by_filter = e.get_experiment_list_connections_by_parameter('client')
-    elif filter_by == 'CPU':
-        connections_by_filter = e.get_experiment_list_connections_by_hostsystem('CPU')
-    elif filter_by == 'CPU Limit':
-        connections_by_filter = e.get_experiment_list_connections_by_hostsystem('limits_cpu')
-    elif filter_by == 'Docker Image':
-        connections_by_filter = anonymize_images(e, e.get_experiment_list_connections_by_parameter('dockerimage'))
-    elif filter_by == 'Experiment Run':
-        connections_by_filter = e.get_experiment_list_connections_by_parameter('numExperiment')
-    else:
-        raise KeyError('filter_by')
-
-    return connections_by_filter
+    groups = e.group_connections(*CONNECTION_FILTERS[filter_by])
+    if filter_by == 'Docker Image':
+        groups = anonymize_images(e, groups)
+    return {value: sorted(connections) for value, connections in groups.items()}
 
 
-def get_connection_colors(color_by: str, filter_connections: list, e: inspector.inspector, inc_lists: bool = False):
+def get_connection_colors(color_by: str, filter_connections: list, e: Experiment, inc_lists: bool = False):
     """
-    Calculates the colors for GIVEN connections using the given color by keyword.
-    The filtering for connections is done AFTER get_experiment_list_connection_colors()
-    to keep the same color for each connection.
-    Returns connection_colors dict like {connection1: #ff0000, ...}
-    If inc_lists = True, legend_connections and filter_by_connection are returned too.
-    legend_connections is a list of connections to show in legend.
-    filter_by_connection is a dict with connections as key and their filter value as value,
-    for example: {connection1: cl-worker21, connection2: cl-worker4, ...}
-    Todo: Think about optimizing the filter process.
+    Calculates the colors for GIVEN connections using the given color by keyword. The colors are chosen for all
+    connections, so each connection keeps its color whatever is filtered.
+    If inc_lists = True, legend_connections and filter_by_connection are returned too, for example:
+    {connection1: '#ff0000', ...}, [connection1, ...] and {connection1: 'cl-worker21', connection2: 'cl-worker4', ...}
 
-    :param color_by: color by keyword
-    :param filter_connections: connections to get color for
-    :param e: evaluate object
+    :param color_by: color by keyword, None for a color per connection
+    :param filter_connections: connections to get color for, empty for all
+    :param e: Experiment
     :param inc_lists: return legend_connections and filter_by_connection too?
+    :return: dict of the color per connection; with inc_lists also the list of the connections that stand for their
+        group in the legend, and the dict of the group per connection (both None if color_by is None)
     """
-
-    if color_by is None:
-        # if color_by is None -> get color for each connection
-        connections_by_filter_sorted = {'temp': e.get_experiment_list_connections()}
-
-    else:
-        # get the corresponding dictionary
-        connections_by_filter = get_connections_by_filter(color_by, e)
-
-        # sort connections_by_filter values like occurrence in e.get_experiment_list_connections()
-        connections_by_filter_sorted = dict()
-        for filter_, connections in connections_by_filter.items():
-            connections_sorted = []
-            for c in e.get_experiment_list_connections():
-                if c in connections:
-                    connections_sorted.append(c)
-            connections_by_filter_sorted[filter_] = connections_sorted
-
-    # get the colors for each connection in connections_by_filter_sorted
-    # like {connection1: ff0000, connection2: ff1010, ...}
-    connection_colors = e.get_experiment_list_connection_colors(connections_by_filter_sorted)
-
-    # filter connection_colors by given connections if necessary
+    groups = {'': list_connections(e)} if color_by is None else get_connections_by_filter(color_by, e)
+    connection_colors = e.connection_colors(groups)
     if filter_connections:
-        connection_colors = {key: connection_colors[key] for key in filter_connections}
-
+        connection_colors = {c: connection_colors[c] for c in filter_connections}
     if not inc_lists:
-        return e.anonymize_dbms(connection_colors)
-
-    # filter connections_by_filter_sorted (the value lists)
-    connections_by_filter_sorted_filtered = dict()
-    if filter_connections:
-        # loop through connections_by_filter_sorted and filter the connections lists based on input connections
-        for filter_ in connections_by_filter_sorted:
-            if connections_by_filter_sorted[filter_]:
-                connections_filtered = list(filter(lambda c: c in filter_connections, connections_by_filter_sorted[filter_]))
-                if connections_filtered:
-                    connections_by_filter_sorted_filtered[filter_] = connections_filtered
-    else:
-        # no filter necessary
-        connections_by_filter_sorted_filtered = connections_by_filter_sorted
-
-    # create legend_connections list and filter_by_connection dictionary
+        return connection_colors
     if color_by is None:
-        legend_connections = None
-        filter_by_connection = None
-
-    else:
-        # use central connection for each filter in legend
-        legend_connections = [connections[int(len(connections) / 2 - 0.5)]
-                              for filter_, connections in connections_by_filter_sorted_filtered.items()]
-
-        # "reverse" the connections_by_filter_sorted_filtered dict to
-        # receive a dict with connection names as key and their filter as value.
-        filter_by_connection = dict()
-        for filter_, connections in connections_by_filter_sorted_filtered.items():
-            for c in connections:
-                filter_by_connection[c] = filter_
-
-    return e.anonymize_dbms(connection_colors), e.anonymize_dbms(legend_connections), e.anonymize_dbms(filter_by_connection)
+        return connection_colors, None, None
+    groups = {group: [c for c in connections if c in connection_colors] for group, connections in groups.items()}
+    # use central connection for each group in legend
+    legend_connections = [connections[int(len(connections) / 2 - 0.5)] for connections in groups.values() if connections]
+    return connection_colors, legend_connections, {c: group for group, connections in groups.items() for c in connections}
 
 
 def sort_df_by_list(df: pd.DataFrame, some_list: list) -> pd.DataFrame:
@@ -482,82 +449,68 @@ class Graph:
         for key, value in attributes.items():
             setattr(self, key, value)
 
-    def calculate_connection_aggregate(self, df: pd.DataFrame, e: inspector.inspector) -> pd.DataFrame:
+    def calculate_connection_aggregate(self, df: pd.DataFrame, e: Experiment) -> pd.DataFrame:
         """
-        Calculate the connection aggregate by calling get_aggregated_by_connection() for given DataFrame.
+        Aggregates the connections of a DataFrame per group (colorby), or all of them without one.
         Only connections in connection_ids attribute are taken into account.
 
         :param df: DataFrame to calculate connection aggregate for
-        :param e: evaluate object
+        :param e: Experiment
         :return: DataFrame with aggregated connections
         """
+        groups = None
+        if self.colorby is not None:
+            # a connection without a result has no row
+            groups = {group: [c for c in connections if c in df.index and (not self.connection_ids or c in self.connection_ids)]
+                      for group, connections in get_connections_by_filter(self.colorby, e).items()}
+            groups = {group: connections for group, connections in groups.items() if connections}
+        return e.aggregate_connections(df, groups, self.connection_aggregate)
 
-        try:
-            connections_by_filter = get_connections_by_filter(self.colorby, e)
-        except KeyError:
-            connections_by_filter = []
-
-        # Filter the connections_by_filter dictionary depending on connection_ids attribute
-        connections_by_filter_filtered = dict()
-        if self.connection_ids:
-            for key in connections_by_filter:
-                filtered = list(filter(lambda x: x in self.connection_ids, connections_by_filter[key]))
-                if filtered:
-                    connections_by_filter_filtered[key] = filtered
-        else:
-            connections_by_filter_filtered = connections_by_filter  # keep all connections
-
-        df = e.get_aggregated_by_connection(dataframe=df,
-                                            list_connections=connections_by_filter_filtered,
-                                            connection_aggregate=self.connection_aggregate)
-        return df
-
-    def calculate_df(self, e: inspector.inspector) -> pd.DataFrame:
+    def calculate_df(self, e: Experiment) -> pd.DataFrame:
         """
-        Calculate DataFrame depending on instance attributes by calling matching inspector method.
+        Calculate DataFrame depending on instance attributes by calling matching method of the experiment.
 
-        :param e: evaluate object
+        :param e: Experiment
         :return: Result DataFrame
         """
         if self.name is None or self.type is None:
             raise PreventUpdate
 
-        config = dict(type=self.type,
+        config = dict(kind='time' if self.type in ['timer', 'latency'] else self.type,
                       name=self.name,
                       warmup=int(self.warmup),
                       cooldown=int(self.cooldown),
-                      dbms_filter=self.connection_ids)
+                      connections=self.connection_ids or None)
 
         if self.query_id is None:  # no specific query selected
-
-            config['query_aggregate'] = self.query_aggregate
 
             if self.query_aggregate is None and self.total_aggregate is None:
                 # raw data not supported yet
                 raise PreventUpdate
 
             if self.total_aggregate is None:
-                df = e.get_aggregated_query_statistics(**config)
+                df = e.query_statistics(self.query_aggregate, **config)
 
             else:
-                config['total_aggregate'] = self.total_aggregate
-                df = e.get_aggregated_experiment_statistics(**config)
+                df = e.experiment_statistics(self.query_aggregate, self.total_aggregate, **config)
+                # named by the type the user selected
+                df = df.rename(columns={f"total_{config['kind']}_{self.name}": f'total_{self.type}_{self.name}'})
 
         else:  # single query selected
-            df, df2 = e.get_measures_and_statistics(int(self.query_id), **config)
-
-            if self.query_aggregate is not None:
-                df = df2[[self.query_aggregate]]
-
             if self.total_aggregate is not None:
                 raise PreventUpdate  # TODO handle this case
+
+            if self.query_aggregate is None:
+                df = e.measures(int(self.query_id), **config)
+            else:
+                df = e.statistics(int(self.query_id), **config)[[self.query_aggregate]]
 
         if self.connection_aggregate is not None:
             df = self.calculate_connection_aggregate(df, e)
 
         else:
             # sort df like in list_connections
-            df = sort_df_by_list(df, e.get_experiment_list_connections())
+            df = sort_df_by_list(df, list_connections(e))
 
         return df
 
@@ -634,7 +587,7 @@ class Graph:
 
         return title
 
-    def color_switch(self, axis_no_color: str, df: pd.DataFrame, e: inspector.inspector) -> (dict, pd.DataFrame):
+    def color_switch(self, axis_no_color: str, df: pd.DataFrame, e: Experiment) -> (dict, pd.DataFrame):
         """
         Returns color dict depending on xaxis, colorby and connection_aggregate.
         It removes duplicate code in render_go_... functions.
@@ -643,7 +596,7 @@ class Graph:
 
         :param axis_no_color: the xaxis setting where color it not useful applicable.
         :param df: DataFrame
-        :param e: evaluate object
+        :param e: Experiment
         :return: color dictionary with df index mapped to colors and the DataFrame itself
         """
         if self.xaxis == axis_no_color:
@@ -674,12 +627,12 @@ class Graph:
 
         return color, df
 
-    def colors_of_x_axis(self, df: pd.DataFrame, e: inspector.inspector) -> (list, dict):
+    def colors_of_x_axis(self, df: pd.DataFrame, e: Experiment) -> (list, dict):
         """
         Colors by group (colorby) for a graph with the connections, or their groups if aggregated, on the x-axis.
 
         :param df: DataFrame with one column per connection or group
-        :param e: evaluate object
+        :param e: Experiment
         :return: list of one color per column, and dict of the groups to their color for the legend
         """
         connection_colors, legend_connections, filter_by_connection = get_connection_colors(
@@ -688,7 +641,7 @@ class Graph:
         colors = groups if self.connection_aggregate is not None else connection_colors
         return [colors.get(x) for x in df.columns], groups
 
-    def render_go_boxplot(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
+    def render_go_boxplot(self, df: pd.DataFrame, e: Experiment) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
 
@@ -713,7 +666,6 @@ class Graph:
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby,
                                                                                                 self.connection_ids,
                                                                                                 e, inc_lists=True)
-            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Box(x=[index] * len(row),
@@ -727,8 +679,6 @@ class Graph:
                 fig.update_traces(quartilemethod="inclusive")
         else:
             color, df = self.color_switch('Query', df, e)
-            
-            e.anonymize_dbms(df)
 
             # df may change
             common.update(dict(hovertext=df.columns, showlegend=True))
@@ -756,7 +706,7 @@ class Graph:
                           legend_title_text=legend_title_text)
         return fig
 
-    def render_go_histogram(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
+    def render_go_histogram(self, df: pd.DataFrame, e: Experiment) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
 
@@ -775,7 +725,6 @@ class Graph:
 
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
-            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Histogram(x=row,
@@ -788,8 +737,6 @@ class Graph:
 
         else:
             color, df = self.color_switch('Query', df, e)
-            
-            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Histogram(x=row,
@@ -818,7 +765,7 @@ class Graph:
                           legend_title_text=legend_title_text)
         return fig
 
-    def render_go_line_chart(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
+    def render_go_line_chart(self, df: pd.DataFrame, e: Experiment) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
 
@@ -834,8 +781,6 @@ class Graph:
 
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
-            
-            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Scatter(x=df.columns,
@@ -849,8 +794,6 @@ class Graph:
 
         else:
             color, df = self.color_switch('Connection', df, e)
-            
-            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Scatter(x=df.columns,
@@ -881,7 +824,7 @@ class Graph:
                           legend_title_text=legend_title_text)
         return fig
 
-    def render_go_bar_chart(self, df: pd.DataFrame, e: inspector.inspector) -> go.Figure:
+    def render_go_bar_chart(self, df: pd.DataFrame, e: Experiment) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
 
@@ -894,8 +837,6 @@ class Graph:
 
             connection_colors, legend_connections, filter_by_connection = get_connection_colors(self.colorby, self.connection_ids, e,
                                                                                                 inc_lists=True)
-            
-            e.anonymize_dbms(df)
 
             for index, row in df.iterrows():
                 fig.add_trace(go.Bar(x=df.columns,
@@ -910,8 +851,6 @@ class Graph:
 
         else:
             color, df = self.color_switch('Connection', df, e)
-            
-            e.anonymize_dbms(df)
 
             # the bars of the drill-down are colored by timer
             by_group = self.xaxis == 'Connection' and self.colorby is not None and self.graph_type != 'Preset'
@@ -947,15 +886,13 @@ class Graph:
 
         return fig
 
-    def render_go_heatmap(self, df: pd.DataFrame, e: inspector.inspector, text: str = None) -> go.Figure:
+    def render_go_heatmap(self, df: pd.DataFrame, e: Experiment, text: str = None) -> go.Figure:
         """
         Create graph based on given DataFrame and instance attributes.
         :param df:
         :param text: optional hover text to show in go.Heatmap
         :return: plotly.go figure object
         """
-
-        e.anonymize_dbms(df)
 
         # manual rotate
         if self.xaxis == 'Connection':
@@ -998,11 +935,11 @@ class Graph:
 
         return fig
 
-    def render_go_preset(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):
+    def render_go_preset(self, e: Experiment) -> (go.Figure, pd.DataFrame):
         """
         Render preset figure based on instance attributes.
 
-        :param e: evaluate object
+        :param e: Experiment
         :return: preset figure and the underlying DataFrame
         """
         if 'heatmap' in self.preset:
@@ -1027,19 +964,19 @@ class Graph:
             df = df[df.index.isin(self.connection_ids)]
         return df
 
-    def heatmap_of_preset(self, e: inspector.inspector) -> (pd.DataFrame, pd.DataFrame):
+    def heatmap_of_preset(self, e: Experiment) -> (pd.DataFrame, pd.DataFrame):
         """
         Data of a heatmap preset: result set sizes, total times, errors, warnings, or latency, throughput and run
         time of the queries (which set type and name).
 
-        :param e: evaluate object
+        :param e: Experiment
         :return: DataFrame of the values, and of the texts of the cells (None if the values are shown)
         """
         if self.preset in ['heatmap_result_set_size', 'heatmap_total_time']:
             if self.preset == 'heatmap_result_set_size':
-                df = e.get_total_resultsize_normalized(anonymize=False)
+                df = e.result_set_sizes(relative_to='min')
             else:
-                df = e.get_total_times(self.connection_ids, anonymize=False)
+                df = e.total_times(connections=self.connection_ids or None)
             df = self.filter_query_and_connections(df)
             if self.connection_aggregate is not None:
                 df = self.calculate_connection_aggregate(df, e)
@@ -1052,38 +989,27 @@ class Graph:
         self.name = 'run'
         return self.calculate_df(e=e), None
 
-    def heatmap_of_messages(self, e: inspector.inspector) -> (pd.DataFrame, pd.DataFrame):
+    def heatmap_of_messages(self, e: Experiment) -> (pd.DataFrame, pd.DataFrame):
         """
         Errors or warnings (preset) per connection and query: 1 where there is one, and its text in the cell.
 
-        :param e: evaluate object
+        :param e: Experiment
         :return: DataFrame of 0 and 1, and of the messages
         """
-        if self.preset == 'heatmap_errors':
-            df = self.filter_query_and_connections(e.get_total_errors(anonymize=False).replace({False: 0, True: 1}))
-            df_text = df.replace({0: '', 1: 'error'})
-            message, default = e.get_error, 'ERROR'
-        else:
-            df = self.filter_query_and_connections(e.get_total_warnings(anonymize=False))
-            df_text = df.replace({False: '', True: 'warning'})
-            df = df.replace({False: 0, True: 1})
-            message, default = e.get_warning, 'WARNING'
-        for index, row in df_text.iterrows():
-            for column, value in row.items():
-                if value:
-                    try:
-                        text = message(numQuery=int(column.replace('Q', '')), connection=index)
-                    except Exception:  # noqa: BLE001
-                        text = default
-                    df_text.at[index, column] = text
+        messages = e.errors() if self.preset == 'heatmap_errors' else e.warnings()
+        df = self.filter_query_and_connections(message_flags(e, messages).T.astype(int))
+        df_text = pd.DataFrame('', index=df.index, columns=df.columns)
+        for query, connection, message in messages.itertuples(index=False, name=None):
+            if connection in df.index and f'Q{query}' in df.columns:
+                df_text.at[connection, f'Q{query}'] = message
         return df, df_text
 
-    def render_run_drilldown(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):
+    def render_run_drilldown(self, e: Experiment) -> (go.Figure, pd.DataFrame):
         """
         Preset barchart_run_drill: the run times of the queries (or of the query) stacked by timer execution,
         datatransfer and connection.
 
-        :param e: evaluate object
+        :param e: Experiment
         :return: figure and the underlying DataFrame
         """
         if self.total_aggregate is None and self.query_id is None:
@@ -1112,23 +1038,19 @@ class Graph:
                           legend_title_text='Timer')
         return fig, df
 
-    def render_ingestion_time(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):
+    def render_ingestion_time(self, e: Experiment) -> (go.Figure, pd.DataFrame):
         """
         Preset barchart_ingestion_time: the loading time of the connections [s], colored by connection or group.
 
-        :param e: evaluate object
+        :param e: Experiment
         :return: figure and the underlying DataFrame
         """
-        connections = e.get_experiment_list_connections()
-        if self.connection_ids:
-            connections = list(filter(lambda x: x in self.connection_ids, connections))
-        load_ms = list(map(lambda x: e.get_experiment_connection_properties(x)['times']['load_ms'], connections))
+        connections = [c for c in list_connections(e) if not self.connection_ids or c in self.connection_ids]
+        load_ms = [e.connections[c]['times']['load_ms'] for c in connections]
         df = pd.DataFrame(load_ms, index=connections, columns=['load_ms'])
         df = df / 1000
         df = df.round(decimals=3)
         df.index.name = 'DBMS'
-        if self.connection_aggregate is None:
-            e.anonymize_dbms(df)
         name = lambda x: x  # noqa: E731
         showlegend = lambda x: False  # noqa: E731
         legendgroup = lambda x: ""  # noqa: E731
@@ -1167,23 +1089,27 @@ class Graph:
         fig.update_layout(xaxis={'categoryorder': self.order}, xaxis_title='Connection', yaxis_title='')
         return fig, df
 
-    def render_monitoring_stream(self, e: inspector.inspector) -> (go.Figure, pd.DataFrame):
+    def render_monitoring_stream(self, e: Experiment) -> (go.Figure, pd.DataFrame):
         """
         Preset linechart_monitoring_stream: a monitoring metric per second of a phase, from its first to its last
         second. Connections of the same origin (parallel clients of a DBMS) are measured together and share a line.
 
-        :param e: evaluate object
+        :param e: Experiment
         :return: figure and the underlying DataFrame, one row per second, one column per line
         """
         fig = go.Figure()
         metric = get_monitoring_components(e).get(self.component, {}).get(self.metric)
-        data = pd.DataFrame() if metric is None else e.get_monitoring_metric(self.metric, self.component)
+        data = pd.DataFrame() if metric is None else e.monitoring(self.metric, self.component)
+        # the column of each connection: its original name or, if anonymized, the first connection of the same origin
+        columns, first = {}, {}
+        for c, config in e.connection_config().items():
+            origin = config.get('orig_name', c)
+            columns[c] = first.setdefault(origin, c) if e.anonymized else origin
         # the selected connections of each line
         lines = {}
-        for c in e.get_experiment_list_connections():
-            origin = e.benchmarks.dbms[c].connectiondata.get('orig_name', c)
-            if (not self.connection_ids or c in self.connection_ids) and origin in data.columns:
-                lines.setdefault(origin, []).append(c)
+        for c in list_connections(e):
+            if (not self.connection_ids or c in self.connection_ids) and columns[c] in data.columns:
+                lines.setdefault(columns[c], []).append(c)
         data = data[list(lines)].dropna(axis='columns', how='all')
         if data.empty:
             fig.add_annotation(text='No monitoring data for this phase and metric', showarrow=False,
@@ -1198,9 +1124,9 @@ class Graph:
         colors, _, groups = get_connection_colors(self.colorby, self.connection_ids, e, inc_lists=True)
         names, in_legend = {}, set()
         for origin in data.columns:
-            shown = e.anonymize_dbms(lines[origin])
+            shown = lines[origin]
             names[origin] = origin
-            if e.benchmarks.anonymize:
+            if e.anonymized:
                 names[origin] = shown[0] + (f' (+{len(shown) - 1})' if len(shown) > 1 else '')
             group = names[origin] if groups is None else str(groups[shown[0]])
             fig.add_trace(go.Scatter(x=data.index, y=data[origin], mode='lines', line_width=1,
@@ -1213,11 +1139,11 @@ class Graph:
         data.index.name = 'Time [s]'
         return fig, data
 
-    def render_go(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):
+    def render_go(self, e: Experiment, index: int) -> (html.Div, pd.DataFrame):
         """
         # Call the according render_go_... function based on an instance graph type.
 
-        :param e: evaluate object
+        :param e: Experiment
         :param index: the index of the graphs id
         :return: Div including the graph and the underlying DataFrame
         """
@@ -1272,18 +1198,16 @@ class Graph:
 
         return graph, df
 
-    def render_table(self, e: inspector.inspector, index: int) -> (html.Div, pd.DataFrame):
+    def render_table(self, e: Experiment, index: int) -> (html.Div, pd.DataFrame):
         """
         Render the table widget based on instance attributes.
 
-        :param e: evaluate object
+        :param e: Experiment
         :param index: the tables id index
         :return: Div including the table and the underlying DataFrame
         """
 
         df = self.calculate_df(e)
-
-        e.anonymize_dbms(df)
 
         style_data_conditional = []
         style_header_conditional = []
@@ -1386,17 +1310,13 @@ class Graph:
         :return: Div including the graph and the underlying DataFrame
         """
 
-        # get evaluate object
+        # get experiment
         e = load_experiment(code)
+        self.connection_ids = names_to_show(e, self.connection_ids)
 
         if 'Table' in (self.graph_type or ''):
-            graph, df = self.render_table(e, index)
-        else:
-            graph, df = self.render_go(e, index)
-
-        # the data for the download, some graphs work on a copy; the attribute name holds the title
-        e.anonymize_dbms(df)
-        return graph, df
+            return self.render_table(e, index)
+        return self.render_go(e, index)
 
 
 ########################################################################################
@@ -1534,8 +1454,7 @@ def show_workflow_name(code, session_id):
     Show workflow name in navbar after an experiment is loaded.
     """
     e = load_experiment(code)
-    workload_properties = e.get_experiment_workload_properties()
-    return workload_properties.get('name', '')
+    return e.workload.get('name', '')
 
 
 ########################################################################################
@@ -1555,13 +1474,11 @@ def render_query_table(code, session_id):
     """
     Render the query table after an experiment is selected.
     """
-    # load evaluate object
+    # load experiment
     e = load_experiment(code)
 
     # gather query data and create a DataFrame with the columns numQuery and title
-    list_queries = e.get_experiment_list_queries()
-    titles = [e.get_experiment_query_properties(numQuery)['title'] for numQuery in list_queries]
-    df = pd.DataFrame(list(zip(list_queries, titles)), columns=['numQuery', 'title'])
+    df = pd.DataFrame([(number, query['title']) for number, query in e.queries.items()], columns=['numQuery', 'title'])
 
     # add id columns as datatable row ids
     df['id'] = df['numQuery']
@@ -1617,15 +1534,15 @@ def render_connection_table(code, session_id):
     """
     Render the connection table after an experiment is selected.
     """
-    # load evaluate object
+    # load experiment
     e = load_experiment(code)
 
     # example for tooltip_data
     # tooltip_data = [{'connection': {'type': 'markdown', 'value': 'some tooltip', 'delay': 50, 'duration': 300000}}
-    #                 for c in e.get_experiment_list_connections()]
+    #                 for c in list_connections(e)]
 
     columns = [{'name': 'connection', "id": 'connection'}]
-    data = [{'connection': e.anonymize_dbms(x), 'id': x} for x in e.get_experiment_list_connections()]
+    data = [{'connection': c, 'id': c} for c in list_connections(e)]
     return columns, data
 
 
@@ -1651,11 +1568,7 @@ def set_connection_table_filter_options(code, session_id):
     e = load_experiment(code)
 
     # the options of Client are the groups filter_connections() selects by (the parameter client)
-    lists = [e.get_experiment_list_dbms(),
-             e.get_experiment_list_nodes(),
-             list(get_connections_by_filter('Client', e)),
-             e.get_experiment_list_connections_by_hostsystem('GPU'),
-             e.get_experiment_list_connections_by_hostsystem('CPU')]
+    lists = [list(get_connections_by_filter(name, e)) for name in ['DBMS', 'Node', 'Client', 'GPU', 'CPU']]
 
     # generate options for all lists
     options = tuple(map(lambda l: [{'label': i if i != '' else '*None*', 'value': i} for i in l], lists))  # noqa: E741
@@ -1733,7 +1646,7 @@ def filter_connections(nc1, nc2, nc3, active_graph, store_dashboard_config, dbms
         e = load_experiment(code)
 
         # all connections
-        connections_filtered = set(e.get_experiment_list_connections())
+        connections_filtered = set(e.connections)
 
         # create dict with filter name and value pairs
         dict_filter_values = {'DBMS': dbms, 'Node': node, 'Client': client, 'GPU': gpu, 'CPU': cpu}
@@ -1805,7 +1718,7 @@ def fill_monitoring_dropdowns(code, component):
     components = get_monitoring_components(e)
     titles = {name: metric.get('title', name) for metrics in components.values() for name, metric in metrics.items()}
     without_values = {name for name in titles
-                      if name not in components.get(component, {}) or not e.has_monitoring_values(name, component)}
+                      if name not in components.get(component, {}) or not e.monitoring(name, component).notna().any(axis=None)}
     options = [{'label': title + (' (no data)' if name in without_values else ''), 'value': name,
                 'disabled': name in without_values}
                for name, title in sorted(titles.items(), key=lambda x: (x[0] in without_values, x[1].lower()))]
@@ -2581,10 +2494,10 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
         connection = connection_active_cell['row_id']
         content = [
             get_modal_item(heading='Connection Properties',
-                           pre=json.dumps(anonymize_info(e, e.get_experiment_connection_properties(connection)), indent=2)),
+                           pre=json.dumps(anonymize_info(e, e.connections[connection]), indent=2)),
 
             get_modal_item(heading='Initialization Script',
-                           pre=HIDDEN_TEXT if e.benchmarks.anonymize else e.get_experiment_initscript(connection))
+                           pre=HIDDEN_TEXT if e.anonymized else e.init_script(connection))
         ]
 
     # query
@@ -2598,8 +2511,9 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         # ************************************** Query Properties *************************************************
 
-        query_properties = e.get_experiment_query_properties(num_query)
-        query_properties['datastorage_size'] = tools.sizeof_fmt(e.get_datastorage_size(num_query))
+        runs = range(1, tools.query(e.queries[num_query]).numRun + 1)
+        query_properties = {**e.queries[num_query],
+                            'datastorage_size': tools.sizeof_fmt(reference_result_sets_size(e, num_query))}
         query_properties_json = json.dumps(anonymize_info(e, query_properties), indent=2)
 
         # correct missing indention in query_properties_json
@@ -2623,7 +2537,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         # ************************************** Query Parameter **************************************************
 
-        parameter_df = e.get_parameter_df(num_query).reset_index().rename(columns={'index': 'num run'})
+        parameter_df = e.parameters(num_query).reset_index().rename(columns={'run': 'num run'})
 
         parameter_table = dash_table.DataTable(id='table_query_parameter',
                                                style_data={
@@ -2646,19 +2560,15 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
         datastorage_df = pd.DataFrame()
 
         # gather data storage data
-        for i in range(0, query_properties.get('numRun', -1)):
-            try:
-                datastorage = e.get_datastorage_df(num_query, i)
-            except IndexError:
-                continue
+        for run in runs:
+            datastorage = e.reference_result_set(num_query, run)
             if datastorage_df.empty:
                 datastorage_df = pd.DataFrame(columns=datastorage.columns)
 
             length = len(datastorage.index)
-            for j in range(1, 1 + length):
-                # start table at num run = 1
-                key = str(i + 1) if length == 1 and j == 1 else f'{i + 1} ({j})'
-                datastorage_df.loc[key] = datastorage.loc[j]
+            for j in range(length):
+                key = str(run) if length == 1 else f'{run} ({j + 1})'
+                datastorage_df.loc[key] = datastorage.iloc[j]
 
         datastorage_df.index.name = 'num run'
 
@@ -2679,7 +2589,7 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         # ************************************** Query Received Sizes *********************************************
 
-        received_sizes = e.anonymize_dbms(e.get_received_sizes(num_query))
+        received_sizes = e.result_set_sizes()[f'Q{num_query}'].dropna()
         received_sizes_pretty = {key: tools.sizeof_fmt(value) for key, value in received_sizes.items()}
         received_sizes_df = pd.DataFrame.from_dict(data=received_sizes_pretty,
                                                    orient='index',
@@ -2705,20 +2615,17 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         # ************************************** Resultset Dict *********************************************
 
-        resultset_dict = e.anonymize_dbms(e.get_resultset_dict(num_query))
         ind = pd.MultiIndex.from_arrays([[]] * 2, names=('num_run', 'resultset_row'))
         col = pd.MultiIndex.from_arrays([[]] * 2, names=('connection', 'result_heading'))
         resultset_df = pd.DataFrame(columns=col, index=ind)
 
-        # fill MultiIndex resultset_df with data from resultset_dict
-        for connection, resultset in resultset_dict.items():
-            if resultset:
-                cols = resultset[0][0]
-
-                for num_run, num_run_data in enumerate(resultset, 1):
-                    for num_run_num, num_run_num_data in enumerate(num_run_data[1:], 1):
-                        for i, c in enumerate(cols):
-                            resultset_df.loc[(num_run, num_run_num), (connection, c)] = num_run_num_data[i]
+        # fill MultiIndex resultset_df with the result sets that are kept
+        for connection in list_connections(e):
+            for run in runs:
+                resultset = e.result_set(num_query, connection, run)
+                for i, row in enumerate(resultset.itertuples(index=False, name=None), 1):
+                    for column, value in zip(resultset.columns, row):
+                        resultset_df.loc[(run, i), (connection, column)] = value
 
         resultset_dict_table_columns = [{"name": ["", "num run"], "id": "num_run"}] + \
                                            [{"name": list(x), "id": f'{x[0]}_{x[1]}'} for x in resultset_df.keys()]
@@ -2760,13 +2667,11 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
 
         e = load_experiment(code)
 
-        workload_properties = anonymize_info(e, copy.deepcopy(e.get_experiment_workload_properties()))
-        workload_properties['numQueries'] = preview.loc[code]['queries']
-        workload_properties['numConnections'] = preview.loc[code]['connections']
+        workload_properties = anonymize_info(e, dict(e.workload))
+        workload_properties['numQueries'] = len(e.queries)
+        workload_properties['numConnections'] = len(e.connections)
 
-        results = workload_properties.pop('results', None)
-
-        experiment_workflow = e.get_experiment_workflow().reset_index().map(lambda x: anonymize_info(e, x))
+        experiment_workflow = e.workflow().reset_index().map(lambda x: anonymize_info(e, x))
 
         workflow_table = dash_table.DataTable(id='table_experiment_workflow',
                                               style_data={
@@ -2789,8 +2694,6 @@ def toggle_info_modal(nc1, nc2, nc3, nc4, nc5, code, session_id, query_active_ce
                            pre=json.dumps(workload_properties, indent=2)),
 
             get_modal_item(heading='Experiment Workflow', table=workflow_table),
-
-            get_modal_item(heading='Results', pre=json.dumps(results, indent=2)),
         ]
 
     if content:

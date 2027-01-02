@@ -47,7 +47,7 @@ class StartupTest(unittest.TestCase):
     def start(self, *argv):
         stdout = io.StringIO()
         with mock.patch.object(sys, 'argv', ['dbmsdashboard', '-r', '.', *argv]), \
-                mock.patch.object(dashboardcli, 'inspector'), \
+                mock.patch.object(dashboardcli, 'Inspector'), \
                 mock.patch.object(dashboardcli, 'layout'), \
                 mock.patch.object(dashboardcli.app, 'run') as run, \
                 contextlib.redirect_stdout(stdout):
