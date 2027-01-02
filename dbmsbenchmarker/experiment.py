@@ -159,6 +159,7 @@ class Experiment:
 
     :ivar code: Code of the experiment
     :ivar path: Result folder of the experiment
+    :ivar anonymized: True if the names of the connections are anonymized
     :ivar workload: Dict: name, intro, info, default parameters, connection management, ...
     :ivar connections: Dict, name of each active connection to its properties: docker, version, host system, times, ...
     :ivar queries: Dict, number of each active query (from 1) to its configuration
@@ -172,6 +173,7 @@ class Experiment:
                                                 unanonymize=unanonymize, default_parameters={})
         self.code = str(code)
         self.path = self._benchmarks.path
+        self.anonymized = anonymize
         # name of each connection, also inactive ones, to the name to show
         self._names = self._benchmarks.anonymizer
         # the evaluation and all that is read from it has the real names, they are replaced in what is returned
@@ -536,16 +538,17 @@ class Experiment:
             rows[group] = pd.Series(np.nan, index=dataframe.columns) if df is None or df.empty else df[statistic]
         return pd.DataFrame.from_dict(rows, orient='index', columns=dataframe.columns)
 
-    def total_times(self, relative_to=None):
+    def total_times(self, relative_to=None, connections=None):
         """
         Total time of each query that all connections ran successfully: all runs of a connection, as measured by the
         benchmarker.
 
         :param relative_to: ``sum``, ``mean`` or ``min`` of the connections per query; None for the time itself
+        :param connections: Names of the connections to keep and to consider; None for all
         :return: DataFrame in ms or, with ``relative_to``, as factors; one row per connection, one column per query
             (``Q1``, ...)
         """
-        names = self._real_names(None)
+        names = self._real_names(connections)
         df = pd.DataFrame({f'Q{query}': {c: self._protocol_of(query)['durations'].get(c, 0.0) for c in names}
                            for query in self._successful_queries('execution', names)}, dtype=float)
         return self._shown(_relative(df, relative_to))
