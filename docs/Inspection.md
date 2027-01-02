@@ -30,7 +30,7 @@ For more examples see `demo-interactive-inspection.py` and the notebook `Evaluat
 
 ## Former Interface
 
-The class `inspector.inspector` is still there, but it will be removed in version 1.0.
+The class `inspector.inspector` is still there, but it will be removed in version 1.0. The [migration guide](Migration.html) lists how to replace its methods.
 The [rendered example](https://beuth-erdelt.github.io/DBMS-Benchmarker/Evaluation-Demo.html) still shows it, the notebook itself uses the new interface.
 Here, `load_experiment(code)` loads an experiment into the inspector, and `load_experiment(code, load=False)` computes the evaluation again.
 
