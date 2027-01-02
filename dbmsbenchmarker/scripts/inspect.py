@@ -24,6 +24,7 @@ from types import SimpleNamespace
 import pandas as pd
 
 from dbmsbenchmarker import inspector, resultsets, tools
+from dbmsbenchmarker.scripts.errors import exit_with_message
 
 #: name of the result sets the connections are compared with (dataStorage in the protocol)
 REFERENCE = 'the reference'
@@ -225,6 +226,7 @@ def show_differences(evaluate, numQuery, list_connections, compare_with=None, nu
             _print_differences(shown, reference, received, randomized, c, name_reference)
 
 
+@exit_with_message()
 def result():
     """
     Command line interface that shows, for each query of an experiment, whether the result sets of the connections

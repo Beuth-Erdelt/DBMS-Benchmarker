@@ -22,6 +22,7 @@ import logging
 import pandas as pd
 
 from dbmsbenchmarker import inspector, tools
+from dbmsbenchmarker.scripts.errors import exit_with_message
 from dbmsbenchmarker.scripts.inspect import select_connections, show_differences
 
 
@@ -87,6 +88,7 @@ def show_messages(evaluate, args, list_queries, kind):
             print(df)
 
 
+@exit_with_message()
 def evaluate(argv=None):
     """
     Debug tool for a result folder: result sets, errors, warnings, or a query as it was sent.

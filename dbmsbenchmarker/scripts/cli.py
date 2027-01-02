@@ -19,8 +19,11 @@ import logging
 import argparse
 
 from dbmsbenchmarker import benchmarker
+from dbmsbenchmarker.exceptions import NoFreeSubfolderError
+from dbmsbenchmarker.scripts.errors import exit_with_message
 
 
+@exit_with_message()
 def run_benchmarker():
     """
     Command line interface of the benchmarker: runs, continues or reads benchmarks.
@@ -75,4 +78,9 @@ def run_benchmarker():
     # logging is configured here, not in the library: DEBUG with -d, ERROR with -vn, INFO otherwise
     logging.basicConfig(level=benchmarker.logging_level_of_command_line(args))
     command_args = vars(args)
-    benchmarker.run_cli(command_args)
+    try:
+        benchmarker.run_cli(command_args)
+    except NoFreeSubfolderError as error:
+        # a surplus pod ends without a failure
+        if not args.verbose_none:
+            print(error)
