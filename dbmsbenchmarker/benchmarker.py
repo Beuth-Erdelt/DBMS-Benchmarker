@@ -95,12 +95,13 @@ def write_file_atomic(filename, content):
     Config files in a result folder are read and written by several processes at
     the same time (e.g. parallel metrics.py runs, benchmarker pods starting); a plain
     open(filename, 'w') would let a reader see an empty or half-written file.
+    Lines end with \\n on all systems.
 
     :param filename: File to replace
     :param content: New content (str)
     """
     tmp = f'{filename}.{os.getpid()}.{threading.get_ident()}.tmp'
-    with open(tmp, 'w') as f:
+    with open(tmp, 'w', newline='\n') as f:
         f.write(content)
     _replace(tmp, filename)
 
@@ -684,8 +685,8 @@ def singleResult(connectiondata, inputConfig, numRuns, connectionname, numQuery,
                 if 'csv' in query.storeResultSetFormat:
                     filename = path+"/query_"+str(numQuery)+"_resultset_"+connectionname+".csv"
                     logger.debug(workername+"Store csv of result set to "+filename)
-                    with open(filename, "w") as f:
-                        f.write(df.to_csv(index_label=False,index=False))
+                    with open(filename, "w", newline='\n') as f:
+                        f.write(df.to_csv(index_label=False, index=False, lineterminator='\n'))
             # store (compressed) data for comparison
             if query.result == 'hash':
                 # replace by hash information

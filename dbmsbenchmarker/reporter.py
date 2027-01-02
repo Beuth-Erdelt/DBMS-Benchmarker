@@ -115,9 +115,9 @@ class storer(reporter):
         # remove first row
         df_transposed = dft[1:]
         # convert to csv
-        csv = df_transposed.to_csv(index_label=False,index=False)
+        csv = df_transposed.to_csv(index_label=False, index=False, lineterminator='\n')
         # save
-        with open(filename, "w") as csv_file:
+        with open(filename, "w", newline='\n') as csv_file:
             csv_file.write(csv)
     def generate(self, numQuery, timer):
         """

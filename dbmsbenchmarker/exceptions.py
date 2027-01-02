@@ -16,6 +16,14 @@ class ConfigFileNotFoundError(ConfigurationError, FileNotFoundError):
     """A config file (queries.config, connections.config) does not exist."""
 
 
+class ArgumentError(BenchmarkerError, ValueError):
+    """An argument of the Python interface is not valid, e.g. a query or connection the experiment does not have."""
+
+
+class EvaluationNotFoundError(BenchmarkerError, FileNotFoundError):
+    """A result folder has no evaluation.json, the experiment has not been evaluated yet."""
+
+
 class ResultFormatError(BenchmarkerError):
     """A file of a result folder has a format this version cannot read, usually that of a newer version."""
 
