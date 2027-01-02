@@ -156,7 +156,15 @@ Its schema metadata `dbmsbenchmarker` (JSON) has the titles per run (`null` for 
 `dbmsbenchmarker.resultsets.read_result_sets()` reads such a file as a list per run, the titles first.
 
 Reading does not change a result folder: the inspector, the dashboard and the mode `read` write no files.
-The mode `read` writes the evaluation if `-e yes` or `-e basic` asks for it, and uses the config files of the result folder, unless `-f` or `-cf` names others.
+The mode `read` writes the evaluation if `-e yes` or `-e basic` asks for it.
+
+An existing result folder uses its own config files in all modes (`run`, `continue` and `read`), not those of the working directory:
+
+* Without `-f` and `-cf`, the connections are those of the result folder. A new [subfolder](#subfolders) uses the config files of its result folder.
+* With `-f` or `-cf`, the given connections are used. `run` and `continue` also store them in the result folder, in place of its own. If the folder has results of connections that are missing in the given file or have another JDBC URL there, a warning names these connections.
+* The queries are always those of the result folder if it has a `queries.config`, since results are mapped to queries by their number. A new subfolder has none yet, so it takes them from `-f` if given.
+
+To use the `connections.config` of the working directory for an existing result folder, name it with `-f .`.
 
 
 ### Config Folder

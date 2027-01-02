@@ -1034,6 +1034,7 @@ class benchmarker():
             if path.isfile(filename) and not self.store_config:
                 self.logger.debug(f"read connection file {filename}")
             elif path.isfile(filename):
+                self.warn_about_replaced_connections(filename)
                 copy_config_atomic(filename, self.path+'/connections.config')
                 self.logger.debug("copied connection file {} to {}".format(filename, self.path+'/connections.config'))
                 # 'name': 'MemSQL-5' replace by 'MemSQL-5-1' in connections.config? self.rename_connection
@@ -1071,6 +1072,24 @@ class benchmarker():
                     connection.name = f'{name} ({number})'
                 tools.dbms.anonymizer[c['name']] = connection.name
             self.dbms[c['name']] = connection
+    def warn_about_replaced_connections(self, filename):
+        """
+        Logs a warning if the result folder has results of connections that a connection file, which is about to
+        replace its own, does not have or has with another JDBC url. Other differences are ignored: a run adds
+        information about the DBMS to the stored connections.
+
+        :param filename: Name of the connection file
+        """
+        stored_filename = self.path+'/connections.config'
+        if not self.continuing or not path.isfile(stored_filename):
+            return
+        given, stored = [{connection['name']: connection.get('JDBC', {}).get('url')
+                          for connection in tools.parse_config(read_file(name))} for name in [filename, stored_filename]]
+        replaced = sorted(name for name, url in stored.items() if name not in given or given[name] != url)
+        if replaced:
+            # the urls are not logged, they may contain passwords
+            self.logger.warning(f"{filename} replaces the connections of the result folder {self.path}; "
+                                f"missing or with another JDBC url: {', '.join(replaced)}")
     @property
     def anonymizer(self):
         """Dict, name of each connection to the name to show for it: the anonymized one, or the same if not anonymized."""
@@ -2734,18 +2753,37 @@ def run_cli(parameter):
 
 def read_config(experiments, args):
     """
-    Reads the config files the command line names (-f, -cf, -qf). The mode read leaves those of the result folder as
-    they are, and uses them unless others are given.
+    Reads the config files the command line names (-f, -cf, -qf). An existing result folder uses its own config files
+    unless others are given, not those of the working directory; a new subfolder uses those of its result folder.
+    The mode read leaves the config files of the result folder as they are.
 
     :param experiments: Benchmarker of the experiment
     :param args: Command line options
     """
-    config_folder = args.config_folder
+    connection_file, query_file = args.connection_file, args.query_file
     if args.mode == 'read':
         experiments.store_config = False
-        if config_folder is None and args.connection_file == 'connections.config':
-            config_folder = experiments.path
-    experiments.getConfig(config_folder, args.connection_file, args.query_file)
+    if args.config_folder is None:
+        if connection_file == 'connections.config':
+            connection_file = config_file_of_result_folder(experiments, connection_file)
+        if query_file == 'queries.config':
+            query_file = config_file_of_result_folder(experiments, query_file)
+    experiments.getConfig(args.config_folder, connection_file, query_file)
+
+
+def config_file_of_result_folder(experiments, name):
+    """
+    Finds a config file in the result folder of an experiment: in the subfolder if there is one, then in the folder.
+
+    :param experiments: Benchmarker of the experiment
+    :param name: Name of the config file
+    :return: Path of the file, or the name alone (a file of the working directory) if a new result folder has none;
+        an experiment that is only read never uses the working directory
+    """
+    for folder in [experiments.path, experiments.resultfolder_base]:
+        if folder is not None and path.isfile(f'{folder}/{name}'):
+            return f'{folder}/{name}'
+    return name if experiments.store_config else f'{experiments.path}/{name}'
 
 
 def run_mode(experiments, args):
