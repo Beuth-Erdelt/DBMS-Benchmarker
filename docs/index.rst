@@ -21,6 +21,7 @@
     ./Dashboard.md
     ./Inspection.md
     ./Running-from-Python.md
+    ./Migration.md
     ./api.rst
     ./CONTRIBUTING.md
     ./FAIR4RS.md

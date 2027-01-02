@@ -11,4 +11,6 @@ This documentation contains
 * minimal [connection information](DBMS.html) per DBMS
 * examples of how to use the interactive [inspector](Inspection.html)
 * examples of how to use the interactive [dashboard](Dashboard.html)
+* how to [run benchmarks from Python](Running-from-Python.html)
+* how to [move from the former Python interface](Migration.html) to the new one
 

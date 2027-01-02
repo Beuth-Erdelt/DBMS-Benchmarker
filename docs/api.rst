@@ -24,7 +24,7 @@ Benchmarker
 Former inspector
 ----------------
 
-The class ``inspector`` will be removed in version 1.0, use ``Inspector`` and ``Experiment``.
+The class ``inspector`` will be removed in version 1.0, use ``Inspector`` and ``Experiment``, see the `migration guide <Migration.html>`_.
 
 .. automodule:: dbmsbenchmarker.inspector
    :members:
@@ -33,7 +33,8 @@ The class ``inspector`` will be removed in version 1.0, use ``Inspector`` and ``
 Former benchmarker
 ------------------
 
-The class ``benchmarker`` will be removed in version 1.0, use ``Benchmarker``.
+The class ``benchmarker`` will be removed in version 1.0, use ``Benchmarker``, see the
+`migration guide <Migration.html#benchmarker>`__.
 
 .. automodule:: dbmsbenchmarker.benchmarker
    :members:
