@@ -212,17 +212,13 @@ class Benchmarker:
         self._check_loaded()
         if resume and recreate_parameters:
             raise ArgumentError('resume keeps results, so it cannot be used with recreate_parameters')
-        for what, value, allowed in [('query', self._engine.fixedQuery, self.queries),
-                                     ('connection', self._engine.fixedConnection, self.connections)]:
-            if value is not None and value not in allowed:
-                raise ArgumentError(f"Unknown {what} {value!r}, there are: {', '.join(str(a) for a in allowed) or 'none'}")
+        self._engine.check_selection()
         self._store_config()
         self._engine.overwrite = not resume
         if os.path.isfile(self.path+'/protocol.json'):
             self._engine.readResultfolder(silent=True)
         if recreate_parameters:
-            for number in self.queries if self._engine.fixedQuery is None else [self._engine.fixedQuery]:
-                self._engine.protocol['query'][str(number)]['parameter'] = []
+            self._engine.forget_parameters()
         self._engine.runBenchmarks()
         folder, name = os.path.split(os.path.abspath(self.path))
         return Experiment(folder.replace('\\', '/'), name, anonymize=self._engine.anonymize,

@@ -15,7 +15,7 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
-# The same as the command dbmsbenchmarker that the package installs; Bexhoma runs this file.
+# The former interface, until 1.0; Bexhoma runs this file. The command dbmsbenchmarker has other options.
 from dbmsbenchmarker.scripts.cli import run_benchmarker
 
 

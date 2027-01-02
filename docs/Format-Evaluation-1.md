@@ -7,7 +7,7 @@ The evaluation is computed from the measurements, see [Generate Evaluation](Opti
 ## Format Number
 
 * The number has the same rules as that of the [result folder](Format-Protocol-1.html#format-number), but it is counted separately: an old measurement can be evaluated again by a newer version.
-* A file with a number that is newer than known is not read: there is an error. The evaluation can be computed again with `dbmsbenchmarker read -r <result folder> -e yes`.
+* A file with a number that is newer than known is not read: there is an error. The evaluation can be computed again with `dbmsbenchmarker read -r <folder> -e <code>`.
 * An `evaluation.json` without `format_version` is from a version before 0.24.0. It is read with a warning: bug fixes since then can have changed values, so it is better to evaluate again.
 
 ## Files
@@ -40,7 +40,7 @@ Fields of `general`:
 | `connectionmanagement`, `reporting` | settings of the query file |
 | `files` | names of the Parquet files that belong to this evaluation |
 | `results` | not used, empty |
-| `loadingmetrics`, `streamingmetrics`, `loadermetrics`, `benchmarkermetrics`, `datageneratormetrics` | averages of hardware metrics per component, if collected (not with `-scm`) |
+| `loadingmetrics`, `streamingmetrics`, `loadermetrics`, `benchmarkermetrics`, `datageneratormetrics` | averages of hardware metrics per component, if collected (not with `--skip-component-metrics`) |
 
 Fields of a connection in `dbms`:
 
@@ -63,5 +63,5 @@ Fields of a query in `query`:
 | `dbms` | per connection: error, warning, size of the result sets, duration and metrics |
 | `start`, `end`, `duration` | begin, end and duration in ms for all connections |
 | `storage_size_byte`, `storage_type` | size and kind of the result sets that are compared, if any |
-| `benchmarks` | per timer (`connection`, `execution`, `datatransfer`, `run`, `session`): `benchmarks` with the times per connection, and `statistics` (not with `-e basic`) |
-| `hardwaremetrics` | per metric: the values per connection (with `-e basic` only in `evaluation_hardware.parquet`) |
+| `benchmarks` | per timer (`connection`, `execution`, `datatransfer`, `run`, `session`): `benchmarks` with the times per connection, and `statistics` (not with `--evaluation basic`) |
+| `hardwaremetrics` | per metric: the values per connection (with `--evaluation basic` only in `evaluation_hardware.parquet`) |

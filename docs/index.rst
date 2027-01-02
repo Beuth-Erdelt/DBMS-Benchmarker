@@ -13,6 +13,7 @@
     ./Example-TPC-H.md
     ./Concept.md
     ./Usecases.md
+    ./Commands.md
     ./Options.md
     ./Format-Protocol-1.md
     ./Format-Evaluation-1.md

@@ -1,0 +1,1357 @@
+{
+ "dashboard": {
+  "description": "Serves the dashboard; the environment variable PORT sets the port, default is 8050.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "anonymize",
+    "flags": [
+     "--anonymize"
+    ],
+    "help": "show anonymized names of the connections",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'127.0.0.1'",
+    "dest": "host",
+    "flags": [
+     "--host"
+    ],
+    "help": "interface to listen on, default is 127.0.0.1 (this machine only), 0.0.0.0 is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "user",
+    "flags": [
+     "--user"
+    ],
+    "help": "user name to protect the dashboard",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "password",
+    "flags": [
+     "--password"
+    ],
+    "help": "password to protect the dashboard",
+    "nargs": null
+   }
+  ]
+ },
+ "inspect errors": {
+  "description": "Shows the errors of the queries.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is the latest one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "name of the only connection to use, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "query",
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "help": "number of the only query to use, from 1, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   }
+  ]
+ },
+ "inspect query": {
+  "description": "Shows a query as it was sent.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is the latest one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "name of the connection, default is the query without its dialect",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "query",
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "help": "number of the query, from 1",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "1",
+    "dest": "run",
+    "flags": [
+     "-n",
+     "--run"
+    ],
+    "help": "number of the run, from 1, default is 1",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   }
+  ]
+ },
+ "inspect result-sets": {
+  "description": "Shows the differences between the result sets of the connections.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is the latest one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "name of the only connection to use, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "query",
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "help": "number of the only query to use, from 1, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "run",
+    "flags": [
+     "-n",
+     "--run"
+    ],
+    "help": "number of the only run to use, from 1, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "compare_with",
+    "flags": [
+     "--compare-with"
+    ],
+    "help": "connection to compare with, this needs stored result sets; default is the result set the benchmark compared with",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "remove_titles",
+    "flags": [
+     "--remove-titles"
+    ],
+    "help": "ignore the titles",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "full",
+    "flags": [
+     "--full"
+    ],
+    "help": "show the complete result sets of the connections with warnings instead of the differences",
+    "nargs": 0
+   }
+  ]
+ },
+ "inspect warnings": {
+  "description": "Shows the warnings of the queries.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is the latest one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "name of the only connection to use, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "query",
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "help": "number of the only query to use, from 1, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   }
+  ]
+ },
+ "merge": {
+  "description": "Merges the partial results in the subfolders of an experiment.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is the latest one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   }
+  ]
+ },
+ "metrics combine": {
+  "description": "Combines the metric files of the connections into one file per metric.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is the latest one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'loading'",
+    "dest": "component_type",
+    "flags": [
+     "--component-type"
+    ],
+    "help": "name of the phase, part of the file names, default is loading",
+    "nargs": null
+   }
+  ]
+ },
+ "metrics fetch": {
+  "description": "Fetches the metrics of a phase from Prometheus, one file per connection and metric.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is the latest one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "name of the only connection to use, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "config_folder",
+    "flags": [
+     "-f",
+     "--config-folder"
+    ],
+    "help": "folder with the connection file, default is the experiment",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'connections.config'",
+    "dest": "connection_file",
+    "flags": [
+     "--connection-file"
+    ],
+    "help": "name of the connection file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "time_start",
+    "flags": [
+     "--time-start"
+    ],
+    "help": "begin of the phase, Unix time",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "time_end",
+    "flags": [
+     "--time-end"
+    ],
+    "help": "end of the phase, Unix time",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'loading'",
+    "dest": "component_type",
+    "flags": [
+     "--component-type"
+    ],
+    "help": "name of the phase, part of the file names, default is loading",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "component",
+    "flags": [
+     "--component"
+    ],
+    "help": "fetch only the metrics of this component",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "container",
+    "flags": [
+     "--container"
+    ],
+    "help": "container to measure, default is that of the DBMS",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "metrics_type",
+    "flags": [
+     "--metrics-type"
+    ],
+    "help": "section of the connection file with the metrics, default is metrics",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "4",
+    "dest": "max_workers",
+    "flags": [
+     "--max-workers"
+    ],
+    "help": "number of metrics fetched at the same time, default is 4",
+    "nargs": null
+   }
+  ]
+ },
+ "read": {
+  "description": "Evaluates an experiment and prints a report.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is the latest one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "'yes'",
+     "'basic'",
+     "'no'"
+    ],
+    "default": "'yes'",
+    "dest": "evaluation",
+    "flags": [
+     "--evaluation"
+    ],
+    "help": "write an evaluation: yes = with statistics per timer, prints a report; basic = without both, the inspector and the dashboard show the same; default is yes",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "skip_component_metrics",
+    "flags": [
+     "--skip-component-metrics"
+    ],
+    "help": "leave out the hardware metrics of the components (loading, stream, ...) in the evaluation",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "metrics",
+    "flags": [
+     "--metrics"
+    ],
+    "help": "fetch hardware metrics per query",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "metrics_per_stream",
+    "flags": [
+     "--metrics-per-stream"
+    ],
+    "help": "fetch hardware metrics per stream",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "batch",
+    "flags": [
+     "-b",
+     "--batch"
+    ],
+    "help": "print reports at the end only, always on with --debug",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_none",
+    "flags": [
+     "--verbose-none"
+    ],
+    "help": "print as little as possible",
+    "nargs": 0
+   }
+  ]
+ },
+ "run": {
+  "description": "Runs benchmarks and stores the results in a result folder.",
+  "options": [
+   {
+    "action": "_HelpAction",
+    "choices": null,
+    "default": "'==SUPPRESS=='",
+    "dest": "help",
+    "flags": [
+     "-h",
+     "--help"
+    ],
+    "help": "show this help message and exit",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'.'",
+    "dest": "result_folder",
+    "flags": [
+     "-r",
+     "--result-folder"
+    ],
+    "help": "folder of all experiments, default is the working directory",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "experiment",
+    "flags": [
+     "-e",
+     "--experiment"
+    ],
+    "help": "code of the experiment, default is a new one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "connection",
+    "flags": [
+     "-c",
+     "--connection"
+    ],
+    "help": "name of the only connection to use, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "query",
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "help": "number of the only query to use, from 1, default is all",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "debug",
+    "flags": [
+     "-d",
+     "--debug"
+    ],
+    "help": "show debug output",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "resume",
+    "flags": [
+     "--resume"
+    ],
+    "help": "run only what is missing in the experiment; otherwise its results are overwritten",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "config_folder",
+    "flags": [
+     "-f",
+     "--config-folder"
+    ],
+    "help": "folder with the config files, default is the experiment, or the working directory for a new one",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'connections.config'",
+    "dest": "connection_file",
+    "flags": [
+     "--connection-file"
+    ],
+    "help": "name of the connection file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "'queries.config'",
+    "dest": "query_file",
+    "flags": [
+     "--query-file"
+    ],
+    "help": "name of the query file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "connection_alias",
+    "flags": [
+     "--connection-alias"
+    ],
+    "help": "alias of the connection given by -c",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "'query'",
+     "'connection'"
+    ],
+    "default": "'connection'",
+    "dest": "working",
+    "flags": [
+     "-w",
+     "--working"
+    ],
+    "help": "finish one query or one connection after the other, default is connection",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "num_processes",
+    "flags": [
+     "-p",
+     "--num-processes"
+    ],
+    "help": "number of parallel client processes, a connection can have another setting",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "parallel_processes",
+    "flags": [
+     "--parallel-processes"
+    ],
+    "help": "the client processes are independent streams, each runs all queries",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "num_runs",
+    "flags": [
+     "--num-runs"
+    ],
+    "help": "number of runs per query",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "seed",
+    "flags": [
+     "-s",
+     "--seed"
+    ],
+    "help": "random seed",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "recreate_parameters",
+    "flags": [
+     "--recreate-parameters"
+    ],
+    "help": "draw new parameters for randomized queries, instead of using those of the experiment again",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "subfolder",
+    "flags": [
+     "--subfolder"
+    ],
+    "help": "store the results in a subfolder of the experiment",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "copy_subfolder",
+    "flags": [
+     "--copy-subfolder"
+    ],
+    "help": "add a number to the name of the subfolder and of the connection, the first that is free",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "max_subfolders",
+    "flags": [
+     "--max-subfolders"
+    ],
+    "help": "highest number of a subfolder",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "stream_id",
+    "flags": [
+     "--stream-id"
+    ],
+    "help": "number of this stream, from 1",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "stream_shuffle",
+    "flags": [
+     "--stream-shuffle"
+    ],
+    "help": "change the order of the queries, depending on --stream-id",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "0",
+    "dest": "sleep",
+    "flags": [
+     "--sleep"
+    ],
+    "help": "wait before the start",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "None",
+    "dest": "start_time",
+    "flags": [
+     "--start-time"
+    ],
+    "help": "wait until this time in UTC, as \"2027-01-31 12:00:00\"",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "'csv'",
+     "'parquet'"
+    ],
+    "default": "None",
+    "dest": "store_data",
+    "flags": [
+     "--store-data"
+    ],
+    "help": "store the result set of the first run of each query",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "discard_data",
+    "flags": [
+     "--discard-data"
+    ],
+    "help": "do not fetch any result sets",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": [
+     "'yes'",
+     "'basic'",
+     "'no'"
+    ],
+    "default": "'no'",
+    "dest": "evaluation",
+    "flags": [
+     "--evaluation"
+    ],
+    "help": "write an evaluation: yes = with statistics per timer, prints a report; basic = without both, the inspector and the dashboard show the same; default is no",
+    "nargs": null
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "skip_component_metrics",
+    "flags": [
+     "--skip-component-metrics"
+    ],
+    "help": "leave out the hardware metrics of the components (loading, stream, ...) in the evaluation",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "metrics",
+    "flags": [
+     "--metrics"
+    ],
+    "help": "fetch hardware metrics per query",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "metrics_per_stream",
+    "flags": [
+     "--metrics-per-stream"
+    ],
+    "help": "fetch hardware metrics per stream",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "batch",
+    "flags": [
+     "-b",
+     "--batch"
+    ],
+    "help": "print reports at the end only, always on with --debug",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_none",
+    "flags": [
+     "--verbose-none"
+    ],
+    "help": "print as little as possible",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_queries",
+    "flags": [
+     "--verbose-queries"
+    ],
+    "help": "print every query that is sent",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_statistics",
+    "flags": [
+     "--verbose-statistics"
+    ],
+    "help": "print statistics of every query",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_results",
+    "flags": [
+     "--verbose-results"
+    ],
+    "help": "print every result set",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_process",
+    "flags": [
+     "--verbose-process"
+    ],
+    "help": "print the steps of the workflow",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "verbose_explain",
+    "flags": [
+     "--verbose-explain"
+    ],
+    "help": "run the EXPLAIN statements of the connection after each query and print the plans",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreTrueAction",
+    "choices": null,
+    "default": "False",
+    "dest": "store_explain",
+    "flags": [
+     "--store-explain"
+    ],
+    "help": "run the EXPLAIN statements after the first run of each query and store the plans in the protocol",
+    "nargs": 0
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "workload_name",
+    "flags": [
+     "--workload-name"
+    ],
+    "help": "name of the workload, replaces that of the query file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "workload_intro",
+    "flags": [
+     "--workload-intro"
+    ],
+    "help": "description of the workload, replaces that of the query file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "fix_database",
+    "flags": [
+     "--fix-database"
+    ],
+    "help": "replaces DBMSBENCHMARKER_DATABASE in the connection file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "''",
+    "dest": "fix_schema",
+    "flags": [
+     "--fix-schema"
+    ],
+    "help": "replaces DBMSBENCHMARKER_SCHEMA in the connection file",
+    "nargs": null
+   },
+   {
+    "action": "_StoreAction",
+    "choices": null,
+    "default": "300",
+    "dest": "reconnect_wait",
+    "flags": [
+     "--reconnect-wait"
+    ],
+    "help": "how long to wait for the DBMS when a connection is broken after a failed query; 0 does not reconnect",
+    "nargs": null
+   }
+  ]
+ }
+}

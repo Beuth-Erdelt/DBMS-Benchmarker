@@ -85,7 +85,7 @@ def check_evaluation(evaluation, filename):
     :return: The number, None if the file has none
     :raises ResultFormatError: If this version cannot read the format
     """
-    again = f"dbmsbenchmarker read -r {os.path.dirname(filename)} -e yes"
+    again = "dbmsbenchmarker read -r {} -e {}".format(*os.path.split(os.path.dirname(os.path.abspath(filename))))
     version = _check(evaluation, EVALUATION_FORMAT, filename, f"Use a newer version, or evaluate again: {again}")
     if version is None:
         logger.warning(f"{filename} has no {KEY}, an earlier version has written it. It is used, but values may "

@@ -98,11 +98,11 @@ class CommandTest(FolderTestCase):
     def test_contradicting_options(self):
         run = ['run', '-f', self.config, '-r', self.folder]
         for message, args in {
-            '-dd': [*run, '-dd', '-sd', 'csv'],
-            'add -sf': [*run, '-cs', '-c', 'A'],
+            '--discard-data': [*run, '-dd', '-sd', 'csv'],
+            'add --subfolder': [*run, '-cs', '-c', 'A'],
             'add -c': [*run, '-cs', '-sf', 'A'],
-            'add -r': ['run', '-f', self.config, '-cs', '-sf', 'A', '-c', 'A'],
-            '-ms allows 1': [*run, '-pp', '-p', '2', '-ms', '1'],
+            'existing result folder': ['run', '-f', self.config, '-cs', '-sf', 'A', '-c', 'A'],
+            '--max-subfolders allows 1': [*run, '-pp', '-p', '2', '-ms', '1'],
         }.items():
             with self.subTest(args=args):
                 before = sorted(os.listdir(self.base))

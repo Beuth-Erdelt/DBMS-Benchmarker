@@ -1,6 +1,6 @@
 # Migration Guide
 
-Version 0.24.0 has a new Python interface: the classes `Inspector`, `Experiment` and `Benchmarker`.
+Version 0.24.0 has a new Python interface: the classes `Inspector`, `Experiment` and `Benchmarker`. The command `dbmsbenchmarker` has [new subcommands and options](#commands).
 The former classes `inspector.inspector` and `benchmarker.benchmarker` still work next to them, but they will be removed in version 1.0.
 This page shows how to replace them.
 
@@ -244,6 +244,115 @@ These functions are imported from `dbmsbenchmarker`:
 | `monitor.metrics.saveMetricsDataframe` | `write_metrics(filename, dataframe)`. It needs a DataFrame, the old function ignored `None` |
 | `resultsets.read_result_sets` | `read_result_sets(filename)` |
 
+## Commands
+
+There is one command `dbmsbenchmarker`. The page [Commands](Commands.html) describes it.
+The installed command changes with version 0.24.0. The other commands and the scripts in the repository still work with their former options, but they will be removed in version 1.0:
+
+| Old | New |
+|---|---|
+| `dbmsbenchmarker run`, `benchmark.py run` | `dbmsbenchmarker run` |
+| `dbmsbenchmarker continue`, `benchmark.py continue` | `dbmsbenchmarker run --resume` |
+| `dbmsbenchmarker read`, `benchmark.py read` | `dbmsbenchmarker read` |
+| `dbmsdashboard`, `dashboard.py` | `dbmsbenchmarker dashboard` |
+| `dbmsinspect`, `inspect.resultsets.py`, `evaluate.py -d resultsets` | `dbmsbenchmarker inspect result-sets` |
+| `evaluate.py resultsets` | `dbmsbenchmarker inspect result-sets --full` |
+| `evaluate.py errors`, `evaluate.py warnings`, `evaluate.py query` | `dbmsbenchmarker inspect errors`, `dbmsbenchmarker inspect warnings`, `dbmsbenchmarker inspect query` |
+| `merge.py` | `dbmsbenchmarker merge` |
+| `metrics.py` | `dbmsbenchmarker metrics fetch` |
+| `metrics.evaluation.py` | `dbmsbenchmarker metrics combine` |
+
+Example:
+
+```bash
+# before
+dbmsbenchmarker continue -r ~/benchmarks/1730998769 -e yes -pn 5
+# now
+dbmsbenchmarker run --resume -r ~/benchmarks -e 1730998769 --evaluation yes --num-runs 5
+```
+
+Check these points:
+
+* **`-r` is the folder of all experiments** and `-e` the code of the experiment. Before, `-r` of `benchmark.py` was the folder of the experiment itself. If `-r` is an experiment, there is an error.
+* **`-e` is the experiment**, and `--evaluation` sets the evaluation. `read` writes the full evaluation by default.
+* The folder given by `-r` must exist.
+* **Runs are counted from 1** by `-n`. Before, `evaluate.py` and `dbmsinspect` counted from 0.
+* If an experiment is run again, randomized queries always use the same parameters, unless `--recreate-parameters` is set. Before, `-w query` drew new ones, and the option `-rcp` had no effect.
+* An unknown query or connection is an error.
+
+### Options of benchmark.py
+
+| Old | New |
+|---|---|
+| `-r`, `--result-folder` | `-r` and `-e`, see above |
+| `-e`, `--generate-evaluation` | `--evaluation` |
+| `-d`, `--debug` | `-d`, `--debug` |
+| `-b`, `--batch` | `-b`, `--batch` |
+| `-q`, `--query` | `-q`, `--query`, not for `read` |
+| `-c`, `--connection` | `-c`, `--connection`, not for `read` |
+| `-f`, `--config-folder` | `-f`, `--config-folder` |
+| `-w`, `--working` | `-w`, `--working` |
+| `-s`, `--seed` | `-s`, `--seed` |
+| `-p`, `--numProcesses` | `-p`, `--num-processes` |
+| `-pn`, `--num-run` | `--num-runs` |
+| `-pp`, `--parallel-processes` | `--parallel-processes` |
+| `-rcp`, `--recreate-parameter` | `--recreate-parameters`, without a value |
+| `-ssh`, `--stream-shuffle` | `--stream-shuffle`, without a value |
+| `-sid`, `--stream-id` | `--stream-id` |
+| `-qf`, `--query-file` | `--query-file` |
+| `-cf`, `--connection-file` | `--connection-file` |
+| `-ca`, `--connection-alias` | `--connection-alias` |
+| `-cs`, `--copy-subfolder` | `--copy-subfolder` |
+| `-sf`, `--subfolder` | `--subfolder` |
+| `-ms`, `--max-subfolders` | `--max-subfolders` |
+| `-sl`, `--sleep` | `--sleep` |
+| `-st`, `--start-time` | `--start-time` |
+| `-sd`, `--store-data` | `--store-data` |
+| `-dd`, `--discard-data` | `--discard-data` |
+| `-m`, `--metrics` | `--metrics` |
+| `-mps`, `--metrics-per-stream` | `--metrics-per-stream` |
+| `-scm`, `--skip-component-metrics` | `--skip-component-metrics` |
+| `-vq`, `--verbose-queries` | `--verbose-queries` |
+| `-vs`, `--verbose-statistics` | `--verbose-statistics` |
+| `-vr`, `--verbose-results` | `--verbose-results` |
+| `-vp`, `--verbose-process` | `--verbose-process` |
+| `-vn`, `--verbose-none` | `--verbose-none` |
+| `-ve`, `--verbose-explain` | `--verbose-explain` |
+| `-se`, `--store-explain` | `--store-explain` |
+| `-wln`, `--workload-name` | `--workload-name` |
+| `-wli`, `--workload-intro` | `--workload-intro` |
+| `-fixdb`, `--fix-database` | `--fix-database` |
+| `-fixs`, `--fix-schema` | `--fix-schema` |
+| `-rw`, `--reconnect-wait` | `--reconnect-wait` |
+
+### Options of the Other Commands
+
+| Command | Old | New |
+|---|---|---|
+| `dbmsinspect` | `-c`, `--code` | `-e`, `--experiment` |
+| `dbmsinspect` | `-cn`, `--connection` | `-c`, `--connection` |
+| `dbmsinspect` | `-cw`, `--compare-with` | `--compare-with` |
+| `dbmsinspect`, `evaluate.py` | `-n`, `--num-run`, from 0 | `-n`, `--run`, from 1 |
+| `dbmsinspect`, `evaluate.py` | `-rt`, `--remove-titles` | `--remove-titles` |
+| `evaluate.py` | `-d`, `--diff` | the default of `inspect result-sets` |
+| `merge.py` | `-c`, `--code` | `-e`, `--experiment` |
+| `metrics.py`, `metrics.evaluation.py` | `-e`, `--experiment-code` | `-e`, `--experiment` |
+| `metrics.py`, `metrics.evaluation.py` | `-db`, `--debug` | `-d`, `--debug` |
+| `metrics.py`, `metrics.evaluation.py` | `-ct`, `--component-type` | `--component-type` |
+| `metrics.py` | `-cn`, `--container-name` | `--container` |
+| `metrics.py` | `-cf`, `--connection-file` | `--connection-file` |
+| `metrics.evaluation.py` | `-cf`, `--connection-file` | removed, had no effect |
+| `metrics.py` | `-mt`, `--metrics-type` | `--metrics-type` |
+| `metrics.py` | `-com`, `--component` | `--component` |
+| `metrics.py` | `-ts`, `--time-start` | `--time-start` |
+| `metrics.py` | `-te`, `--time-end` | `--time-end` |
+| `metrics.py` | `-mw`, `--max-workers` | `--max-workers` |
+| `dbmsdashboard` | `-a`, `--anonymize` | `--anonymize` |
+| `dbmsdashboard` | `-u`, `--user` | `--user` |
+| `dbmsdashboard` | `-p`, `--password` | `--password` |
+
+Options that are not listed here have not changed.
+
 ## Exceptions
 
 The package raises exceptions and does not end the process. All of them are in `dbmsbenchmarker.exceptions` and derive from `BenchmarkerError`:
@@ -261,7 +370,7 @@ The commands turn them into a message and an [exit code](Options.html#exit-code)
 
 ## Result Folders
 
-* Experiments of earlier versions can still be loaded. There is a warning that the evaluation has no `format_version`: bug fixes since then can have changed values, so it is better to evaluate them again with `dbmsbenchmarker read -r <folder>/<code> -e yes`.
+* Experiments of earlier versions can still be loaded. There is a warning that the evaluation has no `format_version`: bug fixes since then can have changed values, so it is better to evaluate them again with `dbmsbenchmarker read -r <folder> -e <code>`.
 * What can be read from older folders, and what cannot, is described for the [protocol](Format-Protocol-1.html) and the [evaluation](Format-Evaluation-1.html).
 * Loading an experiment does not change its result folder any more. With `recompute=True`, add `store=True` to write the evaluation.
 

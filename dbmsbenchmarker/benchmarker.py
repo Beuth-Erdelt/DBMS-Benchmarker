@@ -33,7 +33,7 @@ import multiprocessing as mp
 from timeit import default_timer
 import random
 from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, formats, resultsets
-from dbmsbenchmarker.exceptions import ConfigFileNotFoundError, ConfigurationError, NoFreeSubfolderError
+from dbmsbenchmarker.exceptions import ArgumentError, ConfigFileNotFoundError, ConfigurationError, NoFreeSubfolderError
 import dbmsbenchmarker
 import copy
 import threading
@@ -49,7 +49,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class OutputOptions:
     """
-    What a benchmarker prints and stores besides the measurements (options -vq, -vs, -vr, -vp, -vn, -ve, -se).
+    What a benchmarker prints and stores besides the measurements (the options ``--verbose-...`` and ``--store-explain``).
 
     Each benchmarker object has its own (``benchmarker.output``), so two runs in one process do not share them.
     """
@@ -2240,6 +2240,25 @@ class benchmarker():
             if not self.output.none:
                 logger.info("Report "+type(r).__name__)
             r.generateAll(self.timers)#[self.timerExecution, self.timerTransfer, self.timerConnect])
+    def check_selection(self):
+        """
+        Checks the only query and the only connection to run.
+
+        :raises ArgumentError: If one of them is given and does not exist
+        """
+        for what, value, allowed in [('query', self.fixedQuery, range(1, len(self.queries)+1)),
+                                     ('connection', self.fixedConnection, self.dbms)]:
+            if value is not None and value not in allowed:
+                raise ArgumentError(f"Unknown {what} {value!r}, there are: {', '.join(str(a) for a in allowed) or 'none'}")
+    def forget_parameters(self):
+        """
+        Removes the random parameters of the queries to run from the protocol, so that new ones are drawn, and the
+        result sets the connections are compared with, since they belong to these parameters.
+        """
+        for number in range(1, len(self.queries)+1) if self.fixedQuery is None else [self.fixedQuery]:
+            query = self.protocol['query'].get(str(number), {})
+            if query.get('parameter'):
+                query.update(parameter=[], dataStorage=[])
     def continueBenchmarks(self, overwrite=False, recreate_parameter=None):
         """
         Reads data of previous benchmark from folder.
@@ -2651,7 +2670,7 @@ def query_template_from_args(args):
     :raises ConfigurationError: If -sd and -dd are both set
     """
     if args.discard_data and args.store_data is not None:
-        raise ConfigurationError("-dd (discard result sets) and -sd (store result sets) cannot be used together")
+        raise ConfigurationError("--discard-data and --store-data cannot be used together")
     query_template = {}
     if int(args.num_run) > 0:
         query_template['numRun'] = int(args.num_run)
@@ -2674,13 +2693,13 @@ def check_subfolder_options(args):
     if not args.copy_subfolder:
         return
     if not args.subfolder:
-        raise ConfigurationError("-cs needs a subfolder. Hint: add -sf, or remove -cs")
+        raise ConfigurationError("--copy-subfolder needs the name of the subfolder. Hint: add --subfolder, or remove "
+                                 "--copy-subfolder")
     if args.connection is None:
-        raise ConfigurationError("-cs and -sf need a fixed connection, as the connection is renamed for the "
-                                 "subfolder. Hint: add -c, or remove -cs and -sf")
+        raise ConfigurationError("--copy-subfolder needs a fixed connection, as the connection is renamed for the "
+                                 "subfolder. Hint: add -c, or remove --copy-subfolder")
     if args.result_folder is None:
-        raise ConfigurationError("-cs and -sf need an existing result folder or parallel processes. "
-                                 "Hint: add -r, or add -pp, or remove -cs and -sf")
+        raise ConfigurationError("--copy-subfolder needs an existing result folder or --parallel-processes")
 
 
 def run_cli(parameter):
@@ -2828,10 +2847,20 @@ def run_mode(experiments, args):
     :param experiments: Benchmarker of the experiment, with its configuration
     :param args: Command line options
     """
+    # None: benchmark.py, where the option has no effect
+    recreate_parameters = getattr(args, 'recreate_parameters', None)
+    if recreate_parameters is not None and args.mode != 'read':
+        experiments.check_selection()
+        experiments.keep_parameters = True
     if args.mode == 'read':
         experiments.readBenchmarks()
     elif args.mode == 'run':
-        if experiments.continuing:
+        if experiments.continuing and recreate_parameters:
+            experiments.overwrite = True
+            experiments.readResultfolder()
+            experiments.forget_parameters()
+            experiments.runBenchmarks()
+        elif experiments.continuing:
             experiments.continueBenchmarks(overwrite = True)
         else:
             experiments.runBenchmarks()
@@ -2858,7 +2887,7 @@ def claim_subfolder(args):
     while True:
         if args.max_subfolders is not None and client > int(args.max_subfolders):
             raise NoFreeSubfolderError(f"No free subfolder {args.subfolder}-<number> in {args.result_folder} up to "
-                                       f"the maximum {args.max_subfolders} (-ms), nothing to do")
+                                       f"the maximum {args.max_subfolders}, nothing to do")
         resultpath = args.result_folder+'/'+args.subfolder+'-'+str(client)
         if not args.verbose_none:
             print(f"Checking if {resultpath} is suitable folder for free job number")
@@ -2894,16 +2923,20 @@ def run_parallel_processes(args, bBatch, output):
     """
     numProcesses = int(args.numProcesses)
     if args.max_subfolders is not None and int(args.max_subfolders) < numProcesses:
-        raise ConfigurationError(f"-pp needs a subfolder for each of the {numProcesses} processes (-p), "
-                                 f"but -ms allows {args.max_subfolders} only")
+        raise ConfigurationError(f"--parallel-processes needs a subfolder for each of the {numProcesses} processes, "
+                                 f"but --max-subfolders allows {args.max_subfolders} only")
     if not args.verbose_none:
         print(f"Start {numProcesses} independent processes")
-    code = str(round(time.time()))
-    # make a copy of result folder
-    result_folder = './' if args.result_folder is None else args.result_folder
-    makedirs(result_folder+"/"+code)
-    copy_config_atomic(args.config_folder+'/connections.config', result_folder+"/"+code+'/connections.config')
-    copy_config_atomic(args.config_folder+'/queries.config', result_folder+"/"+code+'/queries.config')
+    if getattr(args, 'experiment', None) is not None:
+        # the command dbmsbenchmarker has created the experiment with its config files
+        result_folder, code = path.split(args.result_folder)
+    else:
+        code = str(round(time.time()))
+        # make a copy of result folder
+        result_folder = './' if args.result_folder is None else args.result_folder
+        makedirs(result_folder+"/"+code)
+        copy_config_atomic(args.config_folder+'/connections.config', result_folder+"/"+code+'/connections.config')
+        copy_config_atomic(args.config_folder+'/queries.config', result_folder+"/"+code+'/queries.config')
     if args.connection is not None:
         connections = [args.connection]
     else:

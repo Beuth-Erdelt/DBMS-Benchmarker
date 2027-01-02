@@ -3401,7 +3401,7 @@ def startup():
     """
     Command line interface of the dashboard: reads the result folder and serves the dashboard.
 
-    Installed as the command ``dbmsdashboard``; ``dashboard.py`` in the repository calls it, as Bexhoma does in its
+    The former command ``dbmsdashboard``, now ``dbmsbenchmarker dashboard``; ``dashboard.py`` in the repository calls it, as Bexhoma does in its
     dashboard pod. The port is taken from the environment variable ``PORT`` (default 8050), the interface from
     ``--host`` (default 127.0.0.1, see check_server_settings()).
     """
@@ -3432,9 +3432,19 @@ def startup():
                         default='127.0.0.1')
 
     args = parser.parse_args()
+    serve(args, parser.error)
+
+
+def serve(args, on_error):
+    """
+    Reads the result folder and serves the dashboard.
+
+    :param args: Options: result_folder, anonymize, user, password, debug, host
+    :param on_error: Function that ends the command with a message, if the settings are not safe
+    """
     error, warning = check_server_settings(args.host, args.debug, args.user is not None and args.password is not None)
     if error:
-        parser.error(error)
+        on_error(error)
     if warning:
         print(warning)
     result_path = args.result_folder
