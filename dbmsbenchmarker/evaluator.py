@@ -802,7 +802,7 @@ class TimerStatistics():
             self._statistics[key] = statistics[begin:end]
             begin = end
 
-    def of_query(self, query, timer, connections=()):
+    def of_query(self, query, timer, connections=None):
         """
         Statistics of a query, one row per connection.
 
@@ -815,7 +815,8 @@ class TimerStatistics():
         if key not in self._statistics:
             return pd.DataFrame()
         names = self._connections[key]
-        rows = [i for i, name in enumerate(names) if len(connections) == 0 or name in connections]
+        keep_all = connections is None or len(connections) == 0
+        rows = [i for i, name in enumerate(names) if keep_all or name in connections]
         if len(rows) == 0:
             return pd.DataFrame()
         return pd.DataFrame(self._statistics[key][rows], index=pd.Index([names[i] for i in rows], name='DBMS'),
@@ -914,10 +915,10 @@ def dfSubRows(dataframe, l):  # noqa: E741
     Keeps the rows whose index is in a list.
 
     :param dataframe: DataFrame, one row per connection
-    :param l: Names of the rows to keep; empty keeps all
+    :param l: Names of the rows to keep; None or empty keeps all
     :return: DataFrame
     """
-    if len(l) > 0:
+    if l is not None and len(l) > 0:
         return dataframe[dataframe.index.isin(l)]
     return dataframe
 def dfLoadingMetric(evaluation, metric):

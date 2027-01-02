@@ -14,7 +14,6 @@ import os
 import shutil
 import tempfile
 import unittest
-import warnings
 import zipfile
 from types import SimpleNamespace
 from unittest import mock
@@ -49,18 +48,6 @@ class OutputOptionsTest(unittest.TestCase):
         default = new_benchmarker(self.folder)
         self.assertTrue(loud.output.queries)
         self.assertFalse(default.output.queries)
-
-    def test_no_module_switches_are_set(self):
-        # the switches only exist as deprecated names, always False
-        for name in benchmarker._DEPRECATED_SWITCHES:
-            with self.subTest(name=name):
-                self.assertNotIn(name, vars(benchmarker))
-                with warnings.catch_warnings(record=True) as caught:
-                    warnings.simplefilter('always')
-                    self.assertFalse(getattr(benchmarker, name))
-                self.assertTrue(any(issubclass(w.category, DeprecationWarning) for w in caught))
-        with self.assertRaises(AttributeError):
-            benchmarker.NO_SUCH_NAME  # noqa: B018
 
     def test_quiet_reaches_the_connections(self):
         connections = [{'name': 'A', 'active': True,

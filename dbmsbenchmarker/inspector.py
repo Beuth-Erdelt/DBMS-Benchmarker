@@ -523,7 +523,7 @@ class inspector():
         if self._timer_statistics is None or self._timer_statistics.evaluation is not self.e.evaluation:
             self._timer_statistics = evaluator.TimerStatistics(self.e.evaluation)
         return self._timer_statistics.of_query(numQuery, name, dbms_filter)
-    def get_measures_and_statistics(self, numQuery, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean'):  # noqa: A002, B006
+    def get_measures_and_statistics(self, numQuery, type='timer', name='run', dbms_filter=None, warmup=0, cooldown=0, factor_base='Mean'):  # noqa: A002
         """
         Measures of a query and their statistics.
 
@@ -531,7 +531,7 @@ class inspector():
         :param type: ``timer`` (get_timer()), ``latency`` (get_lat()), ``throughput`` (get_tp()) or ``monitoring``
             (get_hardware_metrics(), without the extension interval of the monitoring)
         :param name: Name of the timer, or of the metric for ``monitoring``
-        :param dbms_filter: Names of connections to keep; empty keeps all
+        :param dbms_filter: Names of connections to keep; None or empty keeps all
         :param warmup: Number of first runs to leave out
         :param cooldown: Number of last runs to leave out
         :param factor_base: Statistic the column ``factor`` divides by the smallest of the connections; '' adds no factor
@@ -565,7 +565,7 @@ class inspector():
         if len(factor_base) > 0:
             df_stat = evaluator.addFactor(df_stat, factor_base)
         return df, df_stat
-    def get_measures_and_statistics_merged(self, numQuery, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean'):  # noqa: A002, B006
+    def get_measures_and_statistics_merged(self, numQuery, type='timer', name='run', dbms_filter=None, warmup=0, cooldown=0, factor_base='Mean'):  # noqa: A002
         """
         Measures of a query and their statistics, with the connections of the same origin merged.
 
@@ -614,13 +614,13 @@ class inspector():
         if len(factor_base) > 0:
             df_results_stats = evaluator.addFactor(df_results_stats, factor_base)
         return df_results, df_results_stats
-    def get_aggregated_query_statistics(self, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean'):  # noqa: A002, B006
+    def get_aggregated_query_statistics(self, type='timer', name='run', dbms_filter=None, warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean'):  # noqa: A002
         """
         One statistic per query and connection, for the queries that all connections ran successfully.
 
         :param type: See get_measures_and_statistics()
         :param name: See get_measures_and_statistics()
-        :param dbms_filter: Names of connections to keep; empty keeps all
+        :param dbms_filter: Names of connections to keep; None or empty keeps all
         :param warmup: Number of first runs to leave out
         :param cooldown: Number of last runs to leave out
         :param factor_base: See get_measures_and_statistics()
@@ -649,7 +649,7 @@ class inspector():
             return None
         # only connections present at every query, in the order of the first one
         return pd.concat(columns, axis=1, join='inner')
-    def get_aggregated_experiment_statistics(self, type='timer', name='run', dbms_filter=[], warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean', total_aggregate='Mean'):  # noqa: A002, B006
+    def get_aggregated_experiment_statistics(self, type='timer', name='run', dbms_filter=None, warmup=0, cooldown=0, factor_base='Mean', query_aggregate='Mean', total_aggregate='Mean'):  # noqa: A002
         """
         One value per connection for the whole experiment.
 
@@ -658,7 +658,7 @@ class inspector():
 
         :param type: See get_measures_and_statistics()
         :param name: See get_measures_and_statistics()
-        :param dbms_filter: Names of connections to keep; empty keeps all
+        :param dbms_filter: Names of connections to keep; None or empty keeps all
         :param warmup: Number of first runs to leave out
         :param cooldown: Number of last runs to leave out
         :param factor_base: See get_measures_and_statistics()
@@ -689,12 +689,12 @@ class inspector():
             df_result.insert(loc=len(df_result.columns), column=i, value=df_stat[total_aggregate])
         newframe = df_result.copy()
         return newframe
-    def get_aggregated_by_connection(self, dataframe, list_connections=[], connection_aggregate='Mean'):  # noqa: B006
+    def get_aggregated_by_connection(self, dataframe, list_connections=None, connection_aggregate='Mean'):
         """
         Aggregates the rows of connections, for all connections or per group of connections.
 
         :param dataframe: DataFrame, one row per connection
-        :param list_connections: Dict, group name to list of connection names; empty aggregates all connections
+        :param list_connections: Dict, group name to list of connection names; None or empty aggregates all connections
         :param connection_aggregate: The statistic, e.g. ``Mean``
         :return: DataFrame, one row per group (or one row named after the statistic), the columns of the dataframe;
             NaN where all values are missing (addStatistics() counts 0 as missing)
@@ -705,7 +705,7 @@ class inspector():
                 return df[connection_aggregate]
             return pd.Series(nan, index=dataframe.columns, dtype=float)
         df_stats = pd.DataFrame()
-        if len(list_connections) > 0:
+        if list_connections:
             for i, l2 in list_connections.items():
                 df = pd.DataFrame()
                 for c in l2:
@@ -959,11 +959,11 @@ class inspector():
         :return: DataFrame in bytes, one row per connection, one column per active query (``Q1``, ...)
         """
         return tools.dataframehelper.evaluateResultsizeToDataFrame(self.e.evaluation, anonymizer=self.benchmarks.anonymizer).T
-    def get_total_errors(self, dbms_filter=[], query_filter=[], anonymize=True):  # noqa: B006
+    def get_total_errors(self, dbms_filter=None, query_filter=None, anonymize=True):
         """
         Which connection had an error at which query.
 
-        :param dbms_filter: Names of connections to keep; empty keeps all
+        :param dbms_filter: Names of connections to keep; None or empty keeps all
         :param query_filter: Not used
         :param anonymize: Names to show for the connections (if False, their real names)
         :return: DataFrame of booleans, one row per connection, one column per active query (``Q1``, ...)
@@ -972,15 +972,15 @@ class inspector():
         df = tools.dataframehelper.evaluateErrorsToDataFrame(self.e.evaluation, anonymizer=names).T
         if df is None:
             return pd.DataFrame()
-        if len(dbms_filter)>0:
+        if dbms_filter is not None and len(dbms_filter) > 0:
             df = df[df.index.isin([names.get(c, c) for c in dbms_filter])]
         # currently ignored: print(query_filter)
         return df
-    def get_total_warnings(self, dbms_filter=[], query_filter=[], anonymize=True):  # noqa: B006
+    def get_total_warnings(self, dbms_filter=None, query_filter=None, anonymize=True):
         """
         Which connection had a warning at which query, e.g. a different result set.
 
-        :param dbms_filter: Names of connections to keep; empty keeps all
+        :param dbms_filter: Names of connections to keep; None or empty keeps all
         :param query_filter: Not used
         :param anonymize: Names to show for the connections (if False, their real names)
         :return: DataFrame of booleans, one row per connection, one column per active query (``Q1``, ...)
@@ -989,14 +989,14 @@ class inspector():
         df = tools.dataframehelper.evaluateWarningsToDataFrame(self.e.evaluation, anonymizer=names).T
         if df is None:
             return pd.DataFrame()
-        if len(dbms_filter)>0:
+        if dbms_filter is not None and len(dbms_filter) > 0:
             df = df[df.index.isin([names.get(c, c) for c in dbms_filter])]
         return df
-    def get_total_times(self, dbms_filter=[], anonymize=True):  # noqa: B006
+    def get_total_times(self, dbms_filter=None, anonymize=True):
         """
         Total time of each query: all runs of a connection, as measured by the benchmarker.
 
-        :param dbms_filter: Names of connections to keep; empty keeps all
+        :param dbms_filter: Names of connections to keep; None or empty keeps all
         :param anonymize: Names to show for the connections (if False, their real names)
         :return: DataFrame in ms, one row per connection, one column per query (``Q1``, ...)
         """
@@ -1005,7 +1005,7 @@ class inspector():
         if df is None:
             return pd.DataFrame()
         df = df.T
-        if len(dbms_filter)>0:
+        if dbms_filter is not None and len(dbms_filter) > 0:
             df = df[df.index.isin([names.get(c, c) for c in dbms_filter])]
         return df
     def get_total_times_normalized(self):
@@ -1099,23 +1099,23 @@ class inspector():
         """
         dftr, title = self.benchmarks.generateSortedTotalRanking()
         return dftr
-    def get_experiment_queries_successful(self, dbms_filter=[]):  # noqa: B006
+    def get_experiment_queries_successful(self, dbms_filter=None):
         """
         Queries that all connections ran successfully, per timer.
 
-        :param dbms_filter: Names of connections to keep; empty keeps all
+        :param dbms_filter: Names of connections to keep; None or empty keeps all
         :return: List, per timer (session, run, execution, datatransfer, connection) a list of query indexes,
             starting at 0
         """
         # list of active queries for timer e[0] = execution
         self.queries_successful = tools.findSuccessfulQueriesAllDBMS(self.benchmarks, None, self.benchmarks.timers, dbms_filter)
         return self.queries_successful
-    def get_survey_successful(self, timername=None, dbms_filter=[]):  # noqa: B006
+    def get_survey_successful(self, timername=None, dbms_filter=None):
         """
         Queries that all connections ran successfully.
 
         :param timername: Name of a timer; None for all
-        :param dbms_filter: Names of connections to keep; empty keeps all
+        :param dbms_filter: Names of connections to keep; None or empty keeps all
         :return: List of query indexes, starting at 0, or a list of them per timer, see get_experiment_queries_successful()
         """
         # list of active queries for timer e[0] = execution
