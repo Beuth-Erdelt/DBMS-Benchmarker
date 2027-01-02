@@ -25,6 +25,7 @@ import pandas as pd
 import urllib3
 
 from dbmsbenchmarker import benchmarker, monitor, tools
+from dbmsbenchmarker.scripts.errors import exit_with_message
 
 
 def _configure_logging(debug):
@@ -74,6 +75,7 @@ def metric_jobs(dbms, connection, component_type, metrics_type, component, conta
     return jobs
 
 
+@exit_with_message()
 def fetch(argv=None):
     """
     Fetches the monitoring metrics of the connections of an experiment from Prometheus.

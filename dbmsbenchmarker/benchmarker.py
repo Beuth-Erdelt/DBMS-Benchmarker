@@ -33,6 +33,7 @@ import multiprocessing as mp
 from timeit import default_timer
 import random
 from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, inspector, resultsets
+from dbmsbenchmarker.exceptions import ConfigFileNotFoundError, ConfigurationError, NoFreeSubfolderError
 import dbmsbenchmarker
 import copy
 import threading
@@ -158,7 +159,10 @@ def copy_config_atomic(source, target):
 
     :param source: Config file to copy
     :param target: File in the result folder
+    :raises ConfigFileNotFoundError: If the config file does not exist
     """
+    if not path.isfile(source):
+        raise ConfigFileNotFoundError(f"Config file not found: {source}")
     write_file_atomic(target, tools.config_to_text(tools.parse_config(read_file(source))))
 
 
@@ -924,6 +928,7 @@ class benchmarker():
         :param connectionfile: Name of the file containing connection data
         :param queryfile: Name of the file containing query data
         :return: returns nothing
+        :raises ConfigFileNotFoundError: If one of the files does not exist
         """
         if connectionfile is None:
             connectionfile = 'connections.config'
@@ -952,6 +957,7 @@ class benchmarker():
 
         :param filename: Name of the file containing query data
         :return: returns nothing
+        :raises ConfigFileNotFoundError: If the file does not exist
         """
         # If result folder exists: Read from there
         if path.isfile(self.path+'/queries.config'):
@@ -959,14 +965,11 @@ class benchmarker():
         # If nothing is given: Try to read from result folder
         if filename is None:
             filename = self.path+'/queries.config'
+        if not path.isfile(filename):
+            raise ConfigFileNotFoundError(f"Query file not found: {filename}")
         # If not read from result folder: Copy to result folder
-        if not filename == self.path+'/queries.config':
-            if path.isfile(filename):
-                if self.store_config:
-                    copy_config_atomic(filename, self.path+'/queries.config')
-            else:
-                self.logger.exception('Caught an error: Query file not found')
-                exit(1)
+        if not filename == self.path+'/queries.config' and self.store_config:
+            copy_config_atomic(filename, self.path+'/queries.config')
         self.queryconfig = tools.parse_config(read_file(filename))
         # global setting in a class variable
         # overwrites parts of query file - header
@@ -1020,6 +1023,7 @@ class benchmarker():
 
         :param filename: Name of the file containing connection data
         :return: returns nothing
+        :raises ConfigFileNotFoundError: If neither the file nor that of the result folder exists
         """
         # If result folder exists: Read from there
         # CHANGE: Do not force using default connection file if exists
@@ -1028,12 +1032,14 @@ class benchmarker():
             filename = self.path+'/connections.config'
         # set to default if connection file cannot be found
         if not path.isfile(filename):
+            if not path.isfile(self.path+'/connections.config'):
+                raise ConfigFileNotFoundError(f"Connection file not found: {filename}")
             filename = self.path+'/connections.config'
         # If not read from result folder: Copy to result folder
         if not os.path.abspath(filename) == os.path.abspath(self.path+'/connections.config'):
-            if path.isfile(filename) and not self.store_config:
+            if not self.store_config:
                 self.logger.debug(f"read connection file {filename}")
-            elif path.isfile(filename):
+            else:
                 self.warn_about_replaced_connections(filename)
                 copy_config_atomic(filename, self.path+'/connections.config')
                 self.logger.debug("copied connection file {} to {}".format(filename, self.path+'/connections.config'))
@@ -1051,9 +1057,6 @@ class benchmarker():
                     self.logger.debug(f"Renamed alias {self.fixedAlias} to {self.rename_alias}")
                     self.fixedConnection = self.rename_connection
                     filename = self.path+'/connections.config'
-            else:
-                self.logger.exception('Caught an error: Connection file not found')
-                exit(1)
         # read from file
         self.connections = tools.parse_config(read_file(filename))
         # add all dbms
@@ -2554,14 +2557,14 @@ class inspector(benchmarker):  # noqa: F811
     Class for inspecting done benchmarks. It writes nothing to the result folder.
 
     :param read: Read the results; False leaves this to a later call of readResultfolder()
+    :raises ConfigFileNotFoundError: If the result folder does not have its config files
     """
     def __init__(self, result_path, code, anonymize=False, silent=False, read=True):
         path = (result_path+"/"+str(code)).replace("//", "/")
         for name in ['connections.config', 'queries.config']:
             # otherwise the benchmarker would create a new result folder
             if not os.path.isfile(path+'/'+name):
-                logger.error(f"No experiment to inspect, file not found: {path}/{name}")
-                exit(1)
+                raise ConfigFileNotFoundError(f"No experiment to inspect, file not found: {path}/{name}")
         # an inspector reads a result folder as it is: no query template, and no config files of the working directory
         benchmarker.__init__(self,result_path=path, anonymize=anonymize, query_template={})
         self.store_config = False
@@ -2625,10 +2628,10 @@ def query_template_from_args(args):
 
     :param args: Namespace with num_run, store_data, discard_data
     :return: Dict for benchmarker(query_template=...), None if no option is set
-    :raises SystemExit: If -sd and -dd are both set
+    :raises ConfigurationError: If -sd and -dd are both set
     """
     if args.discard_data and args.store_data is not None:
-        raise SystemExit("-dd (discard result sets) and -sd (store result sets) cannot be used together")
+        raise ConfigurationError("-dd (discard result sets) and -sd (store result sets) cannot be used together")
     query_template = {}
     if int(args.num_run) > 0:
         query_template['numRun'] = int(args.num_run)
@@ -2642,19 +2645,22 @@ def query_template_from_args(args):
 
 def check_subfolder_options(args):
     """
-    Exits with code 1 if -cs is set without -sf or without -c (the connection is renamed for the subfolder),
-    before anything is created.
+    Checks the options of a run in a new subfolder (-cs), before anything is created.
 
     :param args: Command line options
+    :raises ConfigurationError: If -cs is set without -sf, without -c (the connection is renamed for the subfolder) or
+        without -r
     """
-    if args.copy_subfolder and not args.subfolder:
-        print("-cs needs a subfolder. Sorry!")
-        print("Hint: add -sf, or remove -cs")
-        exit(1)
-    if args.copy_subfolder and args.connection is None:
-        print("-cs and -sf need a fixed connection, as the connection is renamed for the subfolder. Sorry!")
-        print("Hint: add -c, or remove -cs and -sf")
-        exit(1)
+    if not args.copy_subfolder:
+        return
+    if not args.subfolder:
+        raise ConfigurationError("-cs needs a subfolder. Hint: add -sf, or remove -cs")
+    if args.connection is None:
+        raise ConfigurationError("-cs and -sf need a fixed connection, as the connection is renamed for the "
+                                 "subfolder. Hint: add -c, or remove -cs and -sf")
+    if args.result_folder is None:
+        raise ConfigurationError("-cs and -sf need an existing result folder or parallel processes. "
+                                 "Hint: add -r, or add -pp, or remove -cs and -sf")
 
 
 def run_cli(parameter):
@@ -2666,6 +2672,9 @@ def run_cli(parameter):
 
     :param parameter: Dict of the command line options
     :return: The benchmarker of the experiment, or None after -pp without evaluation
+    :raises ConfigurationError: If options contradict each other, or a config file does not exist
+        (ConfigFileNotFoundError)
+    :raises NoFreeSubfolderError: If all subfolders up to -ms are taken (-cs)
     """
     args = SimpleNamespace(**parameter)
     # stops if the options contradict each other, before anything is created
@@ -2815,19 +2824,16 @@ def claim_subfolder(args):
     """
     Claims the first free subfolder <subfolder>-<client> of the result folder (-cs, -sf), starting at the stream id;
     several benchmarker pods may look for one at the same time, so they wait a random time between attempts.
-    Exits if there is no result folder, or no free subfolder up to -ms.
 
-    :param args: Command line options
+    :param args: Command line options, checked by check_subfolder_options()
     :return: The subfolder, and the connection and its alias renamed with the number of the client
+    :raises NoFreeSubfolderError: If there is no free subfolder up to -ms
     """
-    if args.result_folder is None:
-        print("Subfolder logic only makes sense for existing result folders or for parallel processes. Sorry!")
-        print("Hint: 1) add -pp, or 2) add -r, or 3) remove -cs and -sf")
-        exit()
     client = int(args.stream_id) if args.stream_id is not None else 1
     while True:
         if args.max_subfolders is not None and client > int(args.max_subfolders):
-            exit()
+            raise NoFreeSubfolderError(f"No free subfolder {args.subfolder}-<number> in {args.result_folder} up to "
+                                       f"the maximum {args.max_subfolders} (-ms), nothing to do")
         resultpath = args.result_folder+'/'+args.subfolder+'-'+str(client)
         if not args.verbose_none:
             print(f"Checking if {resultpath} is suitable folder for free job number")
@@ -2859,8 +2865,12 @@ def run_parallel_processes(args, bBatch, output):
     :param bBatch: Batch mode
     :param output: Output options
     :return: The benchmarker of the merged experiment if it is evaluated, otherwise None
+    :raises ConfigurationError: If -ms allows fewer subfolders than there are processes
     """
     numProcesses = int(args.numProcesses)
+    if args.max_subfolders is not None and int(args.max_subfolders) < numProcesses:
+        raise ConfigurationError(f"-pp needs a subfolder for each of the {numProcesses} processes (-p), "
+                                 f"but -ms allows {args.max_subfolders} only")
     if not args.verbose_none:
         print(f"Start {numProcesses} independent processes")
     code = str(round(time.time()))

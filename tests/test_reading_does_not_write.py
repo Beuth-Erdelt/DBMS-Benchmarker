@@ -26,6 +26,7 @@ from test_result_validations import ZIP, differences, observe, without_volatile
 from test_run_cli import options
 
 from dbmsbenchmarker import benchmarker, inspector, tools
+from dbmsbenchmarker.exceptions import ConfigFileNotFoundError
 from dbmsbenchmarker.scripts import monitoring
 
 CONFIG_FILES = ['queries.config', 'connections.config']
@@ -170,10 +171,8 @@ class InspectorTest(ReadingTestCase):
                 text = read(f'{self.folder}/{name}')
                 os.remove(f'{self.folder}/{name}')
                 before = files_of(self.results)
-                with self.assertRaises(SystemExit) as raised, self.assertLogs('dbmsbenchmarker', 'ERROR') as logs:
+                with self.assertRaisesRegex(ConfigFileNotFoundError, name):
                     inspector.inspector(self.results).load_experiment(CODE)
-                self.assertEqual(raised.exception.code, 1)
-                self.assertIn(name, logs.output[0])
                 self.assertEqual(changed(before, files_of(self.results)), [])
                 write(f'{self.folder}/{name}', text)
 

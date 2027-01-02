@@ -124,6 +124,18 @@ options:
                         seconds to wait for the DBMS when a connection is broken after a failed query (e.g. the DBMS restarted), then reconnect; 0 does not reconnect
 ```
 
+### Exit Code
+
+| Exit code | When |
+|---|---|
+| 0 | the command has finished; failed queries are errors in the protocol and do not change the exit code |
+| 0 | there is no free [subfolder](#subfolders) up to `-ms`: a surplus client has nothing to do, it prints a message |
+| 1 | options contradict each other or a config file is missing: the message is on stderr, `Error: ...` |
+| 1 | any other exception, with its traceback |
+| 2 | an option is unknown or has an invalid value |
+
+In Python, `run_cli()` and the classes raise exceptions instead, see the [API reference](api.html).
+
 ### Result Folder
 
 This optional argument is the name of a folder.

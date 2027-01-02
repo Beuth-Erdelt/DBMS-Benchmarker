@@ -15,6 +15,7 @@ import unittest
 from unittest import mock
 
 from dbmsbenchmarker import benchmarker
+from dbmsbenchmarker.exceptions import ConfigurationError, NoFreeSubfolderError
 
 
 def options(**kwargs):
@@ -105,24 +106,25 @@ class ClaimSubfolderTest(FolderTest):
 
     def test_no_free_number(self):
         os.makedirs(self.folder + '/pod-1')
-        with mock.patch.object(benchmarker.time, 'sleep'), self.assertRaises(SystemExit):
+        with mock.patch.object(benchmarker.time, 'sleep'), self.assertRaises(NoFreeSubfolderError) as raised:
             quietly(benchmarker.claim_subfolder, self.args(max_subfolders='1'))
+        self.assertIn('pod-<number>', str(raised.exception))
 
     def test_needs_a_result_folder(self):
-        args = self.args()
+        args = self.args(copy_subfolder=True)
         args.result_folder = None
-        with self.assertRaises(SystemExit):
-            quietly(benchmarker.claim_subfolder, args)
+        with self.assertRaisesRegex(ConfigurationError, 'result folder'):
+            benchmarker.check_subfolder_options(args)
 
 
 class ContradictingOptionsTest(FolderTest):
 
     def test_discard_and_store_data(self):
         """Stops before anything is created."""
-        with self.assertRaises(SystemExit) as stopped:
+        with self.assertRaises(ConfigurationError) as stopped:
             quietly(benchmarker.run_cli, options(result_folder=self.folder + '/new', config_folder=self.config,
                                                  discard_data=True, store_data='csv'))
-        self.assertIn('-dd', stopped.exception.code)
+        self.assertIn('-dd', str(stopped.exception))
         self.assertEqual(os.listdir(self.folder), ['config'])
 
 
@@ -171,10 +173,9 @@ class RunCliTest(FolderTest):
     def test_subfolder_needs_a_connection_and_a_name(self):
         for kwargs in [dict(subfolder='pod'), dict(connection='A')]:
             with self.subTest(kwargs=kwargs):
-                with mock.patch.object(benchmarker, 'benchmarker') as created, self.assertRaises(SystemExit) as raised:
+                with mock.patch.object(benchmarker, 'benchmarker') as created, self.assertRaises(ConfigurationError):
                     quietly(benchmarker.run_cli, options(result_folder=self.folder, config_folder=self.config,
                                                          copy_subfolder=True, **kwargs))
-                self.assertEqual(raised.exception.code, 1)
                 created.assert_not_called()
                 self.assertEqual(os.listdir(self.folder), ['config'])
 
@@ -270,6 +271,13 @@ class ParallelProcessesTest(FolderTest):
         experiments.getConfig.assert_called_once_with(experiments.path)
         experiments.readBenchmarks.assert_called_once_with()
         evaluation.assert_called_once_with(experiments, show_query_statistics=True)
+
+    def test_fewer_subfolders_than_processes(self):
+        """Stops before anything is created; a process without a subfolder would fail later."""
+        with self.assertRaisesRegex(ConfigurationError, '-ms'):
+            quietly(benchmarker.run_cli, options(parallel_processes=True, numProcesses='3', max_subfolders='2',
+                                                 result_folder=self.folder, config_folder=self.config))
+        self.assertEqual(os.listdir(self.folder), ['config'])
 
     def test_basic_evaluation(self):
         with mock.patch.object(benchmarker, 'run_basic_evaluation') as basic:

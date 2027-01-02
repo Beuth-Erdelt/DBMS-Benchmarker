@@ -47,6 +47,14 @@ Tools
    :members:
    :member-order: bysource
 
+Exceptions
+----------
+
+.. automodule:: dbmsbenchmarker.exceptions
+   :members:
+   :show-inheritance:
+   :member-order: bysource
+
 Commands
 --------
 
