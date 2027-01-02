@@ -34,7 +34,7 @@ Every pull request must pass the automated tests.
 
 Changes are recorded in the notes of the [GitHub releases](https://github.com/Beuth-Erdelt/DBMS-Benchmarker/releases), which are generated from the pull requests.
 So give each pull request a title that says what changes for users.
-If a change alters measured or evaluated numbers, the pull request names the affected metrics.
+If a change alters measured or evaluated numbers, the pull request names the affected metrics and gets the label `changes-numbers`.
 This includes any change after which the same experiment or the same raw results give different reported values: units (e.g. ms to s), aggregation (e.g. mean to median, warm-up runs excluded), fixed formulas, rounding, what a timer measures.
 Renamed metrics or columns are named as well, since they break comparisons with older results.
 
@@ -137,7 +137,7 @@ Some tests compare the code with recorded data or with other files. A deliberate
 | `test_dependencies.py` | `requirements.txt`, `requirements-dashboard.txt` or `requirements-notebooks.txt` pin an exact or upper version, list a package twice or one that is obsolete, or importing the benchmarker, the inspector or the command line loads dash or plotly | lower bounds only; dashboard packages go into `requirements-dashboard.txt` (extra `dashboard`), and dashboard code imports them only in `layout.py` and `scripts/dashboardcli.py` |
 | `test_config_formats.py` | `queries.config` or `connections.config` is no longer read both as JSON and as a Python literal | keep both formats |
 | `test_formats.py` | the format number in `dbmsbenchmarker/formats.py` has no page in `docs/`, or a field of `protocol.json` or `evaluation.json` is not described there | an added field: describe it on the page of the current format, with the version that adds it; a change earlier versions cannot read: increase the number and add a new page, keep the old one |
-| `test_benchmark_sqlite.py`, `test_pipeline_sqlite.py` | a benchmark against SQLite, or a script Bexhoma runs on its result folder, fails or gives other results | fix the code; a deliberate change of the result folder is a minor release |
+| `test_benchmark_sqlite.py`, `test_pipeline_sqlite.py` | a benchmark against SQLite, or a script Bexhoma runs on its result folder, fails or gives other results | fix the code; for a deliberate change of the result folder see [Versions and releases](#versions-and-releases) |
 | `test_result_validations.py` | the evaluation of the recorded result folder `tests/validations/sqlite_pipeline.zip` (`evaluation.json`, the values of the inspector) differs from `tests/snapshots/sqlite_pipeline.json` | `DBMSBENCHMARKER_UPDATE_SNAPSHOTS=1 python -m unittest tests.test_result_validations`, review the diff of the snapshot and name the affected metrics in the pull request; after a change of the result folder, record it again with `python tests/make_validation_result.py` (needs Java) |
 
 New features or functions will not be accepted without testing.
@@ -159,10 +159,22 @@ Please include a zipped result folder, so we can trace the enhancement of evalua
 ## Versions and releases
 
 Versions have the form `MAJOR.MINOR.PATCH` and git tags the form `vMAJOR.MINOR.PATCH`.
-While the major version is 0, a minor release may contain incompatible changes; they are named in their pull requests.
+From version 1.0 on, DBMS-Benchmarker follows [Semantic Versioning](https://semver.org). The [API reference](api.html#what-is-public) says what is public.
+For a benchmark tool, compatible calls are not enough: a release that reports other numbers for the same experiment matters as well, even if it fixes a bug.
 
-* **Minor release** (`0.16.0`): changes what an experiment executes or records. This includes how queries are run and timed, connection handling, the format of `queries.config` and `connections.config`, and the format of the result folder.
-* **Patch release** (`0.15.10`): everything else, including bug fixes in evaluations, the dashboard and reports. If a fix changes evaluated numbers, its pull request names the affected metrics.
+| Release | Contains |
+|---|---|
+| **Major** (`2.0.0`) | incompatible changes of what is public, or a format of the result folder that earlier versions cannot read |
+| **Minor** (`1.1.0`) | new features, deprecations, and every change of measured or evaluated numbers, also by a bug fix |
+| **Patch** (`1.0.1`) | bug fixes that change no numbers, docs, tests, dependencies |
+
+* A deprecated name or option still works, with a warning, for the rest of the major version. It is removed in the next one.
+* A change of how queries are run and timed, or of the connection handling, is a minor release, since it can change measured numbers.
+* A new file or field in the result folder is a minor release, if earlier versions can still read the folder.
+* Dropping a Python version is a minor release.
+* Changed numbers are named in the release notes, with the affected metrics. Their pull requests have the label `changes-numbers`.
+
+Until version 1.0, a minor release may also contain incompatible changes, and a patch release may contain bug fixes that change evaluated numbers. Both are named in their pull requests.
 
 ### Release checklist
 
@@ -170,9 +182,9 @@ While the major version is 0, a minor release may contain incompatible changes; 
 2. Merge into `master`, then tag the merge commit and push the tag: `git tag vX.Y.Z origin/master && git push origin vX.Y.Z`.
    The tag runs the tests again and checks that it equals the package version and is on `master`, then uploads the package to PyPI and creates a draft GitHub release with generated notes.
    Do not create the GitHub release by hand: Zenodo archives every published release, also one that fails the checks.
-3. Give the draft its title and publish it. Zenodo archives the release with its notes and assigns a DOI.
+3. Give the draft its title. If numbers have changed (pull requests with the label `changes-numbers`), name the affected metrics in the notes. Then publish it. Zenodo archives the release with its notes and assigns a DOI.
 
-The tests, including the end-to-end runs against SQLite, are the release gate for both kinds of release.
+The tests, including the end-to-end runs against SQLite, are the release gate for every release.
 [Bexhoma](https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager) uses DBMS-Benchmarker in its own experiments on Kubernetes and so tests it against many DBMS; a problem found there is reported as an issue here.
 
 
