@@ -318,7 +318,7 @@ def write_protocol(protocol, folder, files=None):
     content = {formats.KEY: formats.PROTOCOL_FORMAT, **(files or ProtocolFiles()).to_files(protocol, folder)}
     filename = os.path.join(folder, 'protocol.json')
     tmp = f'{filename}.{os.getpid()}.{threading.get_ident()}.tmp'
-    with open(tmp, 'w') as f:
+    with open(tmp, 'w', newline='\n') as f:
         json.dump(content, f)
     _replace(tmp, filename)
 

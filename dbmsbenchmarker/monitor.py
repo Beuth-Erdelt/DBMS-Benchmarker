@@ -265,7 +265,8 @@ class metrics():
         """
         if df is not None:
             logger.debug("saveMetricsDataframe "+filename)
-            csv = df.to_csv(index_label=False,index=False)
+            # without it, pandas takes the line end of the system
+            csv = df.to_csv(index_label=False, index=False, lineterminator='\n')
             # replaced in one step, the dashboard may read the file at the same time
             benchmarker.write_file_atomic(filename, csv)
     @staticmethod

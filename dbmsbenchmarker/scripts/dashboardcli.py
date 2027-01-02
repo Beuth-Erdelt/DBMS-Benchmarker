@@ -3193,7 +3193,7 @@ def update_figure(update_figure, store_dashboard_config, code, session_id, id): 
 
     graph, df = Graph(**dashboard_config).render(code, session_id, index)
 
-    df_csv = df.to_csv(index=True, encoding='utf-8', sep=';', decimal='.')
+    df_csv = df.to_csv(index=True, encoding='utf-8', sep=';', decimal='.', lineterminator='\n')
     csv_string = "data:text/csv;charset=utf-8," + urllib.parse.quote(df_csv)
 
     title = df.name

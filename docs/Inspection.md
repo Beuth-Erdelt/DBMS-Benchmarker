@@ -1,10 +1,36 @@
 # Inspector
 
-There is a Python interface to access all details about the experiment.
-See the [rendered example](https://beuth-erdelt.github.io/DBMS-Benchmarker/Evaluation-Demo.html) for more details.
+There is a Python interface to access all details about the experiment: `Inspector` for the result folder and `Experiment` for a loaded experiment.
+
+```python
+from dbmsbenchmarker import Inspector
+
+folder = Inspector('~/benchmarks')
+print(folder.overview())
+
+experiment = folder.load('1730998769')
+experiment.statistics(1)                                   # query 1, all connections
+experiment.measures(1, name='execution', warmup=1)         # one value per run, without the first run
+experiment.query_statistics('Median')                      # one value per connection and query
+experiment.total_times(relative_to='mean')                 # 1.0 is the mean of the connections
+experiment.errors()
+```
+
+* Tables are pandas DataFrames with one row per connection, unless the [API reference](api.html) says otherwise.
+* Queries and runs are counted from 1.
+* An argument the experiment does not know, such as a query or connection, raises an `ArgumentError`. If there is no data, the table is empty.
+* Relative values are factors: 1.0 is the value they are compared with.
+* Several experiments can be loaded at the same time.
+* `Inspector(path, anonymize=True)` replaces the names of the connections everywhere, also as arguments. Recorded details such as configurations, messages and query texts are not changed and can tell the DBMS.
 
 Loading an experiment does not change its result folder.
-`load_experiment(code, load=False)` computes the evaluation again and keeps it in memory; add `store=True` to write it to the result folder.
+`load(code, recompute=True)` computes the evaluation again and keeps it in memory; add `store=True` to write it to the result folder.
+
+## Former Interface
+
+The class `inspector.inspector` is still there, but it will be removed in version 1.0.
+The [rendered example](https://beuth-erdelt.github.io/DBMS-Benchmarker/Evaluation-Demo.html) uses it.
+Here, `load_experiment(code)` loads an experiment into the inspector, and `load_experiment(code, load=False)` computes the evaluation again.
 
 There are also debug tools and helper tools.
 

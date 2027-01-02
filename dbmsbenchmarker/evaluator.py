@@ -271,7 +271,7 @@ class evaluator():
         if len(list_nonserializable) > 0:
             logger.error(f"Non serializable evaluation: {list_nonserializable}")
         if self.store:
-            with open(self.benchmarker.path+'/evaluation.json', 'w') as f:
+            with open(self.benchmarker.path+'/evaluation.json', 'w', newline='\n') as f:
                 f.write(evaluation_to_json(evaluation))
         return evaluation
     def write_parquet_files(self, queries):

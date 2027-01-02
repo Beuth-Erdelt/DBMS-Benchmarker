@@ -1,12 +1,21 @@
 API reference
 =============
 
-The Python interface of DBMS-Benchmarker. The inspector reads the result folder of an
-experiment; its ``get_*`` methods return the measures, statistics and result sets as
-pandas DataFrames, with one row per connection.
+The Python interface of DBMS-Benchmarker. ``Inspector`` lists the experiments of a result
+folder, ``Experiment`` returns the measures, statistics and result sets of one of them as
+pandas DataFrames.
 
-Inspector
----------
+Inspector and Experiment
+------------------------
+
+.. automodule:: dbmsbenchmarker.experiment
+   :members: Inspector, Experiment
+   :member-order: bysource
+
+Former inspector
+----------------
+
+The class ``inspector`` will be removed in version 1.0, use ``Inspector`` and ``Experiment``.
 
 .. automodule:: dbmsbenchmarker.inspector
    :members:
