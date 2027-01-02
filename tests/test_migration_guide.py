@@ -10,11 +10,14 @@ import os
 import re
 import unittest
 
+import dbmsbenchmarker
 from dbmsbenchmarker import Benchmarker, Experiment, Inspector, exceptions, inspector
 
 GUIDE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'docs', 'Migration.md')
 #: names of Experiment that are not methods
 ATTRIBUTES = {'workload', 'connections', 'queries', 'protocol'}
+#: public functions of the package
+FUNCTIONS = ['parse_config', 'config_to_text', 'read_metrics', 'write_metrics', 'read_result_sets']
 
 
 def rows(text):
@@ -47,7 +50,7 @@ class MigrationGuideTest(unittest.TestCase):
 
     def test_new_calls_are_valid(self):
         """Each call in the text and the tables has a name and arguments of the new classes."""
-        functions = {}
+        functions = {name: inspect.signature(getattr(dbmsbenchmarker, name)) for name in FUNCTIONS}
         for cls in [Inspector, Experiment, Benchmarker]:
             functions[cls.__name__] = inspect.signature(cls)
             for name, function in inspect.getmembers(cls, inspect.isfunction):

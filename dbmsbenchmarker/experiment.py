@@ -32,7 +32,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from dbmsbenchmarker import benchmarker, evaluationfiles, evaluator, tools
+from dbmsbenchmarker import benchmarker, evaluationfiles, evaluator, monitor, tools
 from dbmsbenchmarker.exceptions import ArgumentError, EvaluationNotFoundError
 from dbmsbenchmarker.inspector import color_range, color_ranges, natural_sort
 
@@ -715,8 +715,7 @@ class Experiment:
         _check('component', component, [*COMPONENTS, *(c for c in components if c not in COMPONENTS)])
         if metric not in components.get(component, {}):
             return pd.DataFrame()
-        # an empty line is a second without a value
-        df = pd.read_csv(f'{self.path}/query_{component}_metric_{metric}.csv', skip_blank_lines=False)
+        df = monitor.read_metrics(f'{self.path}/query_{component}_metric_{metric}.csv')
         df = df[natural_sort(df.columns)].rename_axis(index='second')
         if self._benchmarks.anonymize:
             names = {}
