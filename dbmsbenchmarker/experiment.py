@@ -150,7 +150,7 @@ class Inspector:
 
 class Experiment:
     """
-    The results of an experiment. Use :meth:`Inspector.load` to get one.
+    The results of an experiment. :meth:`Inspector.load` and ``Benchmarker.run()`` return one.
 
     Tables have one row per connection, unless the method says otherwise. If the experiment is anonymized, all names of
     connections are the anonymized ones: in the attribute ``connections``, in tables and as arguments. What the
@@ -165,10 +165,11 @@ class Experiment:
     :ivar protocol: Dict, the protocol of the experiment as in protocol.json, with the real names of the connections
     """
 
-    def __init__(self, result_path, code, anonymize=False, recompute=False, store=False):
+    def __init__(self, result_path, code, anonymize=False, unanonymize=(), recompute=False, store=False):
         if store and not recompute:
             raise ArgumentError('store writes a computed evaluation, so it needs recompute')
-        self._benchmarks = benchmarker.inspector(str(result_path), code, anonymize=anonymize, silent=True, read=False)
+        self._benchmarks = benchmarker.inspector(str(result_path), code, anonymize=anonymize, silent=True, read=False,
+                                                unanonymize=unanonymize, default_parameters={})
         self.code = str(code)
         self.path = self._benchmarks.path
         # name of each connection, also inactive ones, to the name to show

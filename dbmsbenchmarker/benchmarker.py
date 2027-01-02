@@ -723,7 +723,7 @@ class benchmarker():
     """
     Class for running benchmarks
     """
-    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None, reconnect_wait=300):  # noqa: B006, C901
+    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None, reconnect_wait=300, default_parameters=None):  # noqa: B006, C901
         """
         Construct a new 'benchmarker' object.
         Allocated the reporters store (always called) and printer (if reports are to be generated).
@@ -742,6 +742,8 @@ class benchmarker():
         :param code: Optional code for result folder
         :param reconnect_wait: Seconds to wait for the DBMS when a connection is broken after a failed query (e.g.
             the DBMS restarted); 0 does not reconnect
+        :param default_parameters: Dict, parameters that hold for the complete workload, they win over those of
+            queries.config; None uses the former, process-wide parameter.defaultParameters
         :return: returns nothing
         """
         # broken connections (#311): seconds to wait for the DBMS; connections whose last query failed, so their
@@ -809,6 +811,9 @@ class benchmarker():
         self.workload = {}
         # parameters for the complete workload, see default_parameters()
         self.loaded_default_parameters = {}
+        self.given_default_parameters = default_parameters
+        # True: a query that is run again uses the parameters of the protocol, otherwise new ones if run query-wise
+        self.keep_parameters = False
         # False: getConfig() only reads and leaves the config files of the result folder as they are
         self.store_config = True
         self.path = ""
@@ -947,7 +952,7 @@ class benchmarker():
 
         :return: Dict
         """
-        if parameter.of_other_experiment(self.path):
+        if self.given_default_parameters is not None or parameter.of_other_experiment(self.path):
             return self.loaded_default_parameters
         return parameter.defaultParameters
     def getQueriesFromFile(self,filename=None):  # noqa: C901
@@ -996,8 +1001,12 @@ class benchmarker():
             self.connectionmanagement = tools.joinDicts(self.connectionmanagement, self.queryconfig["connectionmanagement"])
         if "reporting" not in self.queryconfig:
             self.queryconfig["reporting"] = {'resultsetPerQuery': False, 'resultsetPerQueryConnection': False, 'queryparameter': False, 'rowsPerResultset': False}
-        self.loaded_default_parameters = parameter.LoadedParameters.of(self.path, self.queryconfig.get('defaultParameters', {}))
-        parameter.defaultParameters = self.loaded_default_parameters
+        stored_parameters = self.queryconfig.get('defaultParameters', {})
+        if self.given_default_parameters is None:
+            self.loaded_default_parameters = parameter.LoadedParameters.of(self.path, stored_parameters)
+            parameter.defaultParameters = self.loaded_default_parameters
+        else:
+            self.loaded_default_parameters = {**stored_parameters, **self.given_default_parameters}
         if 'defaultParameters' in self.queryconfig or len(self.loaded_default_parameters) > 0:
             self.queryconfig['defaultParameters'] = self.loaded_default_parameters
         self.queryconfig["connectionmanagement"] = self.connectionmanagement
@@ -1016,7 +1025,8 @@ class benchmarker():
         """
         self.protocol['query'][str(numQuery)]['errors'] = {}
         self.protocol['query'][str(numQuery)]['dataStorage'] = []
-        self.protocol['query'][str(numQuery)]['parameter'] = []
+        if not self.keep_parameters:
+            self.protocol['query'][str(numQuery)]['parameter'] = []
     def getConnectionsFromFile(self,filename=None):
         """
         Reads all connection data from a given file in json format and stores them for further usage.
@@ -1063,19 +1073,27 @@ class benchmarker():
         # add all dbms
         num_anonymous = 0
         for c in self.connections:
-            anonymous = bool(self.anonymize) and c['name'] not in self.unanonymize
-            connection = tools.dbms(c, anonymous, quiet=self.output.none, anonymous_name="DBMS "+chr(65+num_anonymous))
-            if anonymous and not c.get('alias'):
+            self.addConnection(c, num_anonymous)
+            if self.dbms[c['name']].anonymous and not c.get('alias'):
                 num_anonymous = num_anonymous + 1
-            if anonymous:
-                # different DBMS may have the same alias
-                used = {d.name for name, d in self.dbms.items() if name != c['name']}
-                name, number = connection.name, 1
-                while connection.name in used:
-                    number = number + 1
-                    connection.name = f'{name} ({number})'
-                tools.dbms.anonymizer[c['name']] = connection.name
-            self.dbms[c['name']] = connection
+    def addConnection(self, c, num_anonymous=0):
+        """
+        Adds a connection, or replaces the one of the same name.
+
+        :param c: Dict, the configuration of the connection
+        :param num_anonymous: Number of anonymous connections without alias so far, for the letter of the next one
+        """
+        anonymous = bool(self.anonymize) and c['name'] not in self.unanonymize
+        connection = tools.dbms(c, anonymous, quiet=self.output.none, anonymous_name="DBMS "+chr(65+num_anonymous))
+        if anonymous:
+            # different DBMS may have the same alias
+            used = {d.name for name, d in self.dbms.items() if name != c['name']}
+            name, number = connection.name, 1
+            while connection.name in used:
+                number = number + 1
+                connection.name = f'{name} ({number})'
+            tools.dbms.anonymizer[c['name']] = connection.name
+        self.dbms[c['name']] = connection
     def warn_about_replaced_connections(self, filename):
         """
         Logs a warning if the result folder has results of connections that a connection file, which is about to
@@ -2558,16 +2576,17 @@ class inspector(benchmarker):  # noqa: F811
     Class for inspecting done benchmarks. It writes nothing to the result folder.
 
     :param read: Read the results; False leaves this to a later call of readResultfolder()
+    :param options: Further arguments of the benchmarker: unanonymize, default_parameters
     :raises ConfigFileNotFoundError: If the result folder does not have its config files
     """
-    def __init__(self, result_path, code, anonymize=False, silent=False, read=True):
+    def __init__(self, result_path, code, anonymize=False, silent=False, read=True, **options):
         path = (result_path+"/"+str(code)).replace("//", "/")
         for name in ['connections.config', 'queries.config']:
             # otherwise the benchmarker would create a new result folder
             if not os.path.isfile(path+'/'+name):
                 raise ConfigFileNotFoundError(f"No experiment to inspect, file not found: {path}/{name}")
         # an inspector reads a result folder as it is: no query template, and no config files of the working directory
-        benchmarker.__init__(self,result_path=path, anonymize=anonymize, query_template={})
+        benchmarker.__init__(self,result_path=path, anonymize=anonymize, query_template={}, **options)
         self.store_config = False
         self.getConfig(self.path)
         if read:
