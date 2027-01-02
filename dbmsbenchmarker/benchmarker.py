@@ -38,8 +38,7 @@ from dbmsbenchmarker.exceptions import ArgumentError, ConfigFileNotFoundError, C
 import dbmsbenchmarker
 import copy
 import threading
-import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
 logger = logging.getLogger(__name__)
@@ -74,20 +73,6 @@ class OutputOptions:
                    results=bool(args.verbose_results), process=bool(args.verbose_process),
                    none=bool(args.verbose_none), explain=bool(args.verbose_explain),
                    store_explain=bool(args.store_explain))
-
-
-# Former module-level switches, replaced by OutputOptions. Reading them still works for one
-# release (always False) and warns; setting them has no effect.
-_DEPRECATED_SWITCHES = {'BENCHMARKER_VERBOSE_QUERIES', 'BENCHMARKER_VERBOSE_STATISTICS', 'BENCHMARKER_VERBOSE_RESULTS',
-                        'BENCHMARKER_VERBOSE_PROCESS', 'BENCHMARKER_VERBOSE_NONE', 'BENCHMARKER_VERBOSE_EXPLAIN',
-                        'BENCHMARKER_STORE_EXPLAIN'}
-
-
-def __getattr__(name):
-    if name in _DEPRECATED_SWITCHES:
-        warnings.warn(f"{name} is no longer used; use benchmarker.output (OutputOptions)", DeprecationWarning, stacklevel=2)
-        return False
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def write_file_atomic(filename, content):
@@ -309,7 +294,7 @@ def wait_for_results(pending, workers, poll=5.0):
                 raise RuntimeError(f'a process that sends queries ended with exit code {exit_codes[0]}') from None
 
 
-def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, path=None, activeConnections = [], BENCHMARKER_VERBOSE_QUERIES=False, BENCHMARKER_VERBOSE_RESULTS=False, BENCHMARKER_VERBOSE_PROCESS=True, BENCHMARKER_VERBOSE_NONE=False, BENCHMARKER_VERBOSE_EXPLAIN=False, BENCHMARKER_STORE_EXPLAIN=False, timeout=None, deadline=None):  # noqa: B006
+def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, path=None, activeConnections=None, output=None, timeout=None, deadline=None):
     """
     Function for running an actual benchmark run
 
@@ -319,6 +304,9 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
     :param connectionname: Name of the connection
     :param numQuery: Number of the query, 1...
     :param path: Result path, for optional storing received data
+    :param activeConnections: Open connections (tools.dbms), the first one is used and stays open; None or empty
+        opens a connection for these runs
+    :param output: OutputOptions, what is printed and stored besides the measurements; None for the defaults
     :param timeout: Limit per statement in seconds, None for no limit
     :param deadline: Time (default_timer()) at which the query reaches its maxTime, None for no limit. The runs that
         have not started by then are skipped. The clock is the same for all processes of a host.
@@ -326,14 +314,12 @@ def singleRun(connectiondata, inputConfig, numRuns, connectionname, numQuery, pa
     """
     if deadline is not None and default_timer() >= deadline:
         return [skipped_run() for _ in numRuns]
-    output = SimpleNamespace(queries=BENCHMARKER_VERBOSE_QUERIES, results=BENCHMARKER_VERBOSE_RESULTS,
-                             process=BENCHMARKER_VERBOSE_PROCESS, none=BENCHMARKER_VERBOSE_NONE,
-                             explain=BENCHMARKER_VERBOSE_EXPLAIN, store_explain=BENCHMARKER_STORE_EXPLAIN)
+    output = output or OutputOptions()
     results = []
     # the global connection of this process, if there is one
     # (one per batch would be numRuns[0] // len(numRuns))
     numActiveConnection = 0
-    hasGlobalConnection = len(activeConnections) > numActiveConnection
+    hasGlobalConnection = activeConnections is not None and len(activeConnections) > numActiveConnection
     if hasGlobalConnection:
         if output.process:
             print("Found active connection #"+str(numActiveConnection))
@@ -724,7 +710,7 @@ class benchmarker():
     """
     Class for running benchmarks
     """
-    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=[], numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None, reconnect_wait=300, default_parameters=None):  # noqa: B006, C901
+    def __init__(self, result_path=None, working='query', batch=False, fixedQuery=None, fixedConnection=None, rename_connection='', rename_alias='', fixedAlias='', anonymize=False, unanonymize=None, numProcesses=None, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, numStreams=1, output=None, query_template=None, reconnect_wait=300, default_parameters=None):  # noqa: C901
         """
         Construct a new 'benchmarker' object.
         Allocated the reporters store (always called) and printer (if reports are to be generated).
@@ -882,7 +868,7 @@ class benchmarker():
         self.fixedConnection = fixedConnection
         # anonymize dbms
         self.anonymize = anonymize# True or False
-        self.unanonymize = unanonymize# Name of connection
+        self.unanonymize = [] if unanonymize is None else unanonymize    # names of connections
         # log times
         self.time_start = 0
         self.time_end = 0
@@ -1369,7 +1355,8 @@ class benchmarker():
         """
         queryString = self.getQueryString(numQuery, connectionname=connectionname, numRun=numRun)
         inputConfig = [singleRunInput(0, queryString, self.queries[numQuery-1])]
-        output = singleRun(self.dbms[connectionname].connectiondata, inputConfig, [0], connectionname, numQuery, None, BENCHMARKER_VERBOSE_QUERIES=self.output.queries, BENCHMARKER_VERBOSE_RESULTS=self.output.results, BENCHMARKER_VERBOSE_EXPLAIN=self.output.explain)
+        output = singleRun(self.dbms[connectionname].connectiondata, inputConfig, [0], connectionname, numQuery,
+                           output=replace(self.output, store_explain=False))
         return output[0]
     def runSingleBenchmarkRunMultiple(self, numQuery, connectionname, numRun=0, times=1):
         """
@@ -1715,14 +1702,12 @@ class benchmarker():
         connectiondata = self.dbms[connectionname].connectiondata
         runs = list(range(0, query.numRun))
         batchsize = settings.batchsize
-        output = (self.output.queries, self.output.results, self.output.process, self.output.none, self.output.explain,
-                  self.output.store_explain)
         deadline = None if query.maxTime is None else default_timer() + query.maxTime
 
         def args(i, activeConnections):
             """Arguments of singleRun() for the i-th batch of runs."""
             return (connectiondata, inputConfig, runs[i*batchsize:(i+1)*batchsize], connectionname, numQuery, self.path,
-                    activeConnections, *output, settings.timeout, deadline)
+                    activeConnections, self.output, settings.timeout, deadline)
 
         if not settings.singleConnection:
             if self.pool is not None:
@@ -2540,11 +2525,7 @@ class benchmarker():
             connectionname=connectionname,
             numQuery=0,
             path=None,
-            BENCHMARKER_VERBOSE_QUERIES=self.output.queries,
-            BENCHMARKER_VERBOSE_RESULTS=self.output.results,
-            BENCHMARKER_VERBOSE_PROCESS=self.output.process,
-            BENCHMARKER_VERBOSE_NONE=self.output.none,
-            BENCHMARKER_VERBOSE_EXPLAIN=self.output.explain)
+            output=replace(self.output, store_explain=False))
         output = output[0]
         return output
     def runAndStoreIsolatedQuery(self, connectionname, queryString, queryName=None):

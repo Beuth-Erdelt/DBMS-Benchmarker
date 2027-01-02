@@ -1126,14 +1126,14 @@ class dataframehelper():
             title = "Q"+str(numQuery)+": "+chartlabel+" in "+str(queryObject.numRun-queryObject.warmup-queryObject.cooldown)+" benchmark test runs"
         return d, title
     @staticmethod
-    def totalTimes(benchmarker, dbms_filter=[], anonymizer=None):  # noqa: B006
+    def totalTimes(benchmarker, dbms_filter=None, anonymizer=None):
         """
         Generates a dataframe (for bar charts) of the time series of a benchmarker.
         Rows=queries, cols=dbms, values=sum of times
         Anonymizes dbms if activated.
 
         :param benchmarker: Benchmarker object that contains all information about the benchmark, connections and queries
-        :param dbms_filter: List of connections to keep
+        :param dbms_filter: List of connections to keep; None or empty keeps all
         :param anonymizer: Dict, connection name to shown name; None takes the names of the benchmarker
         :return: returns nothing
         """
@@ -1591,7 +1591,7 @@ class dataframehelper():
         return None
 
 
-def findSuccessfulQueriesAllDBMS(benchmarker, numQuery, timer, dbms_filter=[]):  # noqa: B006
+def findSuccessfulQueriesAllDBMS(benchmarker, numQuery, timer, dbms_filter=None):
     """
     Find all queries where all dbms retrieved results successfully for a given list of timers.
     These may be taken into account for comparisons and a total bar chart.
@@ -1599,8 +1599,10 @@ def findSuccessfulQueriesAllDBMS(benchmarker, numQuery, timer, dbms_filter=[]): 
 
     :param numQuery: Number of query to inspect (optional)
     :param timer: Timer containing benchmark results
+    :param dbms_filter: Names of connections to keep; None or empty keeps all
     :return: returns list of successful queries per timer
     """
+    dbms_filter = [] if dbms_filter is None else dbms_filter
     validQueries = list(range(0,len(timer)))
     for numTimer,t in enumerate(timer):
         logger.debug("Bar chart: Check timer "+t.name)

@@ -106,7 +106,7 @@ class SingleRunLimitTest(unittest.TestCase):
             with self.subTest(limits=limits, config=config):
                 connection = FakeConnection()
                 run(query_config(**config), connection, numRuns=(0,), explain='EXPLAIN {query}',
-                    BENCHMARKER_STORE_EXPLAIN=True, **limits)
+                    output=benchmarker.OutputOptions(process=True, store_explain=True), **limits)
                 self.assertEqual(connection.timeouts[-1], expected)
 
 

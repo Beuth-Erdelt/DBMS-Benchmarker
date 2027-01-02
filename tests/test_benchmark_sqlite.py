@@ -30,6 +30,8 @@ import tempfile
 import unittest
 from pprint import pformat
 
+import pandas as pd
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SEGMENTS = {
@@ -239,6 +241,32 @@ class BenchmarkSQLiteTest(unittest.TestCase):
         self.assertEqual(list(result.columns), ['SEGMENT', 'REVENUE'])
         self.assertEqual(sorted((segment, float(revenue)) for segment, revenue in result.values.tolist()),
                          [(segment, float(revenue)) for segment, revenue in expected])
+
+    def test_filters(self):
+        """None, the default, and an empty list keep all connections; a list keeps its connections."""
+        evaluate = self.evaluate
+        for function, arguments in [
+                (evaluate.get_measures_and_statistics, {'numQuery': 1, 'name': 'execution'}),
+                (evaluate.get_measures_and_statistics, {'numQuery': 1, 'type': 'throughput'}),
+                (evaluate.get_measures_and_statistics, {'numQuery': 1, 'warmup': 1}),
+                (evaluate.get_aggregated_query_statistics, {}),
+                (evaluate.get_aggregated_experiment_statistics, {}),
+                (evaluate.get_total_errors, {}), (evaluate.get_total_warnings, {}), (evaluate.get_total_times, {})]:
+            with self.subTest(function=function.__name__, arguments=arguments):
+                def filtered(function=function, arguments=arguments, **filters):
+                    result = function(**arguments, **filters)
+                    return result if isinstance(result, tuple) else (result,)
+                every = filtered()
+                for none in (None, []):
+                    for a, b in zip(every, filtered(dbms_filter=none)):
+                        pd.testing.assert_frame_equal(a, b)
+                for a, b in zip(every, filtered(dbms_filter=[CONNECTIONS[0]])):
+                    self.assertEqual((sorted(a.index), list(b.index)), (CONNECTIONS, [CONNECTIONS[0]]))
+        self.assertEqual(evaluate.get_survey_successful('run'), evaluate.get_survey_successful('run', dbms_filter=[]))
+        means = evaluate.get_aggregated_query_statistics()
+        for none in (None, {}, []):
+            pd.testing.assert_frame_equal(evaluate.get_aggregated_by_connection(means, none),
+                                          evaluate.get_aggregated_by_connection(means))
 
     def test_isolated_query_runs_several_times(self):
         # a query text outside the workload, run three times at one connection

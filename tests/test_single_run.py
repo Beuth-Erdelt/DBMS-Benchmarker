@@ -105,7 +105,7 @@ class Clock:
         return self.now + self.offset
 
 
-def run(query, connection, numRuns=(0, 1), active=False, explain=None, **flags):
+def run(query, connection, numRuns=(0, 1), active=False, explain=None, output=None, **limits):
     """singleRun() of a query config at a fake connection; its results and output."""
     connectiondata = {'name': 'C', 'JDBC': {}}
     if explain is not None:
@@ -113,14 +113,15 @@ def run(query, connection, numRuns=(0, 1), active=False, explain=None, **flags):
     inputConfig = [benchmarker.singleRunInput(i, query['query'], query) for i in range(max(numRuns) + 1)]
     clock = Clock()
     connection.clock = clock
-    output = io.StringIO()
+    printed = io.StringIO()
     with mock.patch.object(benchmarker, 'default_timer', clock), \
             mock.patch.object(benchmarker.tools, 'dbms', return_value=connection) as dbms, \
             mock.patch.object(benchmarker.time, 'sleep') as sleep, \
-            contextlib.redirect_stdout(output):
+            contextlib.redirect_stdout(printed):
         results = benchmarker.singleRun(connectiondata, inputConfig, list(numRuns), 'C', 1, None,
-                                        [connection] if active else [], **flags)
-    return results, output.getvalue(), dbms, sleep
+                                        [connection] if active else None,
+                                        output or benchmarker.OutputOptions(process=True), **limits)
+    return results, printed.getvalue(), dbms, sleep
 
 
 def query_config(sql='SELECT 1', **kwargs):
@@ -133,7 +134,7 @@ class SingleRunTest(unittest.TestCase):
 
     def test_connect_and_transfer(self):
         connection = FakeConnection()
-        results, output, dbms, _ = run(query_config(), connection, BENCHMARKER_VERBOSE_PROCESS=False)
+        results, output, dbms, _ = run(query_config(), connection, output=benchmarker.OutputOptions())
         dbms.assert_called_once()
         self.assertTrue(connection.disconnected)
         self.assertEqual(len(results), 2)
@@ -175,7 +176,7 @@ class SingleRunTest(unittest.TestCase):
     def test_list_of_queries_and_verbose_output(self):
         connection = FakeConnection()
         results, output, _, _ = run(query_config(['CREATE VIEW v', 'SELECT * FROM v']), connection,
-                                    BENCHMARKER_VERBOSE_QUERIES=True, BENCHMARKER_VERBOSE_RESULTS=True)
+                                    output=benchmarker.OutputOptions(process=True, queries=True, results=True))
         self.assertEqual(connection.executed[:2], ['CREATE VIEW v', 'SELECT * FROM v'])
         self.assertIn('numRun 1: CREATE VIEW v\nnumRun 1: SELECT * FROM v\n', output)
         self.assertIn('numRun 1: Result set:\nID\tVALUE\n1 \ta    \n2 \tb    \n', output)
@@ -201,13 +202,12 @@ class SingleRunTest(unittest.TestCase):
         self.assertNotIn('transfer [ms]', output)
 
     def test_quiet(self):
-        _, output, _, _ = run(query_config(), FakeConnection(), BENCHMARKER_VERBOSE_PROCESS=False,
-                              BENCHMARKER_VERBOSE_NONE=True)
+        _, output, _, _ = run(query_config(), FakeConnection(), output=benchmarker.OutputOptions(none=True))
         self.assertEqual(output, '')
 
     def test_error(self):
         results, output, _, _ = run(query_config('SELECT fail'), FakeConnection(), explain='EXPLAIN {query}',
-                                    BENCHMARKER_STORE_EXPLAIN=True)
+                                    output=benchmarker.OutputOptions(process=True, store_explain=True))
         first = results[0]
         self.assertEqual(first.error, 'numRun 1: : statement failed')
         self.assertEqual((first.durationConnect, first.durationExecute, first.durationTransfer), (0, 0, 0))
@@ -231,7 +231,7 @@ class ExplainTest(unittest.TestCase):
     def test_stored_for_the_first_run_only(self):
         connection = FakeConnection()
         results, output, _, _ = run(query_config(), connection, explain='EXPLAIN {query}',
-                                    BENCHMARKER_STORE_EXPLAIN=True)
+                                    output=benchmarker.OutputOptions(process=True, store_explain=True))
         self.assertEqual(results[0].explain, 'EXPLAIN: EXPLAIN SELECT 1\nSCAN | {"plan": 1} | toString:x\n')
         self.assertEqual(results[1].explain, '')
         self.assertEqual(connection.executed.count('EXPLAIN SELECT 1'), 1)
@@ -240,7 +240,7 @@ class ExplainTest(unittest.TestCase):
     def test_printed_for_every_run(self):
         connection = FakeConnection()
         results, output, _, _ = run(query_config(), connection, explain=['EXPLAIN {query}'],
-                                    BENCHMARKER_VERBOSE_EXPLAIN=True)
+                                    output=benchmarker.OutputOptions(process=True, explain=True))
         self.assertEqual(connection.executed.count('EXPLAIN SELECT 1'), 2)
         self.assertIn('numRun 2: EXPLAIN: EXPLAIN SELECT 1\nnumRun 2: EXPLAIN result: SCAN | {"plan": 1} | toString:x\n',
                       output)
@@ -248,7 +248,7 @@ class ExplainTest(unittest.TestCase):
 
     def test_failing_explain(self):
         results, output, _, _ = run(query_config(), FakeConnection(), explain='EXPLAIN explainfail {query}',
-                                    BENCHMARKER_VERBOSE_EXPLAIN=True, BENCHMARKER_STORE_EXPLAIN=True)
+                                    output=benchmarker.OutputOptions(process=True, explain=True, store_explain=True))
         self.assertEqual(results[0].explain, 'EXPLAIN failed: no plan\n')
         self.assertIn('numRun 1: EXPLAIN failed: no plan', output)
         self.assertEqual(results[0].error, '')
@@ -256,7 +256,8 @@ class ExplainTest(unittest.TestCase):
     def test_after_a_timeout(self):
         connection = FakeConnection(slow_fail=True)
         results, _, _, _ = run(query_config(['SELECT fail', 'SELECT 2']), connection, numRuns=(0,),
-                               explain='EXPLAIN {query}', timeout=5, BENCHMARKER_STORE_EXPLAIN=True)
+                               explain='EXPLAIN {query}', timeout=5,
+                               output=benchmarker.OutputOptions(process=True, store_explain=True))
         self.assertEqual(results[0].error, 'numRun 1: : statement failed')
         self.assertTrue(results[0].explain.startswith('(EXPLAIN captured after a query timeout)\n'))
         # every part of a list of queries is explained
@@ -264,7 +265,8 @@ class ExplainTest(unittest.TestCase):
         self.assertIn('EXPLAIN: EXPLAIN SELECT 2\n', results[0].explain)
 
     def test_without_templates(self):
-        results, _, _, _ = run(query_config(), FakeConnection(), BENCHMARKER_STORE_EXPLAIN=True)
+        results, _, _, _ = run(query_config(), FakeConnection(),
+                               output=benchmarker.OutputOptions(process=True, store_explain=True))
         self.assertEqual(results[0].explain, '')
 
 
