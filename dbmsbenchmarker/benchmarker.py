@@ -62,7 +62,7 @@ class OutputOptions:
     store_explain: bool = False
 
     @classmethod
-    def from_args(cls, args):
+    def _from_args(cls, args):
         """
         Options of the command line (run_cli()).
 
@@ -2704,7 +2704,7 @@ def run_cli(parameter):
     # run_cli() may be called by a program that configured logging itself
     bBatch = True if args.debug else args.batch
     # what is printed and stored besides the measurements, for the benchmarker objects of this call only
-    output = OutputOptions.from_args(args)
+    output = OutputOptions._from_args(args)
     if args.mode != 'read' and args.parallel_processes and args.numProcesses is not None:
         return run_parallel_processes(args, bBatch, output)
     subfolder = None

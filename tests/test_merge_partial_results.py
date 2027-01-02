@@ -16,7 +16,7 @@ import unittest
 
 import pandas as pd
 
-from dbmsbenchmarker import resultsets, tools
+from dbmsbenchmarker import monitor, resultsets, tools
 
 CODE = '1700000003'
 CONNECTIONS = ['A', 'B', 'C', 'D', 'E']
@@ -120,6 +120,43 @@ class MergePartialResultsTest(unittest.TestCase):
 
     def test_ordering_of_runs_without_stream(self):
         self.assertEqual(self.protocol['ordering'], {c: [1, 2] for c in CONNECTIONS})
+
+
+class MergeGapsTest(unittest.TestCase):
+    """The gaps in the monitoring of the subfolders are recorded in the result folder."""
+
+    def test_gaps(self):
+        def gap(connection, status):
+            return {'query': '1', 'connection': connection, 'metric': 'cpu', 'status': status, 'error': ''}
+
+        def merged():
+            self.assertEqual(tools.merge_partial_results(base, CODE, quiet=True), [])
+            return {connection: line['status'] for (_, connection, _), line in monitor.read_gaps(folder).items()}
+
+        with tempfile.TemporaryDirectory() as base:
+            base = base.replace('\\', '/') + '/'
+            folder = base + CODE
+            for c in ['A', 'B', 'C']:
+                sub = f'{folder}/{c}'
+                os.makedirs(sub)
+                write(f'{sub}/connections.config', repr([{'name': c, 'active': True}]))
+                write(f'{sub}/queries.config', repr({'queries': []}))
+                write(f'{sub}/protocol.json', json.dumps({'query': {}, 'total': {}}))
+            self.assertEqual(merged(), {})
+            self.assertFalse(os.path.exists(f'{folder}/{monitor.GAPS_FILE}'))
+            monitor.record_gap(f'{folder}/A', gap('A', 'missing'))
+            monitor.record_gap(f'{folder}/B', gap('B', 'failed'))
+            self.assertEqual(merged(), {'A': 'missing', 'B': 'failed'})
+            # a second merge adds nothing
+            with open(f'{folder}/{monitor.GAPS_FILE}') as file:
+                lines = file.readlines()
+            self.assertEqual(merged(), {'A': 'missing', 'B': 'failed'})
+            with open(f'{folder}/{monitor.GAPS_FILE}') as file:
+                self.assertEqual(file.readlines(), lines)
+            # fetched since, into the result folder (A) or into the subfolder (B)
+            monitor.record_gap(folder, gap('A', 'complete'))
+            monitor.record_gap(f'{folder}/B', gap('B', 'complete'))
+            self.assertEqual(merged(), {'A': 'complete', 'B': 'complete'})
 
 
 class CompareResultSetsTest(unittest.TestCase):

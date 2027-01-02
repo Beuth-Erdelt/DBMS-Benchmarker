@@ -6,6 +6,7 @@ e.g. not while a container restarts. The fetched values must keep their timestam
 a step without a point is NaN at its own position, not a 0 at the end. A failed
 request writes no file, so a later run fetches the metric again. evaluation.json
 writes a missing value as null, and the readers of the evaluation read it as NaN.
+A metric without any value and a failed request are recorded in monitoring_gaps.jsonl (issue #378).
 
 ``requests.get`` is replaced by a fake Prometheus; no network is needed.
 
@@ -18,12 +19,13 @@ import shutil
 import tempfile
 import types
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 import numpy as np
 import pandas as pd
 
-from dbmsbenchmarker import evaluator, inspector, monitor
+from dbmsbenchmarker import evaluator, formats, inspector, monitor
 
 METRIC = {'query': 'sum(container_memory_working_set_bytes)', 'title': 'Memory [MiB]'}
 URL = 'http://prometheus/api/v1/'
@@ -142,8 +144,7 @@ class GetMetricsTest(unittest.TestCase):
             'Caught an error fetching Memory [MiB] (sum(container_memory_working_set_bytes)) for connection PostgreSQL: '))
 
 
-class FetchMetricTest(unittest.TestCase):
-    """fetchMetric() writes a file with NaN at the gaps, and no file if the request failed."""
+class FetchMetricCase(unittest.TestCase):
 
     def setUp(self):
         self.folder = tempfile.mkdtemp(prefix='dbmsbenchmarker-test-')
@@ -151,11 +152,16 @@ class FetchMetricTest(unittest.TestCase):
         self.connectiondata = {'active': True, 'monitoring': {'prometheus_url': URL, 'metrics': {'memory': METRIC}}}
         self.csvfile = os.path.join(self.folder, 'query_1_metric_memory_PostgreSQL.csv')
 
-    def fetch_metric(self, prometheus):
+    def fetch_metric(self, prometheus, query=1, time_start=1000, time_end=1010, container=None):
         with mock.patch.object(monitor.requests, 'get', side_effect=prometheus.get), \
                 mock.patch('builtins.print'), mock.patch.object(monitor.logger, 'error'), \
                 mock.patch.object(monitor.logger, 'exception'):
-            return monitor.metrics.fetchMetric(1, 'memory', 'PostgreSQL', self.connectiondata, 1000, 1010, self.folder)
+            return monitor.metrics.fetchMetric(query, 'memory', 'PostgreSQL', self.connectiondata, time_start, time_end,
+                                               self.folder, container)
+
+
+class FetchMetricTest(FetchMetricCase):
+    """fetchMetric() writes a file with NaN at the gaps, and no file if the request failed."""
 
     def test_gap_is_empty_in_the_file(self):
         series = {t: 1 for t in range(1000, 1004)} | {t: 2 for t in range(1007, 1011)}
@@ -185,6 +191,95 @@ class FetchMetricTest(unittest.TestCase):
         df = self.fetch_metric(FakePrometheus({}))
         self.assertEqual(len(df.index), 11)
         self.assertTrue(df['PostgreSQL'].isna().all())
+
+
+class GapsFileTest(FetchMetricCase):
+    """monitoring_gaps.jsonl holds what Bexhoma reads from the log: metrics without values and failed requests."""
+
+    def lines(self, folder=None):
+        filename = os.path.join(folder or self.folder, monitor.GAPS_FILE)
+        if not os.path.isfile(filename):
+            return []
+        with open(filename, 'rb') as file:
+            content = file.read()
+        self.assertTrue(content.endswith(b'\n'))
+        self.assertNotIn(b'\r', content)
+        return [json.loads(line) for line in content.splitlines()]
+
+    def test_complete_and_partly_missing(self):
+        self.fetch_metric(FakePrometheus({t: 1 for t in range(1000, 1005)}))
+        self.assertEqual(self.lines(), [])
+
+    def test_missing(self):
+        self.connectiondata['monitoring'].update(shift=5, extend=10)
+        self.fetch_metric(FakePrometheus({}))
+        # the window without shift and extension
+        expected = {'query': '1', 'connection': 'PostgreSQL', 'metric': 'memory', 'title': METRIC['title'],
+                    'status': 'missing', 'promql': METRIC['query'], 'time_start': 1000, 'time_end': 1010, 'error': ''}
+        self.assertEqual(self.lines(), [expected])
+        # read from the metric file: nothing new
+        self.fetch_metric(FakePrometheus({}))
+        self.assertEqual(self.lines(), [expected])
+
+    def test_container_in_the_query(self):
+        metric = {'query': 'sum(x{container="dbms"})', 'title': 'x'}
+        self.connectiondata['monitoring']['metrics']['memory'] = metric
+        self.fetch_metric(FakePrometheus({}), query='loading', container='sensor')
+        self.assertEqual([(gap['query'], gap['promql']) for gap in self.lines()],
+                         [('loading', 'sum(x{container="sensor"})')])
+
+    def test_one_part_of_a_long_window(self):
+        self.fetch_metric(FakePrometheus({t: 1 for t in range(0, 8000)}), time_start=0, time_end=17000)
+        self.assertEqual([gap['status'] for gap in self.lines()], ['missing'])
+
+    def test_failed_then_complete(self):
+        for _ in range(2):
+            self.fetch_metric(FakePrometheus(fail={1000}))
+        gap, = self.lines()
+        self.assertEqual(gap['status'], 'failed')
+        self.assertIn('Error', gap['error'])
+        self.fetch_metric(FakePrometheus({1000: 1}))
+        self.assertEqual([gap['status'] for gap in self.lines()], ['failed', 'complete'])
+        self.assertEqual([gap['status'] for gap in monitor.read_gaps(self.folder).values()], ['complete'])
+
+    def test_answer_of_an_http_error(self):
+        body = {'status': 'error', 'error': 'parse error' + 1000*'x'}
+        self.fetch_metric(FakePrometheus(status_code=400, body=body))
+        gap, = self.lines()
+        self.assertEqual(gap['status'], 'failed')
+        self.assertIn('parse error', gap['error'])
+        self.assertEqual(len(gap['error']), monitor.MAX_ERROR_LENGTH)
+
+    def test_threads(self):
+        metrics = {f'm{i}': METRIC for i in range(40)}
+        self.connectiondata['monitoring']['metrics'] = metrics
+        prometheus = FakePrometheus({})
+        with mock.patch.object(monitor.requests, 'get', side_effect=prometheus.get), \
+                mock.patch.object(monitor.logger, 'error'), ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda m: monitor.metrics.fetchMetric('loading', m, 'PostgreSQL', self.connectiondata, 1000,
+                                                                1010, self.folder), metrics))
+        self.assertEqual({gap['metric'] for gap in self.lines()}, set(metrics))
+        self.assertEqual(len(self.lines()), 40)
+
+    def test_not_writable_or_not_valid(self):
+        gap = {'query': '1', 'connection': 'A', 'metric': 'm', 'status': 'failed', 'error': ''}
+        with self.assertLogs('dbmsbenchmarker.monitor', 'WARNING'):
+            monitor.record_gap(os.path.join(self.folder, 'no folder'), gap)
+        with open(os.path.join(self.folder, monitor.GAPS_FILE), 'w', encoding='utf-8', newline='\n') as file:
+            file.write('{"query": "1", "conn\n[1]\n{}\n' + json.dumps(gap) + '\n')
+        with self.assertLogs('dbmsbenchmarker.monitor', 'WARNING') as logs:
+            self.assertEqual(list(monitor.read_gaps(self.folder).values()), [gap])
+        self.assertEqual(len(logs.output), 3)
+
+    def test_documented(self):
+        self.fetch_metric(FakePrometheus({}))
+        page = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'docs',
+                            f'Format-Protocol-{formats.PROTOCOL_FORMAT}.md')
+        with open(page, encoding='utf-8') as file:
+            text = file.read()
+        section = text.split(f'## {monitor.GAPS_FILE}')[1]
+        for field in [*self.lines()[0], 'missing', 'failed', 'complete']:
+            self.assertIn(f'`{field}`', section)
 
 
 class EvaluationJsonTest(unittest.TestCase):

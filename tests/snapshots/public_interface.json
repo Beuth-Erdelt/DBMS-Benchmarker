@@ -1,0 +1,132 @@
+{
+ "Benchmarker": {
+  "arguments": "(result_path=None, *, working='query', batch=False, query=None, connection=None, connection_alias='', rename_connection='', rename_alias='', anonymize=False, unanonymize=(), num_processes=None, num_streams=1, seed=None, code=None, subfolder=None, stream_id=None, stream_shuffle=False, output=None, query_template=None, reconnect_wait=300, default_parameters=None)",
+  "attributes": [],
+  "methods": {
+   "add_connection": "(self, connection)",
+   "load_config": "(self, config_folder=None, connection_file=None, query_file=None)",
+   "prepare": "(self)",
+   "run": "(self, resume=False, recreate_parameters=False)"
+  },
+  "properties": [
+   "code",
+   "connections",
+   "path",
+   "queries",
+   "workload"
+  ]
+ },
+ "Experiment": {
+  "arguments": "(result_path, code, anonymize=False, unanonymize=(), recompute=False, store=False)",
+  "attributes": [
+   "anonymized",
+   "code",
+   "connections",
+   "path",
+   "protocol",
+   "queries",
+   "workload"
+  ],
+  "methods": {
+   "aggregate_connections": "(self, dataframe, groups=None, statistic='Mean')",
+   "connection_colors": "(self, groups)",
+   "connection_config": "(self, connection=None)",
+   "errors": "(self)",
+   "experiment_statistics": "(self, query_statistic='Mean', total_statistic='Mean', kind='time', name='run', connections=None, warmup=0, cooldown=0, factor_base='Mean')",
+   "group_connections": "(self, by, key=None)",
+   "host_data": "(self)",
+   "init_script": "(self, connection)",
+   "measures": "(self, query, kind='time', name='run', connections=None, warmup=0, cooldown=0)",
+   "monitoring": "(self, metric, component)",
+   "monitoring_components": "(self)",
+   "monitoring_means": "(self)",
+   "parameters": "(self, query)",
+   "plans": "(self)",
+   "query_statistics": "(self, statistic='Mean', kind='time', name='run', connections=None, warmup=0, cooldown=0, factor_base='Mean')",
+   "query_text": "(self, query, connection=None, run=1)",
+   "reference_result_set": "(self, query, run=1)",
+   "result_set": "(self, query, connection, run=1)",
+   "result_set_sizes": "(self, relative_to=None)",
+   "statistics": "(self, query, kind='time', name='run', connections=None, warmup=0, cooldown=0, factor_base='Mean')",
+   "successful_queries": "(self, timer='run', connections=None)",
+   "times": "(self, timer=None, query=None, connections=None)",
+   "total_times": "(self, relative_to=None, connections=None)",
+   "warnings": "(self)",
+   "workflow": "(self)"
+  },
+  "properties": []
+ },
+ "Inspector": {
+  "arguments": "(result_path, anonymize=False)",
+  "attributes": [
+   "anonymize",
+   "result_path"
+  ],
+  "methods": {
+   "load": "(self, code, recompute=False, store=False)",
+   "overview": "(self)"
+  },
+  "properties": [
+   "experiments"
+  ]
+ },
+ "OutputOptions": {
+  "arguments": "(queries=False, statistics=False, results=False, process=False, none=False, explain=False, store_explain=False)",
+  "attributes": [],
+  "methods": {},
+  "properties": []
+ },
+ "config_to_text": {
+  "arguments": "(config)"
+ },
+ "exceptions.ArgumentError": {
+  "bases": [
+   "BenchmarkerError",
+   "ValueError"
+  ]
+ },
+ "exceptions.BenchmarkerError": {
+  "bases": [
+   "Exception"
+  ]
+ },
+ "exceptions.ConfigFileNotFoundError": {
+  "bases": [
+   "ConfigurationError",
+   "FileNotFoundError"
+  ]
+ },
+ "exceptions.ConfigurationError": {
+  "bases": [
+   "BenchmarkerError"
+  ]
+ },
+ "exceptions.EvaluationNotFoundError": {
+  "bases": [
+   "BenchmarkerError",
+   "FileNotFoundError"
+  ]
+ },
+ "exceptions.NoFreeSubfolderError": {
+  "bases": [
+   "BenchmarkerError"
+  ]
+ },
+ "exceptions.ResultFormatError": {
+  "bases": [
+   "BenchmarkerError"
+  ]
+ },
+ "parse_config": {
+  "arguments": "(text)"
+ },
+ "read_metrics": {
+  "arguments": "(filename)"
+ },
+ "read_result_sets": {
+  "arguments": "(filename)"
+ },
+ "write_metrics": {
+  "arguments": "(filename, dataframe)"
+ }
+}
