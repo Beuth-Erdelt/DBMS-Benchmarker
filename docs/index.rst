@@ -14,6 +14,8 @@
     ./Concept.md
     ./Usecases.md
     ./Options.md
+    ./Format-Protocol-1.md
+    ./Format-Evaluation-1.md
     ./DBMS.md
     ./Evaluations.md
     ./Dashboard.md

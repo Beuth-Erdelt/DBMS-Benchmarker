@@ -47,6 +47,8 @@ SNAPSHOT = os.path.join(REPO, 'tests', 'snapshots', 'sqlite_pipeline.json')
 UPDATE = os.environ.get('DBMSBENCHMARKER_UPDATE_SNAPSHOTS') == '1'
 #: entries of evaluation.json that belong to the evaluation, not to the result
 VOLATILE = {('general', 'now'), ('general', 'path')}
+#: the same on the top level of evaluation.json
+VOLATILE_TOP = {'dbmsbenchmarker_version'}
 TIMERS = ['connection', 'execution', 'datatransfer']
 REL_TOL = 1e-9
 
@@ -102,6 +104,8 @@ def without_volatile(evaluation):
     evaluation = json.loads(json.dumps(evaluation))
     for section, key in VOLATILE:
         evaluation.get(section, {}).pop(key, None)
+    for key in VOLATILE_TOP:
+        evaluation.pop(key, None)
     return evaluation
 
 

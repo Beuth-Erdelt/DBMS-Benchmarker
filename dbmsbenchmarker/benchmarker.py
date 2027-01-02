@@ -32,7 +32,7 @@ from collections import Counter
 import multiprocessing as mp
 from timeit import default_timer
 import random
-from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, inspector, resultsets
+from dbmsbenchmarker import tools, reporter, parameter, monitor, evaluator, formats, inspector, resultsets
 from dbmsbenchmarker.exceptions import ConfigFileNotFoundError, ConfigurationError, NoFreeSubfolderError
 import dbmsbenchmarker
 import copy
@@ -2675,6 +2675,7 @@ def run_cli(parameter):
     :raises ConfigurationError: If options contradict each other, or a config file does not exist
         (ConfigFileNotFoundError)
     :raises NoFreeSubfolderError: If all subfolders up to -ms are taken (-cs)
+    :raises ResultFormatError: If the result folder has a format this version cannot read
     """
     args = SimpleNamespace(**parameter)
     # stops if the options contradict each other, before anything is created
@@ -2768,10 +2769,14 @@ def read_config(experiments, args):
 
     :param experiments: Benchmarker of the experiment
     :param args: Command line options
+    :raises ResultFormatError: If the benchmarks of a result folder with an unknown format are to be continued
     """
     connection_file, query_file = args.connection_file, args.query_file
     if args.mode == 'read':
         experiments.store_config = False
+    elif experiments.continuing:
+        # before the config files of the result folder are written
+        formats.check_protocol_file(experiments.path)
     if args.config_folder is None:
         if connection_file == 'connections.config':
             connection_file = config_file_of_result_folder(experiments, connection_file)

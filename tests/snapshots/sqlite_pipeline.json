@@ -106,6 +106,7 @@
     "version": "-"
    }
   },
+  "format_version": 1,
   "general": {
    "code": "1700000000",
    "connectionmanagement": {

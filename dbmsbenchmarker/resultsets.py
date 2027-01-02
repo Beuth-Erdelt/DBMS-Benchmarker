@@ -38,6 +38,8 @@ import threading
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from dbmsbenchmarker import formats
+
 logger = logging.getLogger(__name__)
 
 #: key of the schema metadata
@@ -294,22 +296,26 @@ def read_protocol(folder):
     Reads ``protocol.json`` of a folder, with the result sets.
 
     :param folder: Folder of ``protocol.json``
-    :return: Protocol
+    :return: Protocol, without the format number: it belongs to the file, and writing sets the current one
+    :raises ResultFormatError: If this version cannot read the format
     """
-    with open(os.path.join(folder, 'protocol.json')) as f:
+    filename = os.path.join(folder, 'protocol.json')
+    with open(filename) as f:
         protocol = json.load(f)
+    formats.check_protocol(protocol, filename)
+    protocol.pop(formats.KEY, None)
     return protocol_from_files(protocol, folder)
 
 
 def write_protocol(protocol, folder, files=None):
     """
-    Writes ``protocol.json`` of a folder, the result sets to files next to it.
+    Writes ``protocol.json`` of a folder in the current format, the result sets to files next to it.
 
     :param protocol: Protocol, holding the result sets; not changed
     :param folder: Folder of ``protocol.json``
     :param files: :class:`ProtocolFiles` that remembers what has been written; None writes all
     """
-    content = (files or ProtocolFiles()).to_files(protocol, folder)
+    content = {formats.KEY: formats.PROTOCOL_FORMAT, **(files or ProtocolFiles()).to_files(protocol, folder)}
     filename = os.path.join(folder, 'protocol.json')
     tmp = f'{filename}.{os.getpid()}.{threading.get_ident()}.tmp'
     with open(tmp, 'w') as f:

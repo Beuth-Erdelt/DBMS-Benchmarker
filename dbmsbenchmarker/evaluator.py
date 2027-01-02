@@ -19,7 +19,8 @@ import pandas as pd
 import json
 import re
 from os import listdir
-from dbmsbenchmarker import evaluationfiles, tools, monitor, reporter  # noqa: F401
+from dbmsbenchmarker import evaluationfiles, formats, tools, monitor, reporter  # noqa: F401
+from dbmsbenchmarker.__version__ import __version__
 import datetime
 import sys
 import math
@@ -237,7 +238,8 @@ class evaluator():
         The evaluation holds ``general`` (workload, connection management, monitoring metrics of the components),
         ``dbms`` (per connection: properties, host system, times, prices, hardware averages, metrics over all
         queries) and ``query`` (per query: configuration, measures and statistics of every timer, metrics per
-        connection). The benchmark time of a connection counts only the queries that all connections ran
+        connection). Next to them are the number of the format and the version of DBMS-Benchmarker that evaluated. The
+        benchmark time of a connection counts only the queries that all connections ran
         successfully.
 
         The reduced evaluation (``basic``) has no statistics per timer, and hardware metrics per query only in the
@@ -248,7 +250,7 @@ class evaluator():
         logger.info("Generate Evaluation")
         self.benchmarker.computeTimerRun()
         self.benchmarker.computeTimerSession()
-        evaluation = {}
+        evaluation = {formats.KEY: formats.EVALUATION_FORMAT, 'dbmsbenchmarker_version': __version__}
         evaluation['general'] = self.general_section()
         successful_queries = self.successful_queries()
         times = self.times_of_successful_queries(successful_queries)
@@ -540,12 +542,15 @@ class evaluator():
         Reads evaluation.json of the result folder into ``evaluation`` of the object and of the class.
 
         :param silent: Print no message
+        :raises ResultFormatError: If this version cannot read the format
         """
         if not silent:
             logger.info("Load Evaluation")
         filename = self.benchmarker.path+'/evaluation.json'
         with open(filename,'r') as f:
-            self.evaluation = json.load(f)
+            evaluation = json.load(f)
+        formats.check_evaluation(evaluation, filename)
+        self.evaluation = evaluation
         evaluator.evaluation = self.evaluation
     def pretty(self, d="", indent=0):
         """
