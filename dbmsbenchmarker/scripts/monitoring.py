@@ -105,6 +105,8 @@ def fetch(argv=None):
     time_end = int(args.time_end)
     print(f"Interval length {time_end-time_start}s")
     experiments = benchmarker.benchmarker(result_path=path)
+    # only the metric files are written, not the config files
+    experiments.store_config = False
     experiments.getConfig(args.config_folder, connectionfile=args.connection_file)
     # every metric is one independent range query and one CSV file, so they are fetched in parallel
     jobs = metric_jobs(experiments.dbms, args.connection, args.component_type, args.metrics_type, args.component,

@@ -804,6 +804,8 @@ class benchmarker():
         self.workload = {}
         # parameters for the complete workload, see default_parameters()
         self.loaded_default_parameters = {}
+        # False: getConfig() only reads and leaves the config files of the result folder as they are
+        self.store_config = True
         self.path = ""
         if result_path is None:
             if code is None:
@@ -916,6 +918,7 @@ class benchmarker():
         Reads all queries and connections from given config files.
         It's possible to give a name of a folder instead.
         Filenames 'connections.config' and 'query.config' are assumed then.
+        Both are stored in the result folder, unless the attribute ``store_config`` is False.
 
         :param configfolder: Name of the folder containing config files
         :param connectionfile: Name of the file containing connection data
@@ -944,7 +947,8 @@ class benchmarker():
     def getQueriesFromFile(self,filename=None):  # noqa: C901
         """
         Reads all queries from a given file in json format and stores them for further usage.
-        The file is copied to the result folder if not there already.
+        The file is copied to the result folder if not there already, and stored again with the settings of the program;
+        not if the attribute ``store_config`` is False.
 
         :param filename: Name of the file containing query data
         :return: returns nothing
@@ -958,7 +962,8 @@ class benchmarker():
         # If not read from result folder: Copy to result folder
         if not filename == self.path+'/queries.config':
             if path.isfile(filename):
-                copy_config_atomic(filename, self.path+'/queries.config')
+                if self.store_config:
+                    copy_config_atomic(filename, self.path+'/queries.config')
             else:
                 self.logger.exception('Caught an error: Query file not found')
                 exit(1)
@@ -972,7 +977,6 @@ class benchmarker():
         if self.query_template is not None:
             for i,q in enumerate(self.queryconfig['queries']):
                 self.queryconfig['queries'][i] = tools.joinDicts(q, self.query_template)
-                write_file_atomic(self.path+'/queries.config', tools.config_to_text(self.queryconfig))
         self.queries = self.queryconfig["queries"].copy()
         # default for all queries is being 'active'
         for numQuery in range(len(self.queries)):
@@ -994,7 +998,8 @@ class benchmarker():
             self.queryconfig['defaultParameters'] = self.loaded_default_parameters
         self.queryconfig["connectionmanagement"] = self.connectionmanagement
         # store query config again, since it might have been changed
-        self.store_querydata()
+        if self.store_config:
+            self.store_querydata()
         for numQuery in range(1, len(self.queries)+1):
             self.protocol['query'][str(numQuery)] = {'errors':{}, 'warnings':{}, 'durations':{}, 'duration':0.0, 'start':'', 'end':'', 'dataStorage': [], 'resultSets': {}, 'parameter': [], 'sizes': {}, 'starts': {}, 'ends': {}, 'runs': [], 'explain': {}}
     def cleanProtocol(self, numQuery):
@@ -1011,7 +1016,7 @@ class benchmarker():
     def getConnectionsFromFile(self,filename=None):
         """
         Reads all connection data from a given file in json format and stores them for further usage.
-        The file is copied to the result folder if not there already.
+        The file is copied to the result folder if not there already; not if the attribute ``store_config`` is False.
 
         :param filename: Name of the file containing connection data
         :return: returns nothing
@@ -1026,7 +1031,9 @@ class benchmarker():
             filename = self.path+'/connections.config'
         # If not read from result folder: Copy to result folder
         if not os.path.abspath(filename) == os.path.abspath(self.path+'/connections.config'):
-            if path.isfile(filename):
+            if path.isfile(filename) and not self.store_config:
+                self.logger.debug(f"read connection file {filename}")
+            elif path.isfile(filename):
                 copy_config_atomic(filename, self.path+'/connections.config')
                 self.logger.debug("copied connection file {} to {}".format(filename, self.path+'/connections.config'))
                 # 'name': 'MemSQL-5' replace by 'MemSQL-5-1' in connections.config? self.rename_connection
@@ -2525,15 +2532,21 @@ class benchmarker():
 
 class inspector(benchmarker):  # noqa: F811
     """
-    Class for inspecting done benchmarks
+    Class for inspecting done benchmarks. It writes nothing to the result folder.
 
     :param read: Read the results; False leaves this to a later call of readResultfolder()
     """
     def __init__(self, result_path, code, anonymize=False, silent=False, read=True):
         path = (result_path+"/"+str(code)).replace("//", "/")
-        # an inspector reads a result folder as it is: no query template, so queries.config is not rewritten
+        for name in ['connections.config', 'queries.config']:
+            # otherwise the benchmarker would create a new result folder
+            if not os.path.isfile(path+'/'+name):
+                logger.error(f"No experiment to inspect, file not found: {path}/{name}")
+                exit(1)
+        # an inspector reads a result folder as it is: no query template, and no config files of the working directory
         benchmarker.__init__(self,result_path=path, anonymize=anonymize, query_template={})
-        self.getConfig()
+        self.store_config = False
+        self.getConfig(self.path)
         if read:
             self.readResultfolder(silent=silent)
         if not silent:
@@ -2696,7 +2709,7 @@ def run_cli(parameter):
     if args.fix_schema:
         experiments.fixed_schema = args.fix_schema
         print(f"Replace schema by {experiments.fixed_schema}")
-    experiments.getConfig(args.config_folder, args.connection_file, args.query_file)
+    read_config(experiments, args)
     run_mode(experiments, args)
     if args.metrics:
         # collect hardware metrics
@@ -2717,6 +2730,22 @@ def run_cli(parameter):
     elif args.generate_evaluation == 'basic':
         run_basic_evaluation(experiments, skip_component_metrics=getattr(args, 'skip_component_metrics', False))
     return experiments
+
+
+def read_config(experiments, args):
+    """
+    Reads the config files the command line names (-f, -cf, -qf). The mode read leaves those of the result folder as
+    they are, and uses them unless others are given.
+
+    :param experiments: Benchmarker of the experiment
+    :param args: Command line options
+    """
+    config_folder = args.config_folder
+    if args.mode == 'read':
+        experiments.store_config = False
+        if config_folder is None and args.connection_file == 'connections.config':
+            config_folder = experiments.path
+    experiments.getConfig(config_folder, args.connection_file, args.query_file)
 
 
 def run_mode(experiments, args):
@@ -2838,7 +2867,8 @@ def run_parallel_processes(args, bBatch, output):
         fixedAlias=args.connection_alias,
         output=output,
     )
-    experiments.getConfig()
+    # the merged connections, not those of a file in the working directory
+    experiments.getConfig(experiments.path)
     experiments.readBenchmarks()
     if args.generate_evaluation == 'basic':
         run_basic_evaluation(experiments, skip_component_metrics=getattr(args, 'skip_component_metrics', False))

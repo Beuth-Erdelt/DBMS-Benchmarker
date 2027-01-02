@@ -112,9 +112,14 @@ class metrics():
     m_avg_of = None
     # url -> semaphore: at most this many queries at the same time against that endpoint
     url_limits = {}
-    def __init__(self, benchmarks):
+    def __init__(self, benchmarks, store=True):
+        """
+        :param benchmarks: Benchmarker of the experiment
+        :param store: Write the joined files of the connections to the result folder
+        """
         self.step = 1
         self.benchmarker = benchmarks
+        self.store = store
     @staticmethod
     def limit_url(url, max_parallel):
         """
@@ -456,8 +461,8 @@ class metrics():
         """
         Monitoring metric of a query for all connections.
 
-        Reads ``query_<query>_metric_<metric>.csv``, or joins the files per connection and writes it. The first seconds
-        before the query connects (``delay_connect``) are left out.
+        Reads ``query_<query>_metric_<metric>.csv``, or joins the files per connection (and writes it, if ``store``).
+        The first seconds before the query connects (``delay_connect``) are left out.
 
         :param numQuery: Number of the query, starting at 1
         :param metric: Name of the metric
@@ -478,7 +483,8 @@ class metrics():
                 df.columns=[c]
                 df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
             filename = self.benchmarker.path+'/query_'+str(numQuery)+'_metric_'+str(metric)+'.csv'
-            metrics.saveMetricsDataframe(filename, df_all)
+            if self.store:
+                metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
             return pd.DataFrame()
         # remove connection delay (metrics are collected, but nothing happens here)
@@ -523,9 +529,9 @@ class metrics():
         """
         Monitoring metric of a component for all connections, by their original names.
 
-        Reads ``query_<component>_metric_<metric>.csv``, or joins the files per connection and writes it. Metrics of a
-        component are fetched before Bexhoma renames a connection, so the files are named after ``orig_name``;
-        connections of the same origin appear once.
+        Reads ``query_<component>_metric_<metric>.csv``, or joins the files per connection (and writes it, if ``store``).
+        Metrics of a component are fetched before Bexhoma renames a connection, so the files are named after
+        ``orig_name``; connections of the same origin appear once.
 
         :param metric: Name of the metric
         :param component: ``loading``, ``benchmarking``, ``loader``, ``benchmarker`` or ``datagenerator``
@@ -554,7 +560,8 @@ class metrics():
                 df.columns=[connectionname]
                 # produces suffixes because of duplicate columns
                 df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
-            metrics.saveMetricsDataframe(filename, df_all)
+            if self.store:
+                metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
             return pd.DataFrame()
         # remove connection delay (metrics are collected, but nothing happens here)
@@ -594,7 +601,8 @@ class metrics():
                     continue
                 df.columns=[connectionname]
                 df_all = df if df_all is None else df_all.merge(df, how='outer', left_index=True, right_index=True)
-            metrics.saveMetricsDataframe(filename, df_all)
+            if self.store:
+                metrics.saveMetricsDataframe(filename, df_all)
         if df_all is None:
             return pd.DataFrame()
         return df_all.T

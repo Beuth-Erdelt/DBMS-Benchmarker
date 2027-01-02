@@ -3,6 +3,9 @@
 There is a Python interface to access all details about the experiment.
 See the [rendered example](https://beuth-erdelt.github.io/DBMS-Benchmarker/Evaluation-Demo.html) for more details.
 
+Loading an experiment does not change its result folder.
+`load_experiment(code, load=False)` computes the evaluation again and keeps it in memory; add `store=True` to write it to the result folder.
+
 There are also debug tools and helper tools.
 
 To compare result sets, use `dbmsinspect`, see [Compare Result Sets](#compare-result-sets).

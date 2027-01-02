@@ -1,7 +1,8 @@
 """
 Default parameters of a workload (defaultParameters in queries.config, e.g. the scale factor) belong to one experiment,
 although parameter.defaultParameters is one dict for the process: loading an experiment must not hand them to the next
-one. A program may set parameter.defaultParameters itself before it loads an experiment; then its values win.
+one. A program may set parameter.defaultParameters itself before it loads an experiment; then its values win. Loading
+writes nothing to the result folder.
 
 Run from the repository root: python -m unittest tests.test_default_parameters
 """
@@ -71,20 +72,20 @@ class DefaultParametersTest(unittest.TestCase):
         self.folder('2', None)
         for code, expected in [('1', {'SF': '30', 'OTHER': 'x'}), ('2', {'SF': '30'})]:
             parameter.defaultParameters = {'SF': '30'}
-            self.load(code)
-            self.assertEqual(self.stored(code), expected)
+            stored = self.stored(code)
+            self.assertEqual(self.load(code).queryconfig['defaultParameters'], expected)
+            self.assertEqual(self.stored(code), stored)
             self.assertEqual(parameter.defaultParameters, expected)
 
-    def test_values_added_to_the_loaded_ones_stay_in_the_same_folder(self):
+    def test_values_added_to_the_loaded_ones_stay_in_the_same_experiment(self):
         self.folder('1', {'SF': '1'})
         self.folder('2', {'SF': '10'})
         experiment = self.load('1')
         parameter.defaultParameters['STREAM'] = 2
         self.assertEqual(experiment.default_parameters(), {'SF': '1', 'STREAM': 2})
-        self.load('1')
-        self.assertEqual(self.stored('1'), {'SF': '1', 'STREAM': 2})
-        self.load('2')
-        self.assertEqual(self.stored('2'), {'SF': '10'})
+        self.assertEqual(self.load('1').default_parameters(), {'SF': '1', 'STREAM': 2})
+        self.assertEqual(self.load('2').default_parameters(), {'SF': '10'})
+        self.assertEqual([self.stored(code) for code in '12'], [{'SF': '1'}, {'SF': '10'}])
 
 
 if __name__ == '__main__':
