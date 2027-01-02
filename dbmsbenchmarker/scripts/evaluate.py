@@ -80,6 +80,8 @@ def show_resultsets(experiment, args):
 def show_messages(experiment, args, kind):
     """Modes errors and warnings: which connection has one at which query, then the messages per query."""
     messages, column = (experiment.errors(), 'ERROR') if kind == 'errors' else (experiment.warnings(), 'WARNINGS')
+    if args.connection is not None:
+        messages = messages[messages['connection'] == args.connection]
     print(message_flags(experiment, messages).T)
     pd.set_option('display.max_colwidth', None)
     for number in _selected_queries(experiment, args.query):

@@ -109,7 +109,7 @@ class NewerFormatTest(FormatTestCase):
     def test_evaluation_can_be_computed_again(self):
         folder = self.current()
         self.set_format(folder + '/evaluation.json', formats.EVALUATION_FORMAT + 1)
-        with self.assertRaisesRegex(ResultFormatError, f'read -r {folder} -e yes'):
+        with self.assertRaisesRegex(ResultFormatError, f'read -r .*{os.path.basename(self.results)} -e {CODE}'):
             self.load(CODE)
         self.quietly(benchmarker.run_cli, options(mode='read', result_folder=folder, generate_evaluation='basic'))
         self.assertEqual(self.load(CODE).get_experiment_list_connections(), PODS)

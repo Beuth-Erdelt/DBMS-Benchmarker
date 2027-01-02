@@ -108,13 +108,11 @@ We need to provide
 
 ### Perform Benchmark
 
-Run the CLI command: `dbmsbenchmarker run -e yes -b -f ./config`
+Run the CLI command: `dbmsbenchmarker run --evaluation yes -b -f ./config`
 
-* `-e yes`: This will precompile some evaluations and generate the timer cube.
+* `--evaluation yes`: This will precompile some evaluations and generate the timer cube.
 * `-b`: This will suppress some output
 * `-f`: This points to a folder having the configuration files.
-
-This is equivalent to `python benchmark.py run -e yes -b -f ./config`
 
 After benchmarking has been finished we will see a message like
 ```
@@ -126,7 +124,7 @@ The script has created a result folder in the current directory containing the r
 
 ### Evaluate Results in Dashboard
 
-Run the command: `dbmsdashboard`
+Run the command: `dbmsbenchmarker dashboard`
 
 This will start the evaluation dashboard at `localhost:8050`.
 Visit the address in a browser and select the experiment `code`.

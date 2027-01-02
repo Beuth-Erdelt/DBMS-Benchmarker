@@ -59,7 +59,7 @@ Fields of a query:
 | `sizes` | per connection: size of the received result sets in bytes |
 | `dataStorage` | name of the file with the result sets the connections are compared with, or an empty list |
 | `resultSets` | per connection: name of the file with its differing result sets, or an empty list |
-| `explain` | per connection: the query plan, if `-se` is set |
+| `explain` | per connection: the query plan, if `--store-explain` is set |
 | `maxTime` | per connection that reached `maxTime`: see [Time Limits](Options.html#time-limits) |
 
 Fields of a connection in `total`:

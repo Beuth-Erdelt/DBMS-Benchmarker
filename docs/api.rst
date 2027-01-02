@@ -16,7 +16,7 @@ What Is Public
 Only the following is public:
 
 * the classes, functions and exceptions on this page
-* the commands and their `options <Options.html>`__
+* the command ``dbmsbenchmarker`` and its `options <Commands.html>`__
 * the format of the `config files <Options.html#connection-file>`__ ``connections.config`` and ``queries.config``
 * the files of the `result folder <Format-Protocol-1.html>`__, including the `evaluation <Format-Evaluation-1.html>`__
 

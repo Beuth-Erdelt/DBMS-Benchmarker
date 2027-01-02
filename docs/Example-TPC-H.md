@@ -45,13 +45,13 @@ Create the file `example/tpc-h/connections.config` and adjust the settings if ne
 
 Run the command:
 
-`dbmsbenchmarker run -e yes -b -f example/tpc-h`
+`dbmsbenchmarker run --evaluation yes -b -f example/tpc-h`
 
-* `-e yes`: This will precompile some evaluations and generate the timer cube.
+* `--evaluation yes`: This will precompile some evaluations and generate the timer cube.
 * `-b`: This will suppress some output
 * `-f`: This points to a folder having the configuration files.
 
-For more options, see the [documentation](Options.html#command-line-options-and-configuration)
+For more options, see the [documentation](Commands.html#run)
 
 After benchmarking has been finished you will see a message like
 ```
@@ -62,7 +62,7 @@ The script has created a result folder in the current directory containing the r
 
 ## Evaluate Results
 
-If the `-e yes` option is used, you will see something like
+If the `--evaluation yes` option is used, you will see something like
 
 ```bash
 Show Evaluation
@@ -110,7 +110,7 @@ Experiment 1720728360 has been finished
 
 Run the command:
 
-`dbmsdashboard`
+`dbmsbenchmarker dashboard`
 
 This will start the evaluation dashboard at `localhost:8050`.
 Visit the address in a browser and select the experiment `code`.
@@ -121,44 +121,44 @@ Visit the address in a browser and select the experiment `code`.
 
 ### Set a Folder for Collecting Results
 
-`dbmsbenchmarker run -e yes -b -f example/tpc-h -r ~/benchmarks`
+`dbmsbenchmarker run --evaluation yes -b -f example/tpc-h -r ~/benchmarks`
 
 All results will be stored in subfolders of `~/benchmarks`.
 
 ### Show Results Again
 
-`dbmsbenchmarker read -e yes -r ~/benchmarks/12345`
+`dbmsbenchmarker read -r ~/benchmarks -e 12345`
 
 This shows the evaluation of experiment 12345 in folder `~/benchmarks` again.
 
 ### Limit to Single DBMS
 
-`dbmsbenchmarker run -e yes -b -f example/tpc-h -c PostgreSQL`
+`dbmsbenchmarker run --evaluation yes -b -f example/tpc-h -c PostgreSQL`
 
 Handy, if the connection file contains several DBMS.
 
 ### Repeat for Statistical Confidence
 
-`dbmsbenchmarker run -e yes -b -f example/tpc-h -pn 2`
+`dbmsbenchmarker run --evaluation yes -b -f example/tpc-h --num-runs 2`
 
 This causes each query to be executed twice, one after the other.
 
 ### Simulate Parallel Execution
 
-`dbmsbenchmarker run -e yes -b -f example/tpc-h -pn 2 -p 2`
+`dbmsbenchmarker run --evaluation yes -b -f example/tpc-h --num-runs 2 -p 2`
 
 This causes each query to be executed twice in two separate processes, one execution per process, one query at a time.
 
 ### Simulate Parallel Streams
 
-`dbmsbenchmarker run -e yes -b -f example/tpc-h -pn 1 -p 2 -pp -s 1234`
+`dbmsbenchmarker run --evaluation yes -b -f example/tpc-h --num-runs 1 -p 2 --parallel-processes -s 1234`
 
 This will start two separate, independent processes, each running TPC-H.
 Random seed is set (to 1234) to make sure, all processes receive the same randomization.
 
 ### Compare Result Sets
 
-`dbmsbenchmarker run -e yes -b -f example/tpc-h -pn 2 -p 2 -sd csv`
+`dbmsbenchmarker run --evaluation yes -b -f example/tpc-h --num-runs 2 -p 2 --store-data csv`
 
 This stores the result sets of the 22 queries into CSV files.
 If there is more than 1 execution, result sets are compared.
@@ -167,6 +167,6 @@ If there is more than 1 execution, result sets are compared.
 ### Moreover
 
 * Use different [DBMS](DBMS.html)
-* Add metadata: `-wli 'This is my first test'`
-* Shuffle queries: `-sid 2 -ssh 1`: Sets the id of the stream to 2 and shuffles the ordering of query execution according to TPC-H
+* Add metadata: `--workload-intro 'This is my first test'`
+* Shuffle queries: `--stream-id 2 --stream-shuffle`: Sets the id of the stream to 2 and shuffles the ordering of query execution according to TPC-H
 * Use Bexhoma for management inside a kubernetes cluster: https://github.com/Beuth-Erdelt/Benchmark-Experiment-Host-Manager

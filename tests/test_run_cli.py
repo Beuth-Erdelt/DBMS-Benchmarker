@@ -124,7 +124,7 @@ class ContradictingOptionsTest(FolderTest):
         with self.assertRaises(ConfigurationError) as stopped:
             quietly(benchmarker.run_cli, options(result_folder=self.folder + '/new', config_folder=self.config,
                                                  discard_data=True, store_data='csv'))
-        self.assertIn('-dd', str(stopped.exception))
+        self.assertIn('--discard-data', str(stopped.exception))
         self.assertEqual(os.listdir(self.folder), ['config'])
 
 
@@ -274,7 +274,7 @@ class ParallelProcessesTest(FolderTest):
 
     def test_fewer_subfolders_than_processes(self):
         """Stops before anything is created; a process without a subfolder would fail later."""
-        with self.assertRaisesRegex(ConfigurationError, '-ms'):
+        with self.assertRaisesRegex(ConfigurationError, '--max-subfolders'):
             quietly(benchmarker.run_cli, options(parallel_processes=True, numProcesses='3', max_subfolders='2',
                                                  result_folder=self.folder, config_folder=self.config))
         self.assertEqual(os.listdir(self.folder), ['config'])

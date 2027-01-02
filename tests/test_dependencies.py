@@ -76,7 +76,7 @@ class CoreWithoutDashboardTest(unittest.TestCase):
         # a fresh interpreter, so that modules loaded by other tests do not count
         code = ('import sys\n'
                 'from dbmsbenchmarker import *\n'
-                'from dbmsbenchmarker.scripts import cli, inspect\n'
+                'from dbmsbenchmarker.scripts import cli, command, inspect\n'
                 'print(sorted(m for m in ("dash", "plotly", "dash_auth", "dash_daq", "flask") if m in sys.modules))\n')
         result = subprocess.run([sys.executable, '-c', code], cwd=REPO, capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -86,7 +86,7 @@ class CoreWithoutDashboardTest(unittest.TestCase):
         # a fresh interpreter, so that modules loaded by other tests do not count
         code = ('import sys\n'
                 'from dbmsbenchmarker import *\n'
-                'from dbmsbenchmarker.scripts import cli, inspect\n'
+                'from dbmsbenchmarker.scripts import cli, command, inspect\n'
                 'print(sorted(m for m in ("matplotlib", "scipy", "colour") if m in sys.modules))\n')
         result = subprocess.run([sys.executable, '-c', code], cwd=REPO, capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)

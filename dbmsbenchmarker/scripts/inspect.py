@@ -249,7 +249,7 @@ def result():
     Command line interface that shows, for each query of an experiment, whether the result sets of the connections
     are the same, and the rows that differ.
 
-    Installed as the command ``dbmsinspect``; ``inspect.resultsets.py`` in the repository calls it.
+    The former command ``dbmsinspect``, now ``dbmsbenchmarker inspect result-sets``; ``inspect.resultsets.py`` in the repository calls it.
     """
     parser = argparse.ArgumentParser(description='Shows the differences between the result sets of an experiment. For each query there is one line per connection: same, different or not comparable, followed by the rows that differ. It depends on the evaluation cube, so that cube must have been created before.')
     parser.add_argument('-r', '--result-folder', help='folder for storing benchmark result files, default is given by timestamp', default="./")

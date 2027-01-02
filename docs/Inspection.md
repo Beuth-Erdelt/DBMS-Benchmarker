@@ -34,9 +34,7 @@ The class `inspector.inspector` is still there, but it will be removed in versio
 The [rendered example](https://beuth-erdelt.github.io/DBMS-Benchmarker/Evaluation-Demo.html) still shows it, the notebook itself uses the new interface.
 Here, `load_experiment(code)` loads an experiment into the inspector, and `load_experiment(code, load=False)` computes the evaluation again.
 
-There are also debug tools and helper tools.
-
-To compare result sets, use `dbmsinspect`, see [Compare Result Sets](#compare-result-sets).
+There are also commands that show [differences between result sets](#compare-result-sets), and [queries, errors and warnings](#show-queries-errors-and-warnings).
 
 The Python interface prints nothing; it logs to the loggers `dbmsbenchmarker.<module>`.
 Warnings and errors are shown on stderr.
@@ -44,8 +42,9 @@ To see the steps too, configure logging, for example `logging.basicConfig(level=
 
 # Compare Result Sets
 
-Run `dbmsinspect -r ~/benchmarks -c 1730998769 -q 4` to inspect the differences between all benchmarked DBMS of an experiment (here: for query 4).
-Without `-c` it is the latest experiment, without `-q` all queries.
+Run `dbmsbenchmarker inspect result-sets -r ~/benchmarks -e 1730998769 -q 4` to inspect the differences between all benchmarked DBMS of an experiment (here: for query 4).
+Without `-e` it is the latest experiment, without `-q` all queries.
+The experiment must have been evaluated before, for example with `dbmsbenchmarker read -r ~/benchmarks -e 1730998769`.
 
 For each query there is one line per connection, followed by the titles and rows that differ:
 
@@ -58,9 +57,9 @@ O_ORDERPRIORITY  ORDER_COUNT
        1-URGENT          999
 ```
 
-* `same`: The rows are the same. `no warning` means the result sets did not differ in the benchmark or in `merge.py`; they are not compared again.
-* `same rows, different titles`: Only the column titles differ. Option `-rt` ignores titles.
-* `different`: The rows that only one side has follow, for the first run that differs. Runs are counted from 1 here; for option `-n` the first run is 0.
+* `same`: The rows are the same. `no warning` means the result sets did not differ in the benchmark or when it was merged; they are not compared again.
+* `same rows, different titles`: Only the column titles differ. Option `--remove-titles` ignores titles.
+* `different`: The rows that only one side has follow, for the first run that differs. Runs are counted from 1.
 * `not comparable`: There is no result set to compare, and the reason is given.
 
 The reference is the result set the connections were compared with in the benchmark.
@@ -70,67 +69,22 @@ For a query with parameters each run is compared with the same run of the refere
 
 | Option | Meaning |
 |---|---|
-| `-cn` | show this connection only |
-| `-cw` | compare with this connection instead of the reference |
-| `-n` | compare this run only, 0 is the first |
-| `-rt` | ignore the titles |
+| `-c` | show this connection only |
+| `--compare-with` | compare with this connection instead of the reference |
+| `-n` | compare this run only |
+| `--remove-titles` | ignore the titles |
+| `--full` | show the complete result sets instead of the differences: the reference, and those of the connections with a warning |
 
-With `-cw` any two connections can be compared, also if there is no warning: `dbmsinspect -r ~/benchmarks -c 1730998769 -cn MySQL-1 -cw PostgreSQL-1`.
+With `--compare-with` any two connections can be compared, also if there is no warning: `dbmsbenchmarker inspect result-sets -r ~/benchmarks -e 1730998769 -c MySQL-1 --compare-with PostgreSQL-1`.
 This reads the result sets stored in the result folder.
 A benchmark with subfolders stores them for all connections; otherwise there is only the first run, and only if the query has the option `store` (see [Options](Options.html#results-and-comparison)).
 
-# Debug Tool
+# Show Queries, Errors and Warnings
 
-There is a debug tool, that helps to analyze result folders: `python evaluate.py -h`
+`dbmsbenchmarker inspect query -r ~/benchmarks -e 1730998769 -q 1` shows query number 1 as it was sent in the first run.
+Another run is set by `-n`. With `-c` it is the text for this connection, which can differ between DBMS.
 
-```
-usage: evaluate.py [-h] [-r RESULT_FOLDER] [-e EXPERIMENT] [-q QUERY] [-c CONNECTION] [-n NUM_RUN] [-d] [-rt] {resultsets,errors,warnings,query}
+`dbmsbenchmarker inspect errors -r ~/benchmarks -e 1730998769` shows which connection has an error at which query, and the messages.
+`dbmsbenchmarker inspect warnings` does the same for warnings. `-q` and `-c` limit both to a query or a connection.
 
-A debug tool for DBMSBenchmarker. It helps to analyze a result folder. It depends on the evaluation cube, so that cube must have been created before.
-
-positional arguments:
-  {resultsets,errors,warnings,query}
-                        show debug infos about which part of the outcome
-
-options:
-  -h, --help            show this help message and exit
-  -r RESULT_FOLDER, --result-folder RESULT_FOLDER
-                        folder for storing benchmark result files, default is given by timestamp
-  -e EXPERIMENT, --experiment EXPERIMENT
-                        code of experiment
-  -q QUERY, --query QUERY
-                        number of query to inspect
-  -c CONNECTION, --connection CONNECTION
-                        name of DBMS to inspect
-  -n NUM_RUN, --num-run NUM_RUN
-                        number of run to inspect
-  -d, --diff            show differences in result sets
-  -rt, --remove-titles  remove titles when comparing result sets
- ```
-
-Without `-e` it is the latest experiment.
-
-It depends on the evaluation cube. In case, it can be generated by `dbmsbenchmarker -e basic -r 1647993954 read` for example for experiment `1647993954`.
-
-## Show Queries
-
-We can take a look at the sent queries: `python evaluate.py -e 1647993954 -q 1 -n 0 query`
-
-This shows the query string for query number 1, first run (option `-n` counts from 0).
-With `-c` it is the text for this connection, which can differ between DBMS.
-
-## Show Result Sets
-
-We can take a look at the received data: `python evaluate.py -e 1647993954 -q 2 resultsets`
-
-This shows the result sets for query number 2: the stored one, and those of the connections with a warning.
-With `-d` it shows the differences, in the same way as [`dbmsinspect`](#compare-result-sets).
-
-## Show Errors
-
-We can take a look at the errors: `python evaluate.py -e 1647993954 errors`
-
-## Show Warnings
-
-We can take a look at the warnings: `python evaluate.py -e 1647993954 warnings`
-
+All options are listed on the page [Commands](Commands.html#inspect-result-sets).

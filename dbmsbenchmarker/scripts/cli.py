@@ -28,8 +28,8 @@ def run_benchmarker():
     """
     Command line interface of the benchmarker: runs, continues or reads benchmarks.
 
-    Installed as the command ``dbmsbenchmarker``; ``benchmark.py`` in the repository
-    calls it, as Bexhoma does in its benchmarker and dashboard pods.
+    The former interface: ``benchmark.py`` in the repository calls it, as Bexhoma does in its benchmarker and
+    dashboard pods. The command ``dbmsbenchmarker`` is in scripts/command.py.
     """
     # argparse
     parser = argparse.ArgumentParser(description='DBMS-Benchmarker is a Python-based application-level blackbox benchmark tool for Database Management Systems (DBMS). It connects to a given list of DBMS (via JDBC) and runs a given list of parametrized and randomized (SQL) benchmark queries. Evaluations are available via Python interface, in reports and at an interactive multi-dimensional dashboard.')

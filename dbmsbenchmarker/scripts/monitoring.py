@@ -85,7 +85,6 @@ def fetch(argv=None):
 
     :param argv: command line arguments, None for sys.argv
     """
-    urllib3.disable_warnings()
     parser = argparse.ArgumentParser(description='A benchmark tool for RDBMS. Fetches loading or benchmarking metrics.')
     parser.add_argument('-r', '--result-folder', help='folder for storing benchmark result folders', default=None)
     parser.add_argument('-e', '--experiment-code', help='folder for storing benchmark result files, default is given by timestamp', default=None)
@@ -102,9 +101,19 @@ def fetch(argv=None):
     parser.add_argument('-mw', '--max-workers', help='number of metrics queried at the same time (default 4, 1 = one by one); an application endpoint gets at most 2', type=int, default=4)
     args = parser.parse_args(argv)
     _configure_logging(args.debug)
+    fetch_metrics(args)
+
+
+def fetch_metrics(args):
+    """
+    Fetches the monitoring metrics of a phase, one CSV file per connection and metric in the result folder.
+
+    :param args: options of fetch()
+    """
     path = f'{args.result_folder}/{args.experiment_code}/'
     time_start = int(args.time_start)
     time_end = int(args.time_end)
+    urllib3.disable_warnings()
     print(f"Interval length {time_end-time_start}s")
     experiments = benchmarker.benchmarker(result_path=path)
     # only the metric files are written, not the config files
@@ -248,9 +257,6 @@ def combine(argv=None):
 
     :param argv: command line arguments, None for sys.argv
     """
-    urllib3.disable_warnings()
-    pd.set_option("display.max_rows", None)
-    pd.set_option('display.max_colwidth', None)
     parser = argparse.ArgumentParser(description='A benchmark tool for RDBMS. Transforms loading or benchmarking metrics.')
     parser.add_argument('-r', '--result-folder', help='folder for storing benchmark result folders', default=None)
     parser.add_argument('-e', '--experiment-code', help='folder for storing benchmark result files, default is given by timestamp', default=None)
@@ -259,7 +265,21 @@ def combine(argv=None):
     parser.add_argument('-db', '--debug', help='dump debug informations', action='store_true')
     args = parser.parse_args(argv)
     _configure_logging(args.debug)
-    files = MetricFiles(code=args.experiment_code, path=args.result_folder)
-    files.transform_monitoring_results(component=args.component_type)
-    if args.debug:
-        files.print_monitoring_results(component=args.component_type)
+    combine_metrics(args.result_folder, args.experiment_code, args.component_type, args.debug)
+
+
+def combine_metrics(result_folder, code, component_type, show):
+    """
+    Combines the metric files of the connections of a phase into one file per metric.
+
+    :param result_folder: folder of all experiments
+    :param code: code of the experiment
+    :param component_type: name of the phase
+    :param show: print the combined metrics
+    """
+    pd.set_option("display.max_rows", None)
+    pd.set_option('display.max_colwidth', None)
+    files = MetricFiles(code=code, path=result_folder)
+    files.transform_monitoring_results(component=component_type)
+    if show:
+        files.print_monitoring_results(component=component_type)

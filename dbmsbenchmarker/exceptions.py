@@ -29,4 +29,4 @@ class ResultFormatError(BenchmarkerError):
 
 
 class NoFreeSubfolderError(BenchmarkerError):
-    """All subfolders up to the maximum number (-ms) are taken. For a surplus client this is no failure."""
+    """All subfolders up to the maximum number (--max-subfolders) are taken. For a surplus client this is no failure."""

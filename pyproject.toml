@@ -43,7 +43,8 @@ Changelog = "https://github.com/Beuth-Erdelt/DBMS-Benchmarker/releases"
 Issues = "https://github.com/Beuth-Erdelt/DBMS-Benchmarker/issues"
 
 [project.scripts]
-dbmsbenchmarker = "dbmsbenchmarker.scripts.cli:run_benchmarker"
+dbmsbenchmarker = "dbmsbenchmarker.scripts.command:main"
+# the former commands, until 1.0
 dbmsdashboard   = "dbmsbenchmarker.scripts.dashboardcli:startup"
 dbmsinspect     = "dbmsbenchmarker.scripts.inspect:result"
 

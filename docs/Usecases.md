@@ -255,9 +255,9 @@ The result (the number of rows in table test) is stored and should be the same f
 
 ## Simulate Many Users and Few, Complex Queries
 
-`dbmsbenchmarker run -f example/tpc-h -e yes -b -p 20 -pn 20 -q 1`
+`dbmsbenchmarker run -f example/tpc-h --evaluation yes -b -p 20 --num-runs 20 -q 1`
 
-That is we allow 20 (`-p`) parallel clients, which connect to the DBMS host to run 1 single instance of query 1 (`-q`) each, so we have a total of 20 runs (`-pn`).
+That is we allow 20 (`-p`) parallel clients, which connect to the DBMS host to run 1 single instance of query 1 (`-q`) each, so we have a total of 20 runs (`--num-runs`).
 Note the host of the benchmarking tool must be capable of 20 parallel processes.
 Also note this synchs all clients after each query (c.f. [Options](Options.html))
 
@@ -318,17 +318,17 @@ The time for connection, execution and data transfer will be measured.
 
 ## Reconnect after each Query
 
-The parameter `--numProcesses` can also be used to enforce a reconnect after each query.
+The parameter `--num-processes` can also be used to enforce a reconnect after each query.
 The following is the same as the common TPC-H power test, but it works query-wise, that is it makes a reconnect after each query.
 
-`dbmsbenchmarker run -f example/tpc-h -e yes -b -p 1 -pn 1`
+`dbmsbenchmarker run -f example/tpc-h --evaluation yes -b -p 1 --num-runs 1`
 
 This behaviour might change in future.
 
 
 ## Simulate Few Users and Several Simple Queries
 
-`dbmsbenchmarker run -f example/demo -e yes -b -p 4 -pn 20`
+`dbmsbenchmarker run -f example/demo --evaluation yes -b -p 4 --num-runs 20`
 
 That is we allow four clients at a time, which connect to the DBMS host to run 5 single queries each one after the other.  
 
@@ -446,7 +446,7 @@ where
 
 ## Run benchmarks and generate evaluations
 
-`dbmsbenchmarker run -e yes -f test` is the same as above, and additionally generates evaluation cube files.
+`dbmsbenchmarker run --evaluation yes -f test` is the same as above, and additionally generates evaluation cube files.
 
 ```
 evaluation.json
@@ -454,52 +454,49 @@ evaluation_times.parquet
 ```
 These can be inspected comfortably using the dashboard or the Python API.
 
-`-e basic` is faster: it writes `evaluation.json` without statistics, and prints no report. See [Generate evaluation](Options.html#generate-evaluation).
+`--evaluation basic` is faster: it writes `evaluation.json` without statistics, and prints no report. See [Generate evaluation](Options.html#generate-evaluation).
 
 ## Read stored benchmarks
 
-`dbmsbenchmarker read  -r 12345` reads files from folder `12345` containing result files and shows summaries of the results.       
+`dbmsbenchmarker read -e 12345 --evaluation no` reads the result folder `12345` in the working directory and shows summaries of the results.
+If the folder is somewhere else, `-r` sets where, for example `dbmsbenchmarker read -r ~/benchmarks -e 12345 --evaluation no`.
 
 ## Generate evaluation of stored benchmarks
 
-`dbmsbenchmarker read -r 12345 -e yes` reads files from folder `12345`  containing result files, and generates evaluation cubes.
+`dbmsbenchmarker read -e 12345` reads the result folder `12345`, prints a report and generates evaluation cubes.
 The example uses `12345/connections.config` and `12345/queries.config` as config files.
 
 ## Continue benchmarks
 
-`dbmsbenchmarker continue -r 12345 -e yes` reads files from folder `12345` containing result files, continues to perform possibly missing benchmarks and generates evaluation cubes.
+`dbmsbenchmarker run -e 12345 --resume --evaluation yes` reads the result folder `12345`, continues to perform possibly missing benchmarks and generates evaluation cubes.
 This is useful if a run had to be stopped. It continues automatically at the first missing query.
 It can be restricted to specific queries or connections using `-q` and `-c` resp.
 The example uses `12345/connections.config` and `12345/queries.config` as config files.
 
 ### Continue benchmarks for more queries
 You would go to a result folder, say `12345`, and add queries to the query file.
-`dbmsbenchmarker continue -r 12345 -e yes` then reads files from folder `12345` and continue benchmarking the new (missing) queries.
+`dbmsbenchmarker run -e 12345 --resume --evaluation yes` then benchmarks the new (missing) queries.
 
 **Do not remove existing queries, since results are mapped to queries via their number (position). Use `active` instead.**
 
 ### Continue benchmarks for more connections
 You would go to a result folder, say `12345`, and add connections to the connection file.
-`dbmsbenchmarker continue -r 12345 -e yes` then reads files from folder `12345` and continue benchmarking the new (missing) connections.
+`dbmsbenchmarker run -e 12345 --resume --evaluation yes` then benchmarks the new (missing) connections.
 
 **Do not remove existing connections, since their results would not make any sense anymore. Use `active` instead.**
 
 ## Rerun benchmarks
 
-`dbmsbenchmarker run -r 12345 -e yes` reads files from folder `12345` containing result files, performs benchmarks again and generates evaluation cubes.
+`dbmsbenchmarker run -e 12345 --evaluation yes` performs all benchmarks of the experiment `12345` again and generates evaluation cubes.
 It also performs benchmarks of missing queries.
+Randomized queries use the same parameters again, unless `--recreate-parameters` is set.
 It can be restricted to specific queries or connections using `-q` and `-c` resp.
 The example uses `12345/connections.config` and `12345/queries.config` as config files.
 
 ### Rerun benchmarks for one query
 
-`dbmsbenchmarker run -r 12345 -e yes -q 5` reads files from folder `12345` containing result files, performs benchmarks again and generates evaluation cubes.
-The example uses `12345/connections.config` and `12345/queries.config` as config files.
-In this example, query number 5 is benchmarked (again) in any case.
+`dbmsbenchmarker run -e 12345 --evaluation yes -q 5` benchmarks query number 5 (again) in any case.
 
 ### Rerun benchmarks for one connection
 
-`dbmsbenchmarker run -r 12345 -e yes -c MySQL` reads files from folder `12345` containing result files, performs benchmarks again and generates evaluation cubes.
-The example uses `12345/connections.config` and `12345/queries.config` as config files.
-In this example, the connection named MySQL is benchmarked (again) in any case.
-
+`dbmsbenchmarker run -e 12345 --evaluation yes -c MySQL` benchmarks the connection named MySQL (again) in any case.

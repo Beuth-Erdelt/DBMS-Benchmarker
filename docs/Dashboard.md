@@ -10,29 +10,12 @@ The dashboard helps in interactive evaluation of experiment results.
 
 The dashboard needs the extra `dashboard` of the package: `pip install "dbmsbenchmarker[dashboard]"`.
 
-The dashboard is started using a Python script:
+The dashboard is started by this command:
 
-`python dashboard.py -h`
-
-```
-usage: dashboard.py [-h] [-r RESULT_FOLDER] [-a] [-u USER] [-p PASSWORD] [-d] [--host HOST]
-
-Dashboard for interactive inspection of dbmsbenchmarker results.
-
-options:
-  -h, --help            show this help message and exit
-  -r RESULT_FOLDER, --result-folder RESULT_FOLDER
-                        Folder storing benchmark result files.
-  -a, --anonymize       Anonymize all dbms.
-  -u USER, --user USER  User name for auth protected access.
-  -p PASSWORD, --password PASSWORD
-                        Password for auth protected access.
-  -d, --debug           Show debug information. Only with a loopback --host, since the debugger runs code sent by the browser.
-  --host HOST           Interface to listen on. Default 127.0.0.1 (this machine only); 0.0.0.0 for all interfaces, e.g. in a container.
-```
+`dbmsbenchmarker dashboard -r ~/benchmarks`
 
 Options:
-* `--result-folder`: Path of a local folder containing result folders. This parameter is the same as for `benchmark.py`
+* `--result-folder`: Path of a local folder containing result folders, default is the working directory. It is the same as for [`dbmsbenchmarker run`](Commands.html#run).
 * `--anonymize`: If this flag is set, all DBMS are anonymized following the parameters in their [configuration](Options.html#connection-file). Without an alias they are called DBMS A, DBMS B, ... per experiment. The info windows replace the names of connections and docker images and hide what tells the DBMS otherwise (version, docker image, arguments and parameters of the DBMS, SQL per DBMS, init script).
 * `--user`, `--password`: The dashboard asks for this user name and password.
 * `--host`: The dashboard listens on `127.0.0.1` and is reachable from this machine only. With `--host 0.0.0.0` it is reachable from other machines, e.g. in a container; without `--user` and `--password`, everyone who can reach it sees the results, and the dashboard warns about that. `--debug` is refused with a host other than a loopback address, since the debugger runs code that the browser sends.

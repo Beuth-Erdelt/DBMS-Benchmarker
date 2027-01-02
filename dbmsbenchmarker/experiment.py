@@ -598,7 +598,7 @@ class Experiment:
 
     def plans(self):
         """
-        Query plans (EXPLAIN). They are only collected with ``-se`` (``--store-explain``).
+        Query plans (EXPLAIN). They are only collected with the option ``--store-explain``.
 
         :return: DataFrame, one row per plan: query, connection, plan
         """
